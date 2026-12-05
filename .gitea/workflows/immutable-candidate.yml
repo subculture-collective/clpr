@@ -39,6 +39,7 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.HOMELAB_WEB_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.HOMELAB_WEB_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
         run: |
           set -euo pipefail
           current_main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
@@ -47,11 +48,13 @@ jobs:
           deploy_dir="$(mktemp -d)"
           trap 'rm -rf "$deploy_dir"' EXIT
           test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          test -n "$DEPLOY_TARGET"
+          echo "::add-mask::${DEPLOY_TARGET#*@}"
           printf '%s\n' "$DEPLOY_KEY" > "$deploy_dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$deploy_dir/known_hosts"
           ssh -i "$deploy_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$deploy_dir/known_hosts" \
-            -o ConnectTimeout=10 onnwee@10.0.0.200 status >/dev/null
+            -o ConnectTimeout=10 "$DEPLOY_TARGET" status >/dev/null
       - uses: https://github.com/actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -271,6 +274,7 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.HOMELAB_WEB_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.HOMELAB_WEB_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
         run: |
           set -euo pipefail
           revision="$(git rev-parse HEAD)"
@@ -279,6 +283,8 @@ jobs:
           trap 'rm -rf "$deploy_dir"' EXIT
           chmod 700 "$deploy_dir"
           test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          test -n "$DEPLOY_TARGET"
+          echo "::add-mask::${DEPLOY_TARGET#*@}"
           printf '%s\n' "$DEPLOY_KEY" > "$deploy_dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$deploy_dir/known_hosts"
           chmod 600 "$deploy_dir/key" "$deploy_dir/known_hosts"
@@ -288,7 +294,7 @@ jobs:
           clpr_remote() {
             # Fixed protocol commands deliberately contain the validated client-side revision.
             # shellcheck disable=SC2029
-            ssh "${ssh_args[@]}" onnwee@10.0.0.200 "$1"
+            ssh "${ssh_args[@]}" "$DEPLOY_TARGET" "$1"
           }
           python3 - .tmp/release-candidate <<'PY' | clpr_remote "attest $revision"
           import base64, json, pathlib, sys

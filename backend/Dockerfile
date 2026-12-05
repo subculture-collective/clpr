@@ -31,13 +31,17 @@ LABEL org.opencontainers.image.revision="${OCI_REVISION}" \
       org.opencontainers.image.source="${OCI_SOURCE}"
 
 # Install media/runtime dependencies and pin the transcription engine.
-# Refresh inherited APT, PCRE2, Perl and OpenSSL packages with Debian security fixes.
+# Refresh inherited APT, PCRE2, Perl, OpenSSL, PAM, zstd and zlib packages with Debian security fixes.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends apt libapt-pkg6.0 ca-certificates ffmpeg wget libpcre2-8-0 perl-base libssl3 openssl \
+       libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge '2.6.2' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0)" ge '2.6.2' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3)" ge '3.0.22-1~deb12u2' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl)" ge '3.0.22-1~deb12u2' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpam0g)" ge '1.5.2-6+deb12u3' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.4+dfsg2-5+deb12u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge '1:1.2.13.dfsg-1+deb12u1' \
     && pip install --no-cache-dir faster-whisper==1.2.0 av==18.1.0 requests==2.34.2 \
     && rm -rf /var/lib/apt/lists/*
 
