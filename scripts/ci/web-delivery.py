@@ -292,15 +292,23 @@ def main():
     print(json.dumps(result, sort_keys=True))
 
 
+def profile_state(argv):
+    """Return the host profile's state directory for diagnostics, if it can be read."""
+    try:
+        return Path(json.loads(Path(argv[argv.index('--profile') + 1]).read_text())['state'])
+    except (ValueError, IndexError, OSError, KeyError, TypeError):
+        return None
+
+
 if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        state = Path.home() / '.local/state/fleet-deploy/clpr-web'
+        state = profile_state(sys.argv)
         if len(sys.argv) > 1 and sys.argv[1] == 'prepare':
             frame = traceback.extract_tb(error.__traceback__)[-1]
             print(f'Candidate evidence rejected at {frame.name}:{frame.lineno} ({type(error).__name__})', file=sys.stderr)
-        if len(sys.argv) > 1 and sys.argv[1] in ['receiver', 'predeploy'] and state.is_dir():
+        if len(sys.argv) > 1 and sys.argv[1] in ['receiver', 'predeploy'] and state and state.is_dir():
             (state / 'last-delivery-error.log').write_text(traceback.format_exc())
         print('Frontend delivery refused or failed; inspect private host evidence', file=sys.stderr)
         sys.exit(1)

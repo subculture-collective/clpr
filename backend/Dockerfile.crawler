@@ -22,7 +22,8 @@ ARG OCI_SOURCE=https://git.subcult.tv/subculture-collective/clpr
 LABEL org.opencontainers.image.revision="${OCI_REVISION}" \
       org.opencontainers.image.source="${OCI_SOURCE}"
 
-RUN apk --no-cache add --upgrade ca-certificates 'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0' 'zlib>=1.3.2-r1' \
+RUN apk upgrade --no-cache \
+    && apk --no-cache add --upgrade ca-certificates 'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0' 'zlib>=1.3.2-r1' \
     'busybox>=1.37.0-r31' 'busybox-binsh>=1.37.0-r31' 'ssl_client>=1.37.0-r31'
 
 RUN addgroup -S -g 10001 clpr && adduser -S -D -H -u 10001 -G clpr clpr \
