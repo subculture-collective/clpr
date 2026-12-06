@@ -65,6 +65,18 @@ class StatementTests(unittest.TestCase):
                 delivery.decode_packet(raw)
 
 
+class ImageDigestTests(unittest.TestCase):
+    def test_docker_save_has_room_for_a_busy_disk(self):
+        calls = []
+        def stop_after_save(args, timeout=60):
+            calls.append((args[:2], timeout))
+            raise ValueError('stop after docker save')
+        with patch.object(delivery, 'run', stop_after_save), self.assertRaises(ValueError):
+            delivery.config_digest('fixture:image')
+        self.assertEqual(calls, [(['docker', 'save'], delivery.SAVE_TIMEOUT)])
+        self.assertGreaterEqual(delivery.SAVE_TIMEOUT, 600)
+
+
 class NativeRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.current = {'Id': 'native-id', 'Image': 'native-image',

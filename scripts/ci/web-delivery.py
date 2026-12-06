@@ -23,6 +23,8 @@ if not __debug__:
 REPOSITORY = 'subculture-collective/clpr'
 SERVICE = 'clpr-frontend'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+# docker save of the frontend took over 60 s on a busy runner disk (Gitea run 23968).
+SAVE_TIMEOUT = 600
 REVISION = re.compile(r'[0-9a-f]{40}')
 CANDIDATE_CONTEXT = 'Immutable production candidate / Build, scan, sign, and publish immutable candidate (push)'
 QUALITY_NAMES = ['Secret history gate', 'Documentation and OpenAPI gate',
@@ -60,7 +62,7 @@ def config_digest(image):
     # The saved config digest binds the same layer diff IDs on either engine.
     with tempfile.TemporaryDirectory() as folder:
         archive_path = str(Path(folder) / 'image.tar')
-        run(['docker', 'save', '-o', archive_path, image])
+        run(['docker', 'save', '-o', archive_path, image], timeout=SAVE_TIMEOUT)
         with tarfile.open(archive_path) as archive:
             manifest_member = archive.getmember('manifest.json')
             assert manifest_member.isfile() and manifest_member.size <= 1024 * 1024
