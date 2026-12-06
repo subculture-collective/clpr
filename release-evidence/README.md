@@ -85,6 +85,19 @@ application journeys, fresh OAuth, backup readability and a full restore as
 separate results. A manual recovery does not change the historical failed CI run;
 the next automatic main delivery needs its own passing result.
 
+### Held dependency updates
+
+Dependabot labels its Go module (`backend/`) and Docker image pull requests
+`hold`, and the organization's merge timer leaves held pull requests open. A Go
+update changes the admitted backend tree, and a base-image update changes a
+native image or the frontend image environment (for example `NGINX_VERSION`),
+so merging one alone leaves frontend delivery refused until another admission.
+Ship them with the next paired release: merge them, or fold them into the
+release branch, before building its candidate, then promote and refresh
+admission as above. Security fixes in these ecosystems wait too, so check held
+pull requests when Dependabot raises an alert. npm and GitHub Actions updates
+change neither contract and still merge themselves.
+
 ## Candidate manifest contract
 
 The repository-owned manifest schema is version 1:
