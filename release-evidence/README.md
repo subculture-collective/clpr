@@ -62,7 +62,9 @@ private files and deployment diagnostics in the private host state directory.
 
 ### When frontend delivery is refused
 
-Read the failed release's private `pre-deploy.log` and the delivery diagnostic.
+Read the failed release's private `pre-deploy.log` and the diagnostics in the
+profile's state folder: `last-predeploy-error.log` holds the pre-deployment
+check's own traceback, and `last-delivery-error.log` holds the receiver's.
 An image can transfer and verify successfully while admission refuses activation.
 In that case, the public build marker continues to identify the previous frontend.
 
