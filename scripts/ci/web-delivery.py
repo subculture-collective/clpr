@@ -311,6 +311,9 @@ if __name__ == '__main__':
             frame = traceback.extract_tb(error.__traceback__)[-1]
             print(f'Candidate evidence rejected at {frame.name}:{frame.lineno} ({type(error).__name__})', file=sys.stderr)
         if len(sys.argv) > 1 and sys.argv[1] in ['receiver', 'predeploy'] and state and state.is_dir():
-            (state / 'last-delivery-error.log').write_text(traceback.format_exc())
+            # The receiver runs predeploy as a child and then fails too; separate
+            # files keep the child's reason from being overwritten.
+            name = 'last-predeploy-error.log' if sys.argv[1] == 'predeploy' else 'last-delivery-error.log'
+            (state / name).write_text(traceback.format_exc())
         print('Frontend delivery refused or failed; inspect private host evidence', file=sys.stderr)
         sys.exit(1)

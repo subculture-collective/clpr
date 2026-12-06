@@ -170,17 +170,19 @@ class AttestationStorageTests(unittest.TestCase):
 
 class DiagnosticsTests(unittest.TestCase):
     def test_refusal_log_goes_to_the_profile_state_directory(self):
-        with tempfile.TemporaryDirectory() as root:
-            state = Path(root) / 'state'
-            state.mkdir()
-            profile = Path(root) / 'profile.json'
-            profile.write_text(json.dumps({'name': 'other-app', 'state': str(state)}))
-            result = subprocess.run([sys.executable, str(Path(__file__).with_name('web-delivery.py')),
-                                     'predeploy', '--profile', str(profile)],
-                                    capture_output=True, env=dict(os.environ, HOME=root))
-            self.assertEqual(result.returncode, 1)
-            self.assertIn('AssertionError', (state / 'last-delivery-error.log').read_text())
-            self.assertFalse((Path(root) / '.local').exists())
+        for mode, log in [('predeploy', 'last-predeploy-error.log'), ('receiver', 'last-delivery-error.log')]:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as root:
+                state = Path(root) / 'state'
+                state.mkdir()
+                profile = Path(root) / 'profile.json'
+                profile.write_text(json.dumps({'name': 'other-app', 'state': str(state)}))
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name('web-delivery.py')),
+                                         mode, '--profile', str(profile)],
+                                        capture_output=True, env=dict(os.environ, HOME=root))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('AssertionError', (state / log).read_text())
+                self.assertEqual([p.name for p in state.iterdir()], [log])
+                self.assertFalse((Path(root) / '.local').exists())
 
     def test_missing_or_unreadable_profile_skips_the_log(self):
         self.assertIsNone(delivery.profile_state(['web-delivery.py', 'predeploy']))
