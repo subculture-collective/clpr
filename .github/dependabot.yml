@@ -1,6 +1,11 @@
 # Green pull requests in this organization merge themselves, so every
 # ecosystem groups minor and patch updates into one pull request, ignores
 # major versions, runs monthly and keeps at most one pull request open.
+#
+# Go module and Docker image updates are labelled `hold`, so they wait for an
+# operator. They change the backend tree or an image that the Almaz native
+# contract pins, so merging one alone leaves frontend delivery refused. They
+# ship with the next paired native release (release-evidence/README.md).
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -8,6 +13,7 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
+    labels: [dependencies, go, hold]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
@@ -55,6 +61,7 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 1
+    labels: [dependencies, docker, hold]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
