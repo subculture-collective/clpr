@@ -31,8 +31,10 @@ LABEL org.opencontainers.image.revision="${OCI_REVISION}" \
       org.opencontainers.image.source="${OCI_SOURCE}"
 
 # Install media/runtime dependencies and pin the transcription engine.
-# Refresh inherited APT, PCRE2, Perl, OpenSSL, PAM, zstd and zlib packages with Debian security fixes.
+# Upgrade every inherited package with Debian security fixes, and assert the APT,
+# PCRE2, Perl, OpenSSL, PAM, zstd and zlib fixes the image scan has required.
 RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && apt-get install -y --no-install-recommends apt libapt-pkg6.0 ca-certificates ffmpeg wget libpcre2-8-0 perl-base libssl3 openssl \
        libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge '2.6.2' \

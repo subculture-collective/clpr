@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -153,6 +154,26 @@ class AttestationStorageTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 delivery.receive_attestation(profile, self.Receiver, REVISION, self.packet(changed))
             self.assertEqual(target.read_bytes(), original)
+
+
+class DiagnosticsTests(unittest.TestCase):
+    def test_refusal_log_goes_to_the_profile_state_directory(self):
+        with tempfile.TemporaryDirectory() as root:
+            state = Path(root) / 'state'
+            state.mkdir()
+            profile = Path(root) / 'profile.json'
+            profile.write_text(json.dumps({'name': 'other-app', 'state': str(state)}))
+            result = subprocess.run([sys.executable, str(Path(__file__).with_name('web-delivery.py')),
+                                     'predeploy', '--profile', str(profile)],
+                                    capture_output=True, env=dict(os.environ, HOME=root))
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('AssertionError', (state / 'last-delivery-error.log').read_text())
+            self.assertFalse((Path(root) / '.local').exists())
+
+    def test_missing_or_unreadable_profile_skips_the_log(self):
+        self.assertIsNone(delivery.profile_state(['web-delivery.py', 'predeploy']))
+        self.assertIsNone(delivery.profile_state(['web-delivery.py', 'predeploy', '--profile']))
+        self.assertIsNone(delivery.profile_state(['web-delivery.py', 'predeploy', '--profile', '/nonexistent/profile.json']))
 
 
 if __name__ == '__main__':

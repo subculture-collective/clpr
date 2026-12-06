@@ -53,8 +53,8 @@ and confirms native container start times are unchanged. After independent
 first-deployment proof, add the marker as the first image-backed host readiness
 check; retain the original readiness profile for recovery to the old image.
 
-Host configuration is `~/.config/fleet-deploy/clpr-web.json`; frontend image and
-rollback receipts are under `~/.local/state/fleet-deploy/clpr-web/releases/`.
+Host configuration is `/srv/apps/clpr-web/deploy/profile.json`; frontend image and
+rollback receipts are under `/srv/apps/clpr-web/deploy/state/releases/`.
 The native `current` release pointer stays unchanged. Consult the frontend
 receipt when assembling a later native release, rather than recreating an older
 frontend from the native manifest. Keep native credentials in their existing
