@@ -150,7 +150,7 @@ apiClient.interceptors.response.use(
 
       try {
         // Try to refresh the token
-        const response = await apiClient.post('/auth/refresh');
+        const response = await refreshSessionAcrossTabs();
 
         // Token refreshed successfully (new tokens are in cookies)
         isRefreshing = false;
@@ -173,5 +173,19 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/**
+ * Refresh the session cookie. Refresh tokens rotate, so two tabs refreshing
+ * with the same cookie at once would race; where the Web Locks API exists only
+ * one tab refreshes at a time and the next reads the cookie the first one set.
+ */
+export async function refreshSessionAcrossTabs(): Promise<AxiosResponse> {
+  const refresh = () => apiClient.post('/auth/refresh');
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    // The lock resolves with the callback's promise; await unwraps it.
+    return await navigator.locks.request('clpr-auth-refresh', refresh);
+  }
+  return refresh();
+}
 
 export default apiClient;

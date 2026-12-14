@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 )
 
@@ -26,6 +28,7 @@ type AuthManager struct {
 	mu           sync.RWMutex
 	accessToken  string
 	tokenExpiry  time.Time
+	refreshGroup singleflight.Group
 }
 
 // NewAuthManager creates a new authentication manager
@@ -46,7 +49,7 @@ func (am *AuthManager) GetToken(ctx context.Context) (string, error) {
 	am.mu.RUnlock()
 
 	if needsRefresh {
-		if err := am.RefreshToken(ctx); err != nil {
+		if err := am.refreshIfExpired(ctx); err != nil {
 			return "", err
 		}
 		am.mu.RLock()
@@ -108,8 +111,45 @@ func (am *AuthManager) SaveToCache(ctx context.Context) error {
 	return nil
 }
 
-// RefreshToken obtains a new app access token
+// refreshIfExpired refreshes the token unless another caller already did.
+// Callers that find the token expired at the same moment share one request,
+// and one that arrives just after it finishes reuses the new token.
+func (am *AuthManager) refreshIfExpired(ctx context.Context) error {
+	return am.shareRefresh(ctx, "expired", func(fctx context.Context) error {
+		am.mu.RLock()
+		fresh := !time.Now().After(am.tokenExpiry)
+		am.mu.RUnlock()
+		if fresh {
+			return nil
+		}
+		return am.fetchToken(fctx)
+	})
+}
+
+// RefreshToken obtains a new app access token, whatever the current one's
+// expiry. Concurrent calls share a single token request.
 func (am *AuthManager) RefreshToken(ctx context.Context) error {
+	return am.shareRefresh(ctx, "force", am.fetchToken)
+}
+
+// shareRefresh runs fn once for all concurrent callers with the same key. The
+// request runs detached from any one caller's cancellation, so a caller that
+// gives up does not fail the others; each caller still stops waiting when its
+// own ctx ends.
+func (am *AuthManager) shareRefresh(ctx context.Context, key string, fn func(context.Context) error) error {
+	ch := am.refreshGroup.DoChan(key, func() (interface{}, error) {
+		return nil, fn(context.WithoutCancel(ctx))
+	})
+	select {
+	case res := <-ch:
+		return res.Err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// fetchToken requests a new app access token from Twitch.
+func (am *AuthManager) fetchToken(ctx context.Context) error {
 	data := url.Values{}
 	data.Set("client_id", am.clientID)
 	data.Set("client_secret", am.clientSecret)

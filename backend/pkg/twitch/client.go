@@ -21,6 +21,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -227,7 +228,9 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, params 
 					"delay":   delay.String(),
 					"error":   err.Error(),
 				})
-				time.Sleep(delay)
+				if err := sleepCtx(ctx, delay); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			return nil, fmt.Errorf("request failed after %d attempts: %w", maxRetries, err)
@@ -262,7 +265,7 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, params 
 		case http.StatusTooManyRequests:
 			resp.Body.Close()
 			// Rate limited by Twitch, back off
-			delay := baseDelay * time.Duration(1<<uint(attempt))
+			delay := rateLimitDelay(resp.Header, baseDelay*time.Duration(1<<uint(attempt)), time.Now())
 			if attempt < maxRetries-1 {
 				logger := utils.GetLogger()
 				logger.Warn("Rate limited by Twitch", map[string]interface{}{
@@ -270,7 +273,9 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, params 
 					"max":     maxRetries,
 					"delay":   delay.String(),
 				})
-				time.Sleep(delay)
+				if err := sleepCtx(ctx, delay); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			return nil, &RateLimitError{Message: "rate limited by Twitch", RetryAfter: int(delay.Seconds())}
@@ -287,7 +292,9 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, params 
 					"delay":       delay.String(),
 					"status_code": resp.StatusCode,
 				})
-				time.Sleep(delay)
+				if err := sleepCtx(ctx, delay); err != nil {
+					return nil, err
+				}
 				continue
 			}
 		case http.StatusNotFound:
@@ -313,6 +320,44 @@ func (c *Client) GetCachedUser(ctx context.Context, userID string) (*User, error
 // GetCachedGame retrieves game data from cache
 func (c *Client) GetCachedGame(ctx context.Context, gameID string) (*Game, error) {
 	return c.cache.CachedGame(ctx, gameID)
+}
+
+// maxRateLimitWait caps how long a 429 makes a request wait.
+const maxRateLimitWait = 10 * time.Second
+
+// rateLimitDelay returns how long to wait after a 429: the time until the
+// Ratelimit-Reset header's Unix timestamp when Twitch sends one, else the
+// given fallback, capped at maxRateLimitWait.
+func rateLimitDelay(h http.Header, fallback time.Duration, now time.Time) time.Duration {
+	delay := fallback
+	if v := h.Get("Ratelimit-Reset"); v != "" {
+		if reset, err := strconv.ParseInt(v, 10, 64); err == nil {
+			if d := time.Unix(reset, 0).Sub(now); d > 0 {
+				delay = d
+			} else {
+				delay = 0
+			}
+		}
+	}
+	if delay > maxRateLimitWait {
+		delay = maxRateLimitWait
+	}
+	return delay
+}
+
+// sleepCtx waits for d or until ctx ends, whichever comes first.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // jitteredBackoff calculates exponential backoff with jitter using crypto/rand for thread safety

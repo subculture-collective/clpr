@@ -54,11 +54,36 @@ type TwitchTokenResponse struct {
 	TokenType    string `json:"token_type"`
 }
 
+// refreshRotationGrace is how long after rotation the old refresh token still
+// works. Tabs that refresh with the same cookie at once would otherwise lose
+// the race and be signed out.
+const refreshRotationGrace = 10 * time.Second
+
+// authUserStore is the part of the user repository the auth service uses.
+type authUserStore interface {
+	Create(ctx context.Context, user *models.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
+	GetByTwitchID(ctx context.Context, twitchID string) (*models.User, error)
+	GetByUsername(ctx context.Context, username string) (*models.User, error)
+	Update(ctx context.Context, user *models.User) error
+	UpdateAccountStatus(ctx context.Context, id uuid.UUID, status string) error
+	UpdateLastLogin(ctx context.Context, id uuid.UUID) error
+}
+
+// authRefreshTokenStore is the part of the refresh token repository the auth service uses.
+type authRefreshTokenStore interface {
+	Create(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time) error
+	GetByHash(ctx context.Context, tokenHash string) (uuid.UUID, time.Time, bool, error)
+	Revoke(ctx context.Context, tokenHash string) error
+	RevokeIfActive(ctx context.Context, tokenHash string) (bool, error)
+	RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error)
+}
+
 // AuthService handles authentication logic
 type AuthService struct {
 	cfg              *config.Config
-	userRepo         *repository.UserRepository
-	refreshTokenRepo *repository.RefreshTokenRepository
+	userRepo         authUserStore
+	refreshTokenRepo authRefreshTokenStore
 	redis            *redispkg.Client
 	jwtManager       *jwtpkg.Manager
 }
@@ -231,10 +256,6 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 		return "", "", fmt.Errorf("refresh token not found: %w", err)
 	}
 
-	if isRevoked {
-		return "", "", errors.New("refresh token has been revoked")
-	}
-
 	if time.Now().After(expiresAt) {
 		return "", "", errors.New("refresh token has expired")
 	}
@@ -260,8 +281,26 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 		return "", "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	// Revoke old refresh token
-	_ = s.refreshTokenRepo.Revoke(ctx, tokenHash)
+	// Revoke the old token. Only one of several concurrent rotations wins the
+	// conditional update; the others are accepted only inside the grace window
+	// that follows a rotation, so a second tab does not sign the user out.
+	revoked := false
+	if !isRevoked {
+		var err error
+		revoked, err = s.refreshTokenRepo.RevokeIfActive(ctx, tokenHash)
+		if err != nil {
+			return "", "", fmt.Errorf("failed to revoke refresh token: %w", err)
+		}
+	}
+	if !revoked {
+		recent, err := s.refreshTokenRepo.RevokedWithin(ctx, tokenHash, refreshRotationGrace)
+		if err != nil {
+			return "", "", fmt.Errorf("failed to check refresh token: %w", err)
+		}
+		if !recent {
+			return "", "", errors.New("refresh token has been revoked")
+		}
+	}
 
 	// Store new refresh token
 	newTokenHash := jwtpkg.HashToken(newRefreshToken)
@@ -413,34 +452,46 @@ func activatesOnTwitchLogin(user *models.User) bool {
 func (s *AuthService) createOrUpdateUser(ctx context.Context, twitchUser *TwitchUser) (*models.User, error) {
 	// Try to get existing user
 	existingUser, err := s.userRepo.GetByTwitchID(ctx, twitchUser.ID)
+	if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+		return nil, err
+	}
 	if err == nil {
-		// Update existing user
-		now := time.Now()
-		existingUser.Username = twitchUser.Login
-		existingUser.DisplayName = twitchUser.DisplayName
-		existingUser.Email = &twitchUser.Email
-		existingUser.AvatarURL = &twitchUser.ProfileImageURL
-		if twitchUser.Description != "" {
-			existingUser.Bio = &twitchUser.Description
-		}
-		existingUser.LastLoginAt = &now
+		return s.updateExistingUser(ctx, existingUser, twitchUser)
+	}
+	return s.createUserOrReread(ctx, twitchUser)
+}
 
-		if err := s.userRepo.Update(ctx, existingUser); err != nil {
-			return nil, err
-		}
+// updateExistingUser applies a Twitch sign-in to a user that already exists.
+func (s *AuthService) updateExistingUser(ctx context.Context, existingUser *models.User, twitchUser *TwitchUser) (*models.User, error) {
+	now := time.Now()
+	existingUser.Username = twitchUser.Login
+	existingUser.DisplayName = twitchUser.DisplayName
+	existingUser.Email = &twitchUser.Email
+	existingUser.AvatarURL = &twitchUser.ProfileImageURL
+	if twitchUser.Description != "" {
+		existingUser.Bio = &twitchUser.Description
+	}
+	existingUser.LastLoginAt = &now
 
-		// Signing in with Twitch proves ownership of an account that clip sync created
-		if activatesOnTwitchLogin(existingUser) {
-			if err := s.userRepo.UpdateAccountStatus(ctx, existingUser.ID, accountStatusActive); err != nil {
-				return nil, err
-			}
-			existingUser.AccountStatus = accountStatusActive
-		}
-
-		return existingUser, nil
+	if err := s.userRepo.Update(ctx, existingUser); err != nil {
+		return nil, err
 	}
 
-	// Create new user
+	// Signing in with Twitch proves ownership of an account that clip sync created
+	if activatesOnTwitchLogin(existingUser) {
+		if err := s.userRepo.UpdateAccountStatus(ctx, existingUser.ID, accountStatusActive); err != nil {
+			return nil, err
+		}
+		existingUser.AccountStatus = accountStatusActive
+	}
+
+	return existingUser, nil
+}
+
+// createUserOrReread creates the user for a first Twitch sign-in. When a
+// concurrent callback created it first, the unique index on twitch_id rejects
+// the insert; the user is then read back and signed in as an existing user.
+func (s *AuthService) createUserOrReread(ctx context.Context, twitchUser *TwitchUser) (*models.User, error) {
 	now := time.Now()
 	twitchID := twitchUser.ID
 	user := &models.User{
@@ -462,7 +513,14 @@ func (s *AuthService) createOrUpdateUser(ctx context.Context, twitchUser *Twitch
 	}
 
 	if err := s.userRepo.Create(ctx, user); err != nil {
-		return nil, err
+		if !repository.IsUniqueViolation(err) {
+			return nil, err
+		}
+		existing, getErr := s.userRepo.GetByTwitchID(ctx, twitchUser.ID)
+		if getErr != nil {
+			return nil, fmt.Errorf("re-read user after duplicate create: %w", getErr)
+		}
+		return s.updateExistingUser(ctx, existing, twitchUser)
 	}
 
 	return user, nil
