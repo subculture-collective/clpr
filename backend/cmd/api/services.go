@@ -147,7 +147,7 @@ func initServices(cfg *config.Config, repos *Repositories, infra *Infrastructure
 	cacheService := services.NewCacheService(infra.Redis)
 
 	// Initialize feed service
-	feedService := services.NewFeedService(repos.Feed, repos.Clip, repos.User, repos.Broadcaster, repos.Vote, repos.Favorite)
+	feedService := services.NewFeedService(repos.Feed, repos.Clip, repos.User, repos.Broadcaster)
 
 	// Initialize filter preset service
 	filterPresetService := services.NewFilterPresetService(repos.FilterPreset)

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -250,7 +251,7 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 	var cachedClips []models.Clip
 	var cachedTotal int
 
-	if userID == nil {
+	if userID == nil && cacheKey != "" {
 		cached, err := s.redisClient.Get(ctx, cacheKey)
 		if err == nil && cached != "" {
 			var cacheData struct {
@@ -279,7 +280,7 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 		}
 
 		// Cache non-user-specific results
-		if userID == nil {
+		if userID == nil && cacheKey != "" {
 			cacheData := struct {
 				Clips []models.Clip `json:"clips"`
 				Total int           `json:"total"`
@@ -334,6 +335,8 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 		watchProgressMap, _ = s.watchHistoryRepo.GetResumePositions(ctx, *userID, clipIDs)
 	}
 
+	// Reactions are optional. Keep the page available if enrichment fails.
+	reactions, _ := s.clipRepo.ListReactions(ctx, clips, userID)
 	// Enrich with user data
 	clipsWithData := make([]ClipWithUserData, len(clips))
 	for i, clip := range clips {
@@ -348,25 +351,12 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 			}
 		}
 
-		// Get vote counts
-		upvotes, downvotes, err := s.voteRepo.GetVoteCounts(ctx, clip.ID)
-		if err == nil {
-			clipsWithData[i].UpvoteCount = upvotes
-			clipsWithData[i].DownvoteCount = downvotes
-		}
-
-		// Get user-specific data if authenticated
+		reaction := reactions[clip.ID]
+		clipsWithData[i].UpvoteCount = reaction.Upvotes
+		clipsWithData[i].DownvoteCount = reaction.Downvotes
+		clipsWithData[i].UserVote = reaction.UserVote
+		clipsWithData[i].IsFavorited = reaction.IsFavorited
 		if userID != nil {
-			vote, err := s.voteRepo.GetVote(ctx, *userID, clip.ID)
-			if err == nil && vote != nil {
-				clipsWithData[i].UserVote = &vote.VoteType
-			}
-
-			isFavorited, err := s.favoriteRepo.IsFavorited(ctx, *userID, clip.ID)
-			if err == nil {
-				clipsWithData[i].IsFavorited = isFavorited
-			}
-
 			// Add watch progress if available
 			if watchProgress, ok := watchProgressMap[clip.ID]; ok && watchProgress.HasProgress {
 				clipsWithData[i].Clip.WatchProgress = s.buildWatchProgressInfo(
@@ -403,11 +393,14 @@ func (s *ClipService) ListScrapedClips(ctx context.Context, filters repository.C
 	}
 
 	// Check cache for non-user-specific queries
-	cacheKey := s.buildCacheKey(filters, page, limit) + ":discovery"
+	cacheKey := s.buildCacheKey(filters, page, limit)
+	if cacheKey != "" {
+		cacheKey += ":discovery"
+	}
 	var cachedClips []models.DiscoveryClip
 	var cachedTotal int
 
-	if userID == nil {
+	if userID == nil && cacheKey != "" {
 		cached, err := s.redisClient.Get(ctx, cacheKey)
 		if err == nil && cached != "" {
 			var cacheData struct {
@@ -436,7 +429,7 @@ func (s *ClipService) ListScrapedClips(ctx context.Context, filters repository.C
 		}
 
 		// Cache non-user-specific results
-		if userID == nil {
+		if userID == nil && cacheKey != "" {
 			cacheData := struct {
 				Clips []models.DiscoveryClip `json:"clips"`
 				Total int                    `json:"total"`
@@ -642,39 +635,11 @@ func (s *ClipService) DeleteClip(ctx context.Context, clipID uuid.UUID, reason s
 // Helper functions
 
 func (s *ClipService) buildCacheKey(filters repository.ClipFilters, page, limit int) string {
-	key := fmt.Sprintf("clips:list:%s:page:%d:limit:%d", filters.Sort, page, limit)
-
-	if filters.GameID != nil {
-		key += fmt.Sprintf(":game:%s", *filters.GameID)
+	data, err := json.Marshal(filters)
+	if err != nil {
+		return ""
 	}
-	if filters.BroadcasterID != nil {
-		key += fmt.Sprintf(":broadcaster:%s", *filters.BroadcasterID)
-	}
-	if filters.CreatorID != nil {
-		key += fmt.Sprintf(":creator:%s", *filters.CreatorID)
-	}
-	if filters.Tag != nil {
-		key += fmt.Sprintf(":tag:%s", *filters.Tag)
-	}
-	if len(filters.Tags) > 0 {
-		key += fmt.Sprintf(":tags:%v", filters.Tags)
-		key += fmt.Sprintf(":tagslogic:%s", filters.TagsLogic)
-	}
-	if filters.Search != nil {
-		key += fmt.Sprintf(":search:%s", *filters.Search)
-	}
-	if filters.Timeframe != nil {
-		key += fmt.Sprintf(":timeframe:%s", *filters.Timeframe)
-	}
-	if filters.Language != nil {
-		key += fmt.Sprintf(":language:%s", *filters.Language)
-	}
-
-	key += fmt.Sprintf(":top10k:%t", filters.Top10kStreamers)
-	key += fmt.Sprintf(":show_hidden:%t", filters.ShowHidden)
-	key += fmt.Sprintf(":user_submitted_only:%t", filters.UserSubmittedOnly)
-
-	return key
+	return fmt.Sprintf("clips:list:v2:%d:%d:%x", page, limit, sha256.Sum256(data))
 }
 
 func (s *ClipService) getCacheTTL(sort string) time.Duration {
@@ -853,6 +818,8 @@ func (s *ClipService) ListCreatorClips(ctx context.Context, creatorTwitchID stri
 		return nil, 0, err
 	}
 
+	// Reactions are optional. Keep the page available if enrichment fails.
+	reactions, _ := s.clipRepo.ListReactions(ctx, clips, userID)
 	// Convert to ClipWithUserData
 	clipsWithData := make([]ClipWithUserData, len(clips))
 	for i, clip := range clips {
@@ -860,25 +827,11 @@ func (s *ClipService) ListCreatorClips(ctx context.Context, creatorTwitchID stri
 			Clip: clip,
 		}
 
-		// Get vote counts
-		upvotes, downvotes, err := s.voteRepo.GetVoteCounts(ctx, clip.ID)
-		if err == nil {
-			clipsWithData[i].UpvoteCount = upvotes
-			clipsWithData[i].DownvoteCount = downvotes
-		}
-
-		// Get user-specific data if authenticated
-		if userID != nil {
-			vote, err := s.voteRepo.GetVote(ctx, *userID, clip.ID)
-			if err == nil && vote != nil {
-				clipsWithData[i].UserVote = &vote.VoteType
-			}
-
-			isFavorited, err := s.favoriteRepo.IsFavorited(ctx, *userID, clip.ID)
-			if err == nil {
-				clipsWithData[i].IsFavorited = isFavorited
-			}
-		}
+		reaction := reactions[clip.ID]
+		clipsWithData[i].UpvoteCount = reaction.Upvotes
+		clipsWithData[i].DownvoteCount = reaction.Downvotes
+		clipsWithData[i].UserVote = reaction.UserVote
+		clipsWithData[i].IsFavorited = reaction.IsFavorited
 	}
 
 	return clipsWithData, total, nil
