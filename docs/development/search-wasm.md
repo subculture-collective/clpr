@@ -15,7 +15,7 @@ count, compressed and raw Wasm sizes, file hashes, and the CI run that produced 
 The build fails above 6,000,000 gzip bytes. Release assets are created once; rerunning
 publication for an existing tag fails instead of replacing them.
 
-Local reproduction requires Go 1.26.11, Python 3, gzip, and Node 24. From the repository root:
+Local reproduction requires Go 1.26.12, Python 3, gzip, and Node 24. From the repository root:
 
 ```sh
 python3 scripts/build-search-wasm.py
