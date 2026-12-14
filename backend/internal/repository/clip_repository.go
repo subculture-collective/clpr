@@ -1364,6 +1364,35 @@ func (r *ClipRepository) GetRelated(ctx context.Context, clipID uuid.UUID, limit
 			SELECT tag_id
 			FROM clip_tags
 			WHERE clip_id = $1
+		),
+		candidates AS (
+			(
+				SELECT c.id
+				FROM clips c
+				WHERE c.game_id = (SELECT game_id FROM current_clip)
+					AND c.id != $1 AND c.is_removed = false
+				ORDER BY c.vote_score DESC
+				LIMIT 200
+			)
+			UNION
+			(
+				SELECT c.id
+				FROM clips c
+				WHERE c.broadcaster_id = (SELECT broadcaster_id FROM current_clip)
+					AND c.id != $1 AND c.is_removed = false
+				ORDER BY c.vote_score DESC
+				LIMIT 200
+			)
+			UNION
+			(
+				SELECT c.id
+				FROM clip_tags ct
+				JOIN clips c ON c.id = ct.clip_id
+				WHERE ct.tag_id IN (SELECT tag_id FROM current_tags)
+					AND c.id != $1 AND c.is_removed = false
+				ORDER BY c.vote_score DESC
+				LIMIT 200
+			)
 		)
 		SELECT
 			c.id, c.twitch_clip_id, c.twitch_clip_url, c.embed_url, c.title,
@@ -1381,7 +1410,7 @@ func (r *ClipRepository) GetRelated(ctx context.Context, clipID uuid.UUID, limit
 				), 0)
 			) as relevance_score
 		FROM clips c
-		WHERE c.id != $1 AND c.is_removed = false
+		WHERE c.id IN (SELECT id FROM candidates)
 		ORDER BY relevance_score DESC, c.vote_score DESC
 		LIMIT $2
 	`
