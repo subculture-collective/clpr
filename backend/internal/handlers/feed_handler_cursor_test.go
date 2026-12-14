@@ -30,7 +30,7 @@ func serveFilteredClips(t *testing.T, handler *FeedHandler, cursor string) *http
 func TestFilteredClipsCursorPageReportsQueryFailureAsServerError(t *testing.T) {
 	pool := unreachablePool(t)
 	clipRepo := repository.NewClipRepository(pool)
-	handler := NewFeedHandler(services.NewFeedService(nil, clipRepo, nil, nil, nil, nil), nil, nil, nil, nil)
+	handler := NewFeedHandler(services.NewFeedService(nil, clipRepo, nil, nil), nil, nil, nil, nil)
 
 	cursor := utils.EncodeCursor("new", 0, uuid.New(), 1_700_000_000)
 	rec := serveFilteredClips(t, handler, cursor)

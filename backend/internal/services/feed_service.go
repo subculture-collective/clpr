@@ -23,8 +23,6 @@ type FeedService struct {
 	clipRepo        *repository.ClipRepository
 	userRepo        *repository.UserRepository
 	broadcasterRepo *repository.BroadcasterRepository
-	voteRepo        *repository.VoteRepository
-	favoriteRepo    *repository.FavoriteRepository
 }
 
 func NewFeedService(
@@ -32,16 +30,12 @@ func NewFeedService(
 	clipRepo *repository.ClipRepository,
 	userRepo *repository.UserRepository,
 	broadcasterRepo *repository.BroadcasterRepository,
-	voteRepo *repository.VoteRepository,
-	favoriteRepo *repository.FavoriteRepository,
 ) *FeedService {
 	return &FeedService{
 		feedRepo:        feedRepo,
 		clipRepo:        clipRepo,
 		userRepo:        userRepo,
 		broadcasterRepo: broadcasterRepo,
-		voteRepo:        voteRepo,
-		favoriteRepo:    favoriteRepo,
 	}
 }
 
@@ -324,37 +318,18 @@ func (s *FeedService) GetFilteredClipsWithUserData(ctx context.Context, filters 
 		return nil, 0, err
 	}
 
-	// Convert to ClipWithUserContext and enrich with user data if authenticated
+	// Reactions are optional. Keep the page available if enrichment fails.
+	reactions, _ := s.clipRepo.ListReactions(ctx, clips, userID)
 	enrichedClips := make([]ClipWithUserContext, len(clips))
 	for i, clip := range clips {
-		enrichedClip := ClipWithUserContext{
-			Clip: clip,
+		reaction := reactions[clip.ID]
+		enrichedClips[i] = ClipWithUserContext{
+			Clip:          clip,
+			UpvoteCount:   reaction.Upvotes,
+			DownvoteCount: reaction.Downvotes,
+			UserVote:      reaction.UserVote,
+			IsFavorited:   reaction.IsFavorited,
 		}
-
-		// Get vote counts for each clip
-		upvotes, downvotes, err := s.voteRepo.GetVoteCounts(ctx, clip.ID)
-		if err == nil {
-			enrichedClip.UpvoteCount = upvotes
-			enrichedClip.DownvoteCount = downvotes
-		}
-
-		// Add user-specific data if authenticated
-		if userID != nil {
-			// Get user's vote
-			vote, err := s.voteRepo.GetVote(ctx, *userID, clip.ID)
-			if err == nil && vote != nil {
-				enrichedClip.UserVote = &vote.VoteType
-			}
-
-			// Check if favorited
-			isFavorited, err := s.favoriteRepo.IsFavorited(ctx, *userID, clip.ID)
-			if err == nil {
-				enrichedClip.IsFavorited = isFavorited
-			}
-		}
-
-		enrichedClips[i] = enrichedClip
 	}
-
 	return enrichedClips, total, nil
 }

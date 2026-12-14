@@ -30,7 +30,7 @@ func TestMainFeedIncludesAutomatedTwitchClips(t *testing.T) {
 	clipRepo := repository.NewClipRepository(pool)
 	voteRepo := repository.NewVoteRepository(pool)
 	favoriteRepo := repository.NewFavoriteRepository(pool)
-	feedService := services.NewFeedService(nil, clipRepo, nil, nil, voteRepo, favoriteRepo)
+	feedService := services.NewFeedService(nil, clipRepo, nil, nil)
 	handler := NewFeedHandler(feedService, nil, voteRepo, favoriteRepo, nil)
 
 	automated := &models.Clip{
@@ -79,7 +79,7 @@ func TestMainFeedFiltersClipsByFlatTagParameter(t *testing.T) {
 	tagRepo := repository.NewTagRepository(pool)
 	voteRepo := repository.NewVoteRepository(pool)
 	favoriteRepo := repository.NewFavoriteRepository(pool)
-	feedService := services.NewFeedService(nil, clipRepo, nil, nil, voteRepo, favoriteRepo)
+	feedService := services.NewFeedService(nil, clipRepo, nil, nil)
 	handler := NewFeedHandler(feedService, nil, voteRepo, favoriteRepo, nil)
 
 	tag := &models.Tag{
@@ -139,7 +139,7 @@ func TestTrendingFeedRefreshesPersonalizedAutoShuffleAndKeepsCursorStable(t *tes
 	clipRepo := repository.NewClipRepository(pool)
 	voteRepo := repository.NewVoteRepository(pool)
 	favoriteRepo := repository.NewFavoriteRepository(pool)
-	feedService := services.NewFeedService(nil, clipRepo, nil, nil, voteRepo, favoriteRepo)
+	feedService := services.NewFeedService(nil, clipRepo, nil, nil)
 	handler := NewFeedHandler(feedService, nil, voteRepo, favoriteRepo, nil)
 	createdAt := time.Now().Add(-6 * time.Hour)
 	for i := 0; i < 25; i++ {

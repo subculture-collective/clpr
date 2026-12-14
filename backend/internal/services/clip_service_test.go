@@ -16,33 +16,28 @@ func testFloat64Ptr(v float64) *float64 {
 
 func TestBuildCacheKey(t *testing.T) {
 	svc := &ClipService{}
-
-	gameID := "123"
-	broadcasterID := "456"
-	creatorID := "creator-1"
-	tag := "funny"
-	search := "frog"
-	timeframe := "week"
-	language := "en"
-
-	key := svc.buildCacheKey(repository.ClipFilters{
-		Sort:              "hot",
-		GameID:            &gameID,
-		BroadcasterID:     &broadcasterID,
-		CreatorID:         &creatorID,
-		Tag:               &tag,
-		Search:            &search,
-		Language:          &language,
-		Timeframe:         &timeframe,
-		Top10kStreamers:   true,
-		ShowHidden:        true,
-		UserSubmittedOnly: true,
-	}, 2, 50)
-
-	expected := "clips:list:hot:page:2:limit:50:game:123:broadcaster:456:creator:creator-1:tag:funny:search:frog:timeframe:week:language:en:top10k:true:show_hidden:true:user_submitted_only:true"
-
-	if key != expected {
-		t.Fatalf("expected cache key %q, got %q", expected, key)
+	creator, search, language, combined := "123", "frog", "en", "frog:language:en"
+	filters := []repository.ClipFilters{
+		{},
+		{SubmittedByUserID: &creator},
+		{CreatorID: &creator},
+		{BroadcasterID: &creator},
+		{ExcludeTags: []string{"spoilers"}},
+		{Tags: []string{"one two"}},
+		{Tags: []string{"one", "two"}},
+		{Search: &search, Language: &language},
+		{Search: &combined},
+	}
+	seen := map[string]int{}
+	for i, filter := range filters {
+		key := svc.buildCacheKey(filter, 1, 25)
+		if prev, ok := seen[key]; ok {
+			t.Errorf("filters %d and %d share a cache key", prev, i)
+		}
+		seen[key] = i
+		if key == "" || key != svc.buildCacheKey(filter, 1, 25) || key == svc.buildCacheKey(filter, 2, 25) || key == svc.buildCacheKey(filter, 1, 50) {
+			t.Errorf("unstable or ambiguous pagination key for filter %d", i)
+		}
 	}
 }
 
