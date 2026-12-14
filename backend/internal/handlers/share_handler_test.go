@@ -248,7 +248,8 @@ func (s *sharePlaylistRepositoryStub) GetByID(_ context.Context, id uuid.UUID) (
 	if playlist, ok := s.byID[id]; ok {
 		return playlist, nil
 	}
-	return nil, fmt.Errorf("failed to get playlist: %w", pgx.ErrNoRows)
+	// Like PlaylistRepository.GetByID, a missing or deleted playlist is (nil, nil).
+	return nil, nil
 }
 
 func serveSharePlaylistPreview(t *testing.T, repo PlaylistLookupForShare, playlistID string) *httptest.ResponseRecorder {

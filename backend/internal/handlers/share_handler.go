@@ -167,7 +167,8 @@ func (h *ShareHandler) GetPlaylistPreview(c *gin.Context) {
 		h.renderWithoutCache(c, http.StatusServiceUnavailable, defaultClipPreview(baseURL))
 		return
 	}
-	if playlist.Visibility != "public" || playlist.DeletedAt != nil {
+	// PlaylistRepository.GetByID returns (nil, nil) for a missing or deleted playlist.
+	if playlist == nil || playlist.Visibility != "public" || playlist.DeletedAt != nil {
 		h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
 		return
 	}
