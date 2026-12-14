@@ -118,15 +118,16 @@ func (r *GameRepository) GetWithStats(ctx context.Context, gameID uuid.UUID, use
 		SELECT
 			g.id, g.twitch_game_id, g.name, g.slug, g.box_art_url, g.igdb_id,
 			g.created_at, g.updated_at,
-			COALESCE(COUNT(DISTINCT c.id), 0) as clip_count,
-			COALESCE(COUNT(DISTINCT gf.id), 0) as follower_count,
-			BOOL_OR(ugf.id IS NOT NULL) as is_following
+			(
+				SELECT COUNT(*) FROM clips c
+				WHERE c.game_id = g.twitch_game_id AND c.is_removed = false AND c.is_hidden = false
+			) as clip_count,
+			(SELECT COUNT(*) FROM game_follows gf WHERE gf.game_id = g.id) as follower_count,
+			EXISTS (
+				SELECT 1 FROM game_follows ugf WHERE ugf.game_id = g.id AND ugf.user_id = $2
+			) as is_following
 		FROM games g
-		LEFT JOIN clips c ON c.game_id = g.twitch_game_id AND c.is_removed = false AND c.is_hidden = false
-		LEFT JOIN game_follows gf ON gf.game_id = g.id
-		LEFT JOIN game_follows ugf ON ugf.game_id = g.id AND ugf.user_id = $2
 		WHERE g.id = $1
-		GROUP BY g.id, g.twitch_game_id, g.name, g.slug, g.box_art_url, g.igdb_id, g.created_at, g.updated_at
 	`
 
 	var game models.GameWithStats

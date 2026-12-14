@@ -311,7 +311,7 @@ func (h *TagHandler) GetClipsByTag(c *gin.Context) {
 	}
 
 	page, err := strconv.Atoi(pageStr)
-	if err != nil || page < 1 {
+	if err != nil || page < 1 || page > 1000 {
 		page = 1
 	}
 
@@ -326,14 +326,17 @@ func (h *TagHandler) GetClipsByTag(c *gin.Context) {
 		return
 	}
 
-	// Fetch full clip details
-	clips := make([]*models.Clip, 0, len(clipIDs))
-	for _, clipID := range clipIDs {
-		clip, err := h.clipRepo.GetByID(c.Request.Context(), clipID)
-		if err != nil {
-			continue // Skip clips that fail to load
-		}
-		clips = append(clips, clip)
+	// Fetch full clip details in one query, in the order of clipIDs.
+	clipRows, err := h.clipRepo.GetByIDs(c.Request.Context(), clipIDs)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "Failed to fetch clips",
+		})
+		return
+	}
+	clips := make([]*models.Clip, 0, len(clipRows))
+	for i := range clipRows {
+		clips = append(clips, &clipRows[i])
 	}
 
 	// Get total count
