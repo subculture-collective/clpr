@@ -33,6 +33,7 @@ type ClipService struct {
 	auditLogRepo        *repository.AuditLogRepository
 	notificationService *NotificationService
 	creatorModeration   CreatorModerationChecker
+	views               viewCounter
 }
 
 // NewClipService creates a new ClipService
@@ -162,18 +163,8 @@ func (s *ClipService) GetClip(ctx context.Context, clipID uuid.UUID, userID *uui
 		}
 	}
 
-	// Increment view count and check for threshold notifications (async, don't block on errors)
-	detachedCtx := context.WithoutCancel(ctx)
-	go func() {
-		timeoutCtx, cancel := context.WithTimeout(detachedCtx, 10*time.Second)
-		defer cancel()
-
-		newViewCount, err := s.clipRepo.IncrementViewCount(timeoutCtx, clipID)
-		if err == nil && clip.CreatorID != nil && s.notificationService != nil {
-			// Check if we reached a view threshold
-			_ = s.notificationService.NotifyClipViewThreshold(timeoutCtx, clipID, newViewCount, *clip.CreatorID)
-		}
-	}()
+	// Count the view; the counter writes it to the database in the background.
+	s.views.record(s, clipID, clip.CreatorID)
 
 	return clipWithData, nil
 }
@@ -228,18 +219,8 @@ func (s *ClipService) GetClipByTwitchID(ctx context.Context, twitchClipID string
 		}
 	}
 
-	// Increment view count and check for threshold notifications (async, don't block on errors)
-	detachedCtx := context.WithoutCancel(ctx)
-	go func() {
-		timeoutCtx, cancel := context.WithTimeout(detachedCtx, 10*time.Second)
-		defer cancel()
-
-		newViewCount, err := s.clipRepo.IncrementViewCount(timeoutCtx, clip.ID)
-		if err == nil && clip.CreatorID != nil && s.notificationService != nil {
-			// Check if we reached a view threshold
-			_ = s.notificationService.NotifyClipViewThreshold(timeoutCtx, clip.ID, newViewCount, *clip.CreatorID)
-		}
-	}()
+	// Count the view; the counter writes it to the database in the background.
+	s.views.record(s, clip.ID, clip.CreatorID)
 
 	return clipWithData, nil
 }

@@ -1243,16 +1243,16 @@ func (r *ClipRepository) ListScrapedClipsWithFilters(ctx context.Context, filter
 }
 
 // IncrementViewCount atomically increments the view count for a clip and returns the new count
-func (r *ClipRepository) IncrementViewCount(ctx context.Context, clipID uuid.UUID) (int64, error) {
+func (r *ClipRepository) AddViewCount(ctx context.Context, clipID uuid.UUID, views int64) (int64, error) {
 	query := `
 		UPDATE clips
-		SET view_count = view_count + 1
+		SET view_count = view_count + $2
 		WHERE id = $1
 		RETURNING view_count
 	`
 
 	var newViewCount int64
-	err := r.pool.QueryRow(ctx, query, clipID).Scan(&newViewCount)
+	err := r.pool.QueryRow(ctx, query, clipID, views).Scan(&newViewCount)
 	if err != nil {
 		return 0, fmt.Errorf("failed to increment view count: %w", err)
 	}

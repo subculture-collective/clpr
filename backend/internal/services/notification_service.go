@@ -769,6 +769,9 @@ func (s *NotificationService) NotifyClipComment(
 	return err
 }
 
+// clipViewMilestones are the view counts that notify a clip creator.
+var clipViewMilestones = []int64{100, 500, 1000, 5000, 10000, 50000, 100000}
+
 // NotifyClipViewThreshold notifies a clip creator when their clip reaches view milestones
 func (s *NotificationService) NotifyClipViewThreshold(
 	ctx context.Context,
@@ -777,9 +780,8 @@ func (s *NotificationService) NotifyClipViewThreshold(
 	clipCreatorID string,
 ) error {
 	// Only notify for specific milestones
-	milestones := []int64{100, 500, 1000, 5000, 10000, 50000, 100000}
 	isMilestone := false
-	for _, m := range milestones {
+	for _, m := range clipViewMilestones {
 		if viewCount == m {
 			isMilestone = true
 			break

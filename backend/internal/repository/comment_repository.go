@@ -214,6 +214,67 @@ func (r *CommentRepository) GetReplies(ctx context.Context, parentID uuid.UUID, 
 	return comments, nil
 }
 
+// GetRepliesForParents returns up to perParent direct replies for each parent
+// in one query, ordered like GetReplies within each parent.
+func (r *CommentRepository) GetRepliesForParents(ctx context.Context, parentIDs []uuid.UUID, perParent int, userID *uuid.UUID) ([]CommentWithAuthor, error) {
+	if len(parentIDs) == 0 {
+		return nil, nil
+	}
+	query := `
+		SELECT
+			c.id, c.clip_id, c.user_id, c.parent_comment_id, c.content,
+			c.vote_score, c.reply_count, c.is_edited, c.is_removed, c.removed_reason,
+			c.created_at, c.updated_at,
+			u.username AS author_username,
+			u.display_name AS author_display_name,
+			u.avatar_url AS author_avatar_url,
+			CASE WHEN COALESCE((SELECT us.show_karma_publicly FROM user_settings us WHERE us.user_id = u.id), true)
+					THEN u.karma_points END AS author_karma,
+			u.role AS author_role,
+			cv.vote_type AS user_vote
+		FROM (
+			SELECT c.*, ROW_NUMBER() OVER (
+				PARTITION BY c.parent_comment_id ORDER BY c.vote_score DESC, c.created_at DESC
+			) AS rank_in_parent
+			FROM comments c
+			WHERE c.parent_comment_id = ANY($1)
+		) c
+		INNER JOIN users u ON c.user_id = u.id
+		LEFT JOIN comment_votes cv ON c.id = cv.comment_id AND cv.user_id = $2
+		WHERE c.rank_in_parent <= $3
+		ORDER BY c.parent_comment_id, c.rank_in_parent
+	`
+
+	viewer := uuid.Nil
+	if userID != nil {
+		viewer = *userID
+	}
+	rows, err := r.pool.Query(ctx, query, parentIDs, viewer, perParent)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get replies for parents: %w", err)
+	}
+	defer rows.Close()
+
+	var comments []CommentWithAuthor
+	for rows.Next() {
+		var c CommentWithAuthor
+		if err := rows.Scan(
+			&c.ID, &c.ClipID, &c.UserID, &c.ParentCommentID, &c.Content,
+			&c.VoteScore, &c.ReplyCount, &c.IsEdited, &c.IsRemoved, &c.RemovedReason,
+			&c.CreatedAt, &c.UpdatedAt,
+			&c.AuthorUsername, &c.AuthorDisplayName, &c.AuthorAvatarURL,
+			&c.AuthorKarma, &c.AuthorRole, &c.UserVote,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan reply: %w", err)
+		}
+		comments = append(comments, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating replies: %w", err)
+	}
+	return comments, nil
+}
+
 // GetByID retrieves a comment by ID with author info
 func (r *CommentRepository) GetByID(ctx context.Context, id uuid.UUID, userID *uuid.UUID) (*CommentWithAuthor, error) {
 	query := `

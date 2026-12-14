@@ -605,71 +605,73 @@ func (s *CommentService) ListCommentsWithReplies(ctx context.Context, clipID uui
 		return []CommentTreeNode{}, nil
 	}
 
-	// Build tree nodes with rendered content
-	var nodes []CommentTreeNode
-	for _, c := range comments {
-		node := CommentTreeNode{
+	nodes := make([]CommentTreeNode, len(comments))
+	for i, c := range comments {
+		nodes[i] = CommentTreeNode{
 			CommentWithAuthor: c,
 			RenderedContent:   s.RenderMarkdown(c.Content),
 			Replies:           []CommentTreeNode{},
 		}
+	}
 
-		// Recursively load replies if requested
-		if includeReplies {
-			replies, err := s.buildReplyTree(ctx, c.ID, userID, 1)
-			if err != nil {
-				return nil, fmt.Errorf("failed to build reply tree: %w", err)
-			}
-			node.Replies = replies
+	if includeReplies {
+		if err := s.attachReplies(ctx, nodes, userID); err != nil {
+			return nil, fmt.Errorf("failed to build reply tree: %w", err)
 		}
-
-		nodes = append(nodes, node)
 	}
 
 	return s.applyCreatorModerationVisibility(ctx, clipID, userID, nodes)
 }
 
-// buildReplyTree recursively builds a tree of replies up to MaxNestingDepth
-func (s *CommentService) buildReplyTree(ctx context.Context, parentID uuid.UUID, userID *uuid.UUID, currentDepth int) ([]CommentTreeNode, error) {
-	// Stop recursion if we've reached max depth
-	if currentDepth >= MaxNestingDepth {
-		return []CommentTreeNode{}, nil
+// Limits for reply trees loaded with a comment page.
+const (
+	maxRepliesPerParent  = 50
+	maxRepliesPerRequest = 1000
+)
+
+// attachReplies loads replies below the given top-level nodes up to
+// MaxNestingDepth, using one query per depth level instead of one per comment.
+func (s *CommentService) attachReplies(ctx context.Context, roots []CommentTreeNode, userID *uuid.UUID) error {
+	// Pointers into the tree for the current level, keyed by comment ID.
+	level := make(map[uuid.UUID]*CommentTreeNode, len(roots))
+	for i := range roots {
+		level[roots[i].ID] = &roots[i]
 	}
 
-	// Get direct replies to this comment
-	// Use a reasonable limit for nested replies to prevent performance issues
-	// We fetch more replies than typical pagination to provide a better UX for nested threads
-	const maxRepliesPerLevel = 50
-	replies, err := s.repo.GetReplies(ctx, parentID, maxRepliesPerLevel, 0, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get replies: %w", err)
-	}
-
-	// Return empty slice if no replies
-	if len(replies) == 0 {
-		return []CommentTreeNode{}, nil
-	}
-
-	// Build tree nodes with rendered content and recursively load their replies
-	var nodes []CommentTreeNode
-	for _, r := range replies {
-		node := CommentTreeNode{
-			CommentWithAuthor: r,
-			RenderedContent:   s.RenderMarkdown(r.Content),
-			Replies:           []CommentTreeNode{},
+	loaded := 0
+	for depth := 1; depth < MaxNestingDepth && len(level) > 0 && loaded < maxRepliesPerRequest; depth++ {
+		parentIDs := make([]uuid.UUID, 0, len(level))
+		for id := range level {
+			parentIDs = append(parentIDs, id)
 		}
-
-		// Recursively load nested replies
-		nestedReplies, err := s.buildReplyTree(ctx, r.ID, userID, currentDepth+1)
+		replies, err := s.repo.GetRepliesForParents(ctx, parentIDs, maxRepliesPerParent, userID)
 		if err != nil {
-			return nil, fmt.Errorf("failed to build nested reply tree: %w", err)
+			return fmt.Errorf("failed to get replies: %w", err)
 		}
-		node.Replies = nestedReplies
+		if remaining := maxRepliesPerRequest - loaded; len(replies) > remaining {
+			replies = replies[:remaining]
+		}
+		loaded += len(replies)
 
-		nodes = append(nodes, node)
+		for _, r := range replies {
+			parent := level[*r.ParentCommentID]
+			parent.Replies = append(parent.Replies, CommentTreeNode{
+				CommentWithAuthor: r,
+				RenderedContent:   s.RenderMarkdown(r.Content),
+				Replies:           []CommentTreeNode{},
+			})
+		}
+
+		// Take pointers only after every append to a parent's slice is done.
+		next := make(map[uuid.UUID]*CommentTreeNode, len(replies))
+		for _, parent := range level {
+			for i := range parent.Replies {
+				next[parent.Replies[i].ID] = &parent.Replies[i]
+			}
+		}
+		level = next
 	}
-
-	return nodes, nil
+	return nil
 }
 
 // GetReplies retrieves replies to a comment
