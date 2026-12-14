@@ -118,6 +118,7 @@ func initHandlers(svcs *Services, repos *Repositories, infra *Infrastructure) *H
 	seoHandler.SetCountdowns(repos.Countdown)
 	pagesHandler := handlers.NewPagesHandler(repos.Clip, repos.Broadcaster, repos.Game)
 	shareHandler := handlers.NewShareHandler(repos.Clip)
+	shareHandler.SetPlaylists(repos.Playlist)
 	docsFS, docsSource := docscontent.Open(cfg.Server.DocsPath)
 	publicDocs, docsErr := docscontent.PublicDocuments()
 	if docsErr != nil {

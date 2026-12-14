@@ -8,7 +8,8 @@ import App from './App.tsx'
 import { initSentry } from './lib/sentry-client'
 import ErrorBoundary from './components/ErrorBoundary'
 import { registerServiceWorker } from './lib/sw-register'
-import { shouldRetryQuery } from './lib/error-utils'
+import { shouldRetryQuery, getRetryDelay } from './lib/error-utils'
+import { reloadOnceForChunkError } from './lib/chunk-reload'
 
 // Force dark mode - add 'dark' class to root element
 document.documentElement.classList.add('dark');
@@ -22,6 +23,14 @@ window.addEventListener('error', (event) => {
     colno: event.colno,
     error: event.error?.stack,
   })
+})
+
+// Vite reports a failed preload of a lazy chunk (typically after a deploy
+// removed the old hashed files) before the import itself rejects.
+window.addEventListener('vite:preloadError', (event) => {
+  if (reloadOnceForChunkError((event as Event & { payload?: unknown }).payload)) {
+    event.preventDefault()
+  }
 })
 
 window.addEventListener('unhandledrejection', (event) => {
@@ -46,9 +55,11 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      // One retry for network/5xx failures. 4xx responses (missing resources,
-      // bad params, rate limits) repeat identically, so they are not retried.
+      // One retry for network/5xx failures, and one for a 429 after its
+      // Retry-After. Other 4xx responses (missing resources, bad params)
+      // repeat identically, so they are not retried.
       retry: shouldRetryQuery,
+      retryDelay: getRetryDelay,
       staleTime: 1000 * 60 * 5, // 5 minutes
     },
   },
@@ -57,7 +68,7 @@ const queryClient = new QueryClient({
 try {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <ErrorBoundary>
+      <ErrorBoundary onError={(error) => { reloadOnceForChunkError(error) }}>
         <QueryClientProvider client={queryClient}>
           <PlaybackProvider>
             <App />

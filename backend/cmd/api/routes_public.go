@@ -40,6 +40,7 @@ func registerPublicRoutes(r *gin.Engine, v1 *gin.RouterGroup, h *Handlers, svcs 
 	// Link-preview documents for chat/social crawlers. The frontend nginx edge
 	// proxies known preview user agents on /clip/:id and /clips/:id here.
 	v1.GET("/share/clips/:id", h.Share.GetClipPreview)
+	v1.GET("/share/playlists/:id", h.Share.GetPlaylistPreview)
 
 	// Health check endpoints (additional checks requiring middleware)
 

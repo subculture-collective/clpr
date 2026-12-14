@@ -7,6 +7,8 @@ interface Props {
   children: ReactNode;
   fallback?: (error: Error, errorInfo: ErrorInfo) => ReactNode;
   onError?: (error: Error, errorInfo: ErrorInfo) => void;
+  /** The boundary clears its error when any of these values change. */
+  resetKeys?: readonly unknown[];
 }
 
 interface State {
@@ -35,6 +37,17 @@ class ErrorBoundary extends Component<Props, State> {
 
     if (this.props.onError) {
       this.props.onError(error, errorInfo);
+    }
+  }
+
+  componentDidUpdate(prevProps: Props): void {
+    if (!this.state.hasError) {
+      return;
+    }
+    const prev = prevProps.resetKeys;
+    const next = this.props.resetKeys;
+    if (prev && next && (prev.length !== next.length || prev.some((key, i) => !Object.is(key, next[i])))) {
+      this.resetError();
     }
   }
 

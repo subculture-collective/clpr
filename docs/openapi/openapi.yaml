@@ -5035,6 +5035,35 @@ paths:
             text/html:
               schema: {type: string}
 
+  /api/v1/share/playlists/{id}:
+    get:
+      tags: [Pages]
+      summary: Render a playlist link preview
+      description: >-
+        Small HTML document with OpenGraph and Twitter card tags for one public
+        playlist, used by the frontend edge for link-preview crawlers on
+        /playlists/{id}. Private, unlisted, deleted, malformed, and unknown
+        playlists return 404 with the site-wide default tags. Responses are
+        cacheable for five minutes; repository failures return a non-cacheable 503.
+      operationId: getApiV1SharePlaylistsId
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/PageHTML'}
+        '404': {$ref: '#/components/responses/PageNotFound'}
+        '503':
+          description: Playlist data is temporarily unavailable; the document carries default tags and Cache-Control no-store
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            text/html:
+              schema: {type: string}
+
   /clips/game/{gameSlug}:
     get:
       tags: [Pages]

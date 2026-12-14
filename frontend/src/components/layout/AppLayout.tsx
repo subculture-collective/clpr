@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { RouteErrorBoundary } from '../RouteErrorBoundary';
 import { SkipLink } from '../ui/SkipLink';
 import { CONSENT_BANNER_SLOT_ID } from '../consent/ConsentBanner';
 import { Footer } from './Footer';
@@ -57,7 +58,9 @@ export function AppLayout() {
             <Header />
             {isDiscovery && <CategoriesNav />}
             <main id='main-content' className='min-w-0 flex-1 pb-20 md:pb-0' tabIndex={-1}>
-                <Outlet />
+                <RouteErrorBoundary>
+                    <Outlet />
+                </RouteErrorBoundary>
             </main>
             {!isAdminWorkspace && <div className='pb-20 md:pb-0'><Footer /></div>}
             {!isAdminWorkspace && <MobileBottomNav />}

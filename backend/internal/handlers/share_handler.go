@@ -31,7 +31,19 @@ type ClipLookupForShare interface {
 // user agents here for /clip/:id so shared links show the clip instead of the
 // site-wide defaults baked into the SPA shell.
 type ShareHandler struct {
-	clipRepo ClipLookupForShare
+	clipRepo     ClipLookupForShare
+	playlistRepo PlaylistLookupForShare
+}
+
+// PlaylistLookupForShare defines the playlist repository method needed for
+// playlist link previews.
+type PlaylistLookupForShare interface {
+	GetByID(ctx context.Context, playlistID uuid.UUID) (*models.Playlist, error)
+}
+
+// SetPlaylists enables GET /api/v1/share/playlists/:id.
+func (h *ShareHandler) SetPlaylists(repo PlaylistLookupForShare) {
+	h.playlistRepo = repo
 }
 
 // NewShareHandler creates a new ShareHandler.
@@ -131,6 +143,64 @@ func (h *ShareHandler) GetClipPreview(c *gin.Context) {
 	}
 
 	h.render(c, http.StatusOK, buildClipPreview(baseURL, clip))
+}
+
+// GetPlaylistPreview handles GET /api/v1/share/playlists/:id.
+//
+// Only public playlists get a card; private, unlisted, deleted, malformed and
+// unknown IDs return 404 with the site-wide defaults and reveal nothing.
+func (h *ShareHandler) GetPlaylistPreview(c *gin.Context) {
+	baseURL := getBaseURL(c)
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || h.playlistRepo == nil {
+		h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
+		return
+	}
+	playlist, err := h.playlistRepo.GetByID(c.Request.Context(), id)
+	if err != nil {
+		if isNotFound(err) {
+			h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
+			return
+		}
+		log.Printf("Error loading playlist %q for share preview: %v", id, err)
+		c.Header("Cache-Control", "no-store")
+		h.renderWithoutCache(c, http.StatusServiceUnavailable, defaultClipPreview(baseURL))
+		return
+	}
+	if playlist.Visibility != "public" || playlist.DeletedAt != nil {
+		h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
+		return
+	}
+	h.render(c, http.StatusOK, buildPlaylistPreview(baseURL, playlist))
+}
+
+func buildPlaylistPreview(baseURL string, playlist *models.Playlist) clipPreview {
+	title := strings.TrimSpace(playlist.Title)
+	if title == "" {
+		title = "Playlist"
+	}
+	description := "A playlist on " + shareSiteName
+	if playlist.Description != nil && strings.TrimSpace(*playlist.Description) != "" {
+		description = strings.TrimSpace(*playlist.Description)
+		if r := []rune(description); len(r) > 200 {
+			description = string(r[:199]) + "…"
+		}
+	}
+	preview := clipPreview{
+		Title:       title,
+		SocialTitle: title,
+		Description: description,
+		PageURL:     baseURL + "/playlists/" + url.PathEscape(playlist.ID.String()),
+		ImageURL:    baseURL + "/social-card.png",
+		ImageAlt:    title,
+		LinkText:    "Open playlist on clpr",
+	}
+	if image := absoluteImageURL(baseURL, playlist.CoverURL); image != "" {
+		preview.ImageURL = image
+	} else {
+		preview.DefaultImage = true
+	}
+	return preview
 }
 
 func (h *ShareHandler) lookup(ctx context.Context, clipID string) (*models.Clip, error) {
