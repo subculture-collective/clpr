@@ -99,8 +99,29 @@ func TestRefreshTokenRepository_RevokeIfActiveHasOneWinner(t *testing.T) {
 		t.Fatalf("winners = %d, want 1", n)
 	}
 
+	// Revoked by logout: no replacement token, so no grace.
+	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
+		t.Fatalf("revoked without replacement: RevokedWithin = %v, %v; want false, nil", recent, err)
+	}
+
+	// Rotation: the replacement is created after the revoke.
+	successor := "hash-" + uuid.NewString()
+	if err := tokens.Create(ctx, userID, successor, time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("create successor: %v", err)
+	}
 	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || !recent {
-		t.Fatalf("just revoked: RevokedWithin = %v, %v; want true, nil", recent, err)
+		t.Fatalf("just rotated: RevokedWithin = %v, %v; want true, nil", recent, err)
+	}
+
+	// Logging out the replacement ends the grace for the old token too.
+	if err := tokens.Revoke(ctx, successor); err != nil {
+		t.Fatalf("revoke successor: %v", err)
+	}
+	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
+		t.Fatalf("replacement logged out: RevokedWithin = %v, %v; want false, nil", recent, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET is_revoked = false, revoked_at = NULL WHERE token_hash = $1`, successor); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() - interval '1 minute' WHERE token_hash = $1`, hash); err != nil {
 		t.Fatal(err)

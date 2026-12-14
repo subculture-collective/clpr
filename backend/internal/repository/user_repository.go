@@ -422,15 +422,26 @@ func (r *RefreshTokenRepository) RevokeIfActive(ctx context.Context, tokenHash s
 	return tag.RowsAffected() == 1, nil
 }
 
-// RevokedWithin reports whether the token was revoked less than window ago.
+// RevokedWithin reports whether the token was revoked by rotation less than
+// window ago and the token that replaced it is still active.
 // The comparison runs in the database so it uses the same clock and time zone
 // that wrote revoked_at.
 func (r *RefreshTokenRepository) RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error) {
 	var recent bool
 	err := r.db.QueryRow(ctx, `
-		SELECT COALESCE(is_revoked AND revoked_at > NOW() - make_interval(secs => $2), false)
-		FROM refresh_tokens
-		WHERE token_hash = $1
+		SELECT COALESCE(t.is_revoked AND t.revoked_at > NOW() - make_interval(secs => $2), false)
+			-- Rotation creates the replacement right after revoking. A token
+			-- revoked by logout, or whose replacement was logged out, has no
+			-- active successor and gets no grace.
+			AND EXISTS (
+				SELECT 1 FROM refresh_tokens n
+				WHERE n.user_id = t.user_id
+					AND n.id <> t.id
+					AND NOT COALESCE(n.is_revoked, false)
+					AND n.created_at >= t.revoked_at
+			)
+		FROM refresh_tokens t
+		WHERE t.token_hash = $1
 	`, tokenHash, window.Seconds()).Scan(&recent)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
