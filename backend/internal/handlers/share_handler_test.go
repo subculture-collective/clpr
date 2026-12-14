@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/gin-gonic/gin"
@@ -232,5 +233,107 @@ func TestShareClipPreviewResolvesRootRelativeThumbnails(t *testing.T) {
 	}
 	if got := absoluteImageURL("https://clpr.example", strPtr("//evil.example/x.jpg")); got != "" {
 		t.Fatalf("protocol-relative thumbnail = %q, want it rejected", got)
+	}
+}
+
+type sharePlaylistRepositoryStub struct {
+	byID map[uuid.UUID]*models.Playlist
+	err  error
+}
+
+func (s *sharePlaylistRepositoryStub) GetByID(_ context.Context, id uuid.UUID) (*models.Playlist, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	if playlist, ok := s.byID[id]; ok {
+		return playlist, nil
+	}
+	return nil, fmt.Errorf("failed to get playlist: %w", pgx.ErrNoRows)
+}
+
+func serveSharePlaylistPreview(t *testing.T, repo PlaylistLookupForShare, playlistID string) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("base_url", "https://clpr.example/")
+		c.Next()
+	})
+	handler := NewShareHandler(&shareClipRepositoryStub{})
+	handler.SetPlaylists(repo)
+	router.GET("/api/v1/share/playlists/:id", handler.GetPlaylistPreview)
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/share/playlists/"+playlistID, nil))
+	return recorder
+}
+
+func TestSharePlaylistPreviewRendersPublicPlaylist(t *testing.T) {
+	id := uuid.MustParse("7a1c7a52-8a55-4d3f-9a1e-2f7f5d0f3b22")
+	repo := &sharePlaylistRepositoryStub{byID: map[uuid.UUID]*models.Playlist{id: {
+		ID:          id,
+		Title:       "Best clutches",
+		Description: strPtr("Five-minute reel"),
+		CoverURL:    strPtr("https://static-cdn.jtvnw.net/cover.jpg"),
+		Visibility:  "public",
+	}}}
+
+	recorder := serveSharePlaylistPreview(t, repo, id.String())
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", recorder.Code)
+	}
+	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=300" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	pageURL := "https://clpr.example/playlists/" + id.String()
+	assertShareContains(t, recorder.Body.String(),
+		`<title>Best clutches</title>`,
+		`<link rel="canonical" href="`+pageURL+`">`,
+		`<meta property="og:url" content="`+pageURL+`">`,
+		`<meta property="og:title" content="Best clutches">`,
+		`<meta property="og:description" content="Five-minute reel">`,
+		`<meta property="og:image" content="https://static-cdn.jtvnw.net/cover.jpg">`,
+		`<a href="`+pageURL+`">Open playlist on clpr</a>`,
+	)
+}
+
+func TestSharePlaylistPreviewHidesNonPublicPlaylists(t *testing.T) {
+	deleted := time.Now()
+	ids := map[string]uuid.UUID{"private": uuid.New(), "unlisted": uuid.New(), "deleted": uuid.New()}
+	repo := &sharePlaylistRepositoryStub{byID: map[uuid.UUID]*models.Playlist{
+		ids["private"]:  {ID: ids["private"], Title: "secret", Visibility: "private"},
+		ids["unlisted"]: {ID: ids["unlisted"], Title: "secret", Visibility: "unlisted"},
+		ids["deleted"]:  {ID: ids["deleted"], Title: "secret", Visibility: "public", DeletedAt: &deleted},
+	}}
+	cases := map[string]string{
+		"private":    ids["private"].String(),
+		"unlisted":   ids["unlisted"].String(),
+		"deleted":    ids["deleted"].String(),
+		"unknown":    uuid.NewString(),
+		"not a uuid": "bad-id",
+	}
+	for name, id := range cases {
+		t.Run(name, func(t *testing.T) {
+			recorder := serveSharePlaylistPreview(t, repo, id)
+			if recorder.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404", recorder.Code)
+			}
+			body := recorder.Body.String()
+			if strings.Contains(body, "secret") {
+				t.Errorf("non-public playlist leaked: %s", body)
+			}
+			assertShareContains(t, body, `<link rel="canonical" href="https://clpr.example/">`)
+		})
+	}
+}
+
+func TestSharePlaylistPreviewRepositoryFailureIsNotCached(t *testing.T) {
+	recorder := serveSharePlaylistPreview(t, &sharePlaylistRepositoryStub{err: errors.New("db down")}, uuid.NewString())
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", recorder.Code)
+	}
+	if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q", got)
 	}
 }

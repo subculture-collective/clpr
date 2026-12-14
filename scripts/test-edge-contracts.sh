@@ -81,6 +81,7 @@ require_literal frontend/nginx.conf 'absolute_redirect off;'
 require_literal frontend/nginx.conf 'port_in_redirect off;'
 require_literal frontend/nginx.conf 'include /tmp/clpr-backend.conf;'
 require_literal frontend/nginx.conf 'location @clip_preview {'
+require_literal frontend/nginx.conf 'location @playlist_preview {'
 require_literal frontend/nginx.conf 'location ^~ /openapi/ {'
 # shellcheck disable=SC2016 # literal envsubst placeholder
 require_literal frontend/nginx-templates/clpr-backend.conf.template 'default "${BACKEND_URL}";'
@@ -247,6 +248,23 @@ class Backend(http.server.BaseHTTPRequestHandler):
             body = b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://clpr.tv/clip/contract-clip</loc></url></urlset>'
             self.send_response(200)
             self.send_header("Content-Type", "application/xml; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        playlist_prefix = "/api/v1/share/playlists/"
+        if self.path.startswith(playlist_prefix):
+            playlist_id = self.path[len(playlist_prefix):]
+            status = 404 if playlist_id == "00000000-0000-0000-0000-000000000000" else 200
+            url = "https://clpr.tv/" if status == 404 else f"https://clpr.tv/playlists/{playlist_id}"
+            body = (
+                "<!doctype html><html><head>"
+                f'<meta property="og:url" content="{url}">'
+                f'<meta property="og:title" content="contract playlist {playlist_id}">'
+                "</head><body>preview</body></html>"
+            ).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -453,6 +471,25 @@ for agent in \
   'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'; do
   assert_status 200 "http://127.0.0.1:$edge_port/clip/contract-clip-1" -A "$agent"
   grep -Fq '<div id="root"></div>' "$tmp_dir/body" || fail "$agent did not receive the SPA shell"
+done
+
+playlist_uuid=5f0c7a52-8a55-4d3f-9a1e-2f7f5d0f3b11
+assert_status 200 "http://127.0.0.1:$edge_port/playlists/$playlist_uuid" -A 'Discordbot/2.0'
+grep -Fq "<meta property=\"og:url\" content=\"https://clpr.tv/playlists/$playlist_uuid\">" "$tmp_dir/body" \
+  || fail "Discordbot did not receive the playlist preview"
+assert_header Vary 'User-Agent'
+assert_header X-Frame-Options DENY
+assert_status 404 "http://127.0.0.1:$edge_port/playlists/00000000-0000-0000-0000-000000000000" -A 'Discordbot/2.0'
+grep -Fq '<meta property="og:url" content="https://clpr.tv/">' "$tmp_dir/body" || fail "missing playlist did not receive generic tags"
+assert_status 200 "http://127.0.0.1:$edge_port/playlists/$playlist_uuid" -A 'Mozilla/5.0 (X11; Linux x86_64) Chrome/128.0 Safari/537.36'
+grep -Fq '<div id="root"></div>' "$tmp_dir/body" || fail "browser did not receive the SPA shell for a playlist"
+assert_header Cache-Control 'no-cache'
+
+# HTML shells revalidate on every load.
+for shell in / /about /support /clips/contract-clip-1 /discover; do
+  assert_status 200 "http://127.0.0.1:$edge_port$shell"
+  assert_header Cache-Control 'no-cache'
+  assert_header X-Frame-Options DENY
 done
 
 assert_status 200 "http://127.0.0.1:$edge_port/manifest.webmanifest"
