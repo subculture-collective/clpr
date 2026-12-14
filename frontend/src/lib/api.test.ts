@@ -17,7 +17,7 @@ vi.mock('axios', () => ({
     AxiosError: class MockAxiosError extends Error {},
 }));
 
-await import('./api');
+const api = await import('./api');
 
 type RejectionInterceptor = (error: AxiosError) => Promise<AxiosResponse>;
 
@@ -91,5 +91,52 @@ describe('API authentication refresh policy', () => {
         await expect(getRejectionInterceptor()(error)).rejects.toBe(error);
         expect(mocks.client.post).not.toHaveBeenCalled();
         expect(mocks.client).not.toHaveBeenCalled();
+    });
+});
+
+describe('refreshSessionAcrossTabs', () => {
+    beforeEach(() => {
+        mocks.client.post.mockReset();
+        vi.unstubAllGlobals();
+    });
+
+    it('runs the refresh inside the shared lock when Web Locks exist', async () => {
+        const response = { status: 200 } as AxiosResponse;
+        mocks.client.post.mockResolvedValue(response);
+        const request = vi.fn(async (_name: string, cb: () => Promise<unknown>) => cb());
+        vi.stubGlobal('navigator', { locks: { request } });
+
+        await expect(api.refreshSessionAcrossTabs()).resolves.toBe(response);
+        expect(request).toHaveBeenCalledWith('clpr-auth-refresh', expect.any(Function));
+        expect(mocks.client.post).toHaveBeenCalledWith('/auth/refresh');
+    });
+
+    it('serializes concurrent refreshes through the lock', async () => {
+        let held = Promise.resolve();
+        const order: string[] = [];
+        const request = (_name: string, cb: () => Promise<unknown>) => {
+            const run = held.then(cb);
+            held = run.then(() => undefined, () => undefined);
+            return run;
+        };
+        vi.stubGlobal('navigator', { locks: { request } });
+        mocks.client.post.mockImplementation(async () => {
+            order.push('start');
+            await new Promise((r) => setTimeout(r, 5));
+            order.push('end');
+            return { status: 200 };
+        });
+
+        await Promise.all([api.refreshSessionAcrossTabs(), api.refreshSessionAcrossTabs()]);
+        expect(order).toEqual(['start', 'end', 'start', 'end']);
+    });
+
+    it('falls back to a plain refresh without Web Locks', async () => {
+        const response = { status: 200 } as AxiosResponse;
+        mocks.client.post.mockResolvedValue(response);
+        vi.stubGlobal('navigator', {});
+
+        await expect(api.refreshSessionAcrossTabs()).resolves.toBe(response);
+        expect(mocks.client.post).toHaveBeenCalledTimes(1);
     });
 });

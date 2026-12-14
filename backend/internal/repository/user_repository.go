@@ -10,6 +10,7 @@ import (
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -32,6 +33,12 @@ const (
 	AdminUserActionKarma  = "update_user_karma"
 	AdminUserActionReview = "toggle_comment_review"
 )
+
+// IsUniqueViolation reports whether err is a Postgres unique-constraint violation.
+func IsUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
 
 // UserRepository handles user database operations
 type UserRepository struct {
@@ -398,6 +405,40 @@ func (r *RefreshTokenRepository) Revoke(ctx context.Context, tokenHash string) e
 
 	_, err := r.db.Exec(ctx, query, tokenHash)
 	return err
+}
+
+// RevokeIfActive revokes a token only if it is not already revoked and reports
+// whether this call did it. Of several concurrent rotations of one token,
+// exactly one gets true.
+func (r *RefreshTokenRepository) RevokeIfActive(ctx context.Context, tokenHash string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE refresh_tokens
+		SET is_revoked = true, revoked_at = NOW()
+		WHERE token_hash = $1 AND NOT is_revoked
+	`, tokenHash)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// RevokedWithin reports whether the token was revoked less than window ago.
+// The comparison runs in the database so it uses the same clock and time zone
+// that wrote revoked_at.
+func (r *RefreshTokenRepository) RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error) {
+	var recent bool
+	err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(is_revoked AND revoked_at > NOW() - make_interval(secs => $2), false)
+		FROM refresh_tokens
+		WHERE token_hash = $1
+	`, tokenHash, window.Seconds()).Scan(&recent)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return recent, nil
 }
 
 // RevokeAllForUser revokes all refresh tokens for a user

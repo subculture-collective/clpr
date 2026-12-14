@@ -221,6 +221,10 @@ func (h *SubmissionHandler) SubmitClip(c *gin.Context) {
 			return
 		}
 
+		if writeUpstreamUnavailable(c, err) {
+			return
+		}
+
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "Failed to submit clip",
 			"success": false,
@@ -239,6 +243,24 @@ func (h *SubmissionHandler) SubmitClip(c *gin.Context) {
 		"message":    message,
 		"submission": toSubmissionResponse(submission),
 	})
+}
+
+// writeUpstreamUnavailable answers 503 with Retry-After when Twitch could not
+// answer, so the client retries instead of blaming the clip URL.
+func writeUpstreamUnavailable(c *gin.Context, err error) bool {
+	var upstreamErr *services.UpstreamUnavailableError
+	if !errors.As(err, &upstreamErr) {
+		return false
+	}
+	if upstreamErr.RetryAfter > 0 {
+		c.Header("Retry-After", strconv.Itoa(upstreamErr.RetryAfter))
+	}
+	c.JSON(http.StatusServiceUnavailable, gin.H{
+		"error":       upstreamErr.Message,
+		"retry_after": upstreamErr.RetryAfter,
+		"success":     false,
+	})
+	return true
 }
 
 // SubmitUpload handles hosted clip uploads.

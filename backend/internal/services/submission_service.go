@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -318,6 +321,62 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Field, e.Message)
+}
+
+func alreadyPostedError() *ValidationError {
+	return &ValidationError{
+		Field:   "clip_url",
+		Message: "This clip has already been posted by another user",
+	}
+}
+
+// UpstreamUnavailableError means a dependency (here Twitch) could not answer
+// right now, so the caller can retry later. Handlers return 503 with
+// Retry-After for it.
+type UpstreamUnavailableError struct {
+	Message    string
+	RetryAfter int // seconds
+	Err        error
+}
+
+func (e *UpstreamUnavailableError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("%s: %v", e.Message, e.Err)
+	}
+	return e.Message
+}
+
+func (e *UpstreamUnavailableError) Unwrap() error { return e.Err }
+
+// classifyTwitchLookupError returns an UpstreamUnavailableError when err says
+// Twitch is rate limiting, rejecting our credentials, down, or too slow, and
+// nil for anything else, which callers treat as a bad clip URL.
+func classifyTwitchLookupError(err error) *UpstreamUnavailableError {
+	const defaultRetry = 30
+	msg := "Twitch is temporarily unavailable. Please try again in a moment."
+
+	var rl *twitch.RateLimitError
+	if errors.As(err, &rl) {
+		retry := rl.RetryAfter
+		if retry <= 0 {
+			retry = defaultRetry
+		}
+		return &UpstreamUnavailableError{Message: msg, RetryAfter: retry, Err: err}
+	}
+	var cb *twitch.CircuitBreakerError
+	var auth *twitch.AuthError
+	if errors.As(err, &cb) || errors.As(err, &auth) {
+		return &UpstreamUnavailableError{Message: msg, RetryAfter: defaultRetry, Err: err}
+	}
+	var api *twitch.APIError
+	if errors.As(err, &api) && (api.StatusCode == http.StatusTooManyRequests || api.StatusCode >= 500) {
+		return &UpstreamUnavailableError{Message: msg, RetryAfter: defaultRetry, Err: err}
+	}
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
+		return &UpstreamUnavailableError{Message: msg, RetryAfter: defaultRetry, Err: err}
+	}
+	return nil
 }
 
 // TwitchAPIError represents an error from the Twitch API
@@ -726,10 +785,7 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 			}
 		}
 
-		return nil, &ValidationError{
-			Field:   "clip_url",
-			Message: "This clip has already been posted by another user",
-		}
+		return nil, alreadyPostedError()
 	}
 
 	// Check for duplicates in submissions table
@@ -797,6 +853,11 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 		// Create clip immediately
 		clipID, err := s.createClipFromSubmission(ctx, submission)
 		if err != nil {
+			// A concurrent submission of the same clip created it first and
+			// clips.twitch_clip_id is unique: report it as the duplicate it is.
+			if repository.IsUniqueViolation(err) {
+				return nil, alreadyPostedError()
+			}
 			return nil, fmt.Errorf("failed to create clip: %w", err)
 		}
 
@@ -1706,6 +1767,9 @@ func (s *SubmissionService) fetchClipFromTwitch(ctx context.Context, clipID stri
 
 	resp, err := s.twitchClient.GetClips(ctx, params)
 	if err != nil {
+		if upstreamErr := classifyTwitchLookupError(err); upstreamErr != nil {
+			return nil, upstreamErr
+		}
 		return nil, &ValidationError{
 			Field:   "clip_url",
 			Message: "Unable to fetch clip information from Twitch. Please verify the URL is correct and the clip exists.",
