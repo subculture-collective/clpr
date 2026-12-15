@@ -65,7 +65,7 @@ func newAbuseTestRedis(t *testing.T, ips ...string) *redispkg.Client {
 func newAbuseTestRouter(redis *redispkg.Client, cfg config.AbuseDetectionConfig) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(AbuseDetectionMiddleware(redis, cfg))
+	r.Use(AbuseDetectionMiddleware(redis, cfg, nil))
 	ok := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"message": "ok"}) }
 	r.GET("/api/v1/clips/:id/tags", ok)
 	r.POST("/api/v1/clips/:id/vote", ok)
@@ -216,7 +216,9 @@ func TestAbuseDetectionMiddleware_WritesHaveSeparateStricterBudget(t *testing.T)
 func TestAbuseDetectionMiddleware_EscalatesRepeatOffenses(t *testing.T) {
 	ip := "198.51.100.12"
 	redis := newAbuseTestRedis(t, ip)
-	r := newAbuseTestRouter(redis, testAbuseConfig())
+	cfg := testAbuseConfig()
+	cfg.IPBanMax = 0 // the cap has its own test
+	r := newAbuseTestRouter(redis, cfg)
 	ctx := context.Background()
 
 	wants := []time.Duration{15 * time.Minute, time.Hour, 6 * time.Hour, 24 * time.Hour, 24 * time.Hour}
