@@ -337,6 +337,17 @@ func (s *AuthService) GetUserFromToken(ctx context.Context, token string) (*mode
 	return user, nil
 }
 
+// IdentifyToken returns the account a session token belongs to, checking only
+// its signature and expiry. It is meant for rate limiting, not authorization:
+// it ignores bans and revocation.
+func (s *AuthService) IdentifyToken(token string) (uuid.UUID, bool) {
+	claims, err := s.jwtManager.ValidateToken(token)
+	if err != nil {
+		return uuid.Nil, false
+	}
+	return claims.UserID, claims.UserID != uuid.Nil
+}
+
 // generateTokens centralizes token generation + persistence for a user
 func (s *AuthService) generateTokens(ctx context.Context, user *models.User) (string, string, error) {
 	if user.IsBanned {

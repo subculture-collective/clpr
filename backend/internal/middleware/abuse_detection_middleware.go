@@ -69,6 +69,7 @@ func DefaultAbuseDetectionConfig() config.AbuseDetectionConfig {
 		WritePerMinute: 120,
 		WritePerHour:   1500,
 		BanDurations:   append([]time.Duration(nil), config.DefaultAbuseBanDurations...),
+		IPBanMax:       config.DefaultAbuseIPBanMax,
 		OffenseWindow:  24 * time.Hour,
 	}
 }
@@ -119,28 +120,39 @@ func abuseBanDuration(durations []time.Duration, offense int64) time.Duration {
 	return durations[idx]
 }
 
-func abortAbuseBanned(c *gin.Context, retryAfter time.Duration) {
+func isAccountSubject(subject string) bool {
+	return strings.HasPrefix(subject, accountSubjectPrefix)
+}
+
+func abortAbuseBanned(c *gin.Context, subject string, retryAfter time.Duration) {
+	source := "network"
+	if isAccountSubject(subject) {
+		source = "account"
+	}
 	seconds := int(retryAfter.Round(time.Second) / time.Second)
 	if seconds < 1 {
 		seconds = 1
 	}
 	c.Header("Retry-After", strconv.Itoa(seconds))
 	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-		"error":       "Too many requests from this network. Please try again later.",
+		"error":       "Too many requests from this " + source + ". Please try again later.",
 		"retry_after": seconds,
 	})
 }
 
-func abuseCountKey(class abuseTrafficClass, window, ip string, bucket int64) string {
-	return fmt.Sprintf("%s%s:%s:%s:%d", abuseCountPrefix, class, window, ip, bucket)
+func abuseCountKey(class abuseTrafficClass, window, subject string, bucket int64) string {
+	return fmt.Sprintf("%s%s:%s:%s:%d", abuseCountPrefix, class, window, subject, bucket)
 }
 
-// AbuseDetectionMiddleware applies IP-wide volume limits in fixed minute and
-// hour windows, with separate budgets for reads and writes. Exceeding a limit
-// blocks the IP for an escalating period (15m, 1h, 6h, 24h by default); the
-// offense count resets after cfg.OffenseWindow without another offense.
+// AbuseDetectionMiddleware applies API-wide volume limits in fixed minute and
+// hour windows, with separate budgets for reads and writes. Signed-in requests
+// count against their account and everything else against the IP address, so
+// people who share a network do not block each other once signed in. Exceeding
+// a limit blocks the account or IP for an escalating period (15m, 1h, 6h, 24h
+// by default, at most cfg.IPBanMax for an IP); the offense count resets after
+// cfg.OffenseWindow without another offense.
 // Redis failures fail open.
-func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionConfig) gin.HandlerFunc {
+func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionConfig, tokens TokenIdentifier) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !cfg.Enabled || redis == nil || abuseDetectionExemptPaths[c.Request.URL.Path] {
 			c.Next()
@@ -154,9 +166,15 @@ func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionC
 		}
 		ctx := c.Request.Context()
 
-		banKey := abuseBanPrefix + ip
+		subject := ip
+		if account, ok := identifyAccount(c, tokens); ok {
+			c.Set(rateLimitAccountKey, account)
+			subject = accountSubjectPrefix + account
+		}
+
+		banKey := abuseBanPrefix + subject
 		if _, ttl, err := redis.GetWithTTL(ctx, banKey); err == nil {
-			abortAbuseBanned(c, ttl)
+			abortAbuseBanned(c, subject, ttl)
 			return
 		} else if !errors.Is(err, goredis.Nil) {
 			log.Printf("Error checking ban status: %v", err)
@@ -168,7 +186,7 @@ func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionC
 		pipe := redis.Pipeline()
 		counts := make([]*goredis.IntCmd, len(windows))
 		for i, w := range windows {
-			key := abuseCountKey(class, w.name, ip, now.Unix()/int64(w.length/time.Second))
+			key := abuseCountKey(class, w.name, subject, now.Unix()/int64(w.length/time.Second))
 			counts[i] = pipe.Incr(ctx, key)
 			pipe.Expire(ctx, key, w.length+time.Minute)
 		}
@@ -182,7 +200,7 @@ func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionC
 			if w.limit <= 0 || counts[i].Val() <= int64(w.limit) {
 				continue
 			}
-			abortAbuseBanned(c, recordAbuseOffense(ctx, redis, cfg, ip, class, windows, now, w))
+			abortAbuseBanned(c, subject, recordAbuseOffense(ctx, redis, cfg, subject, class, windows, now, w))
 			return
 		}
 
@@ -190,14 +208,14 @@ func AbuseDetectionMiddleware(redis *redispkg.Client, cfg config.AbuseDetectionC
 	}
 }
 
-// recordAbuseOffense bans ip and returns the ban length. Parallel requests
+// recordAbuseOffense bans subject and returns the ban length. Parallel requests
 // that cross the limit together count as one offense: only the request that
 // creates the ban key advances the offense counter. The tripped class's
-// counters are cleared so the IP starts fresh once the ban expires instead of
+// counters are cleared so the subject starts fresh once the ban expires instead of
 // being re-banned by the rest of the hourly window.
-func recordAbuseOffense(ctx context.Context, redis *redispkg.Client, cfg config.AbuseDetectionConfig, ip string, class abuseTrafficClass, windows []abuseWindow, now time.Time, tripped abuseWindow) time.Duration {
-	banKey := abuseBanPrefix + ip
-	offenseKey := abuseOffensePrefix + ip
+func recordAbuseOffense(ctx context.Context, redis *redispkg.Client, cfg config.AbuseDetectionConfig, subject string, class abuseTrafficClass, windows []abuseWindow, now time.Time, tripped abuseWindow) time.Duration {
+	banKey := abuseBanPrefix + subject
+	offenseKey := abuseOffensePrefix + subject
 
 	var previous int64
 	if val, err := redis.Get(ctx, offenseKey); err == nil {
@@ -205,6 +223,9 @@ func recordAbuseOffense(ctx context.Context, redis *redispkg.Client, cfg config.
 	}
 	offense := previous + 1
 	ban := abuseBanDuration(cfg.BanDurations, offense)
+	if cfg.IPBanMax > 0 && ban > cfg.IPBanMax && !isAccountSubject(subject) {
+		ban = cfg.IPBanMax
+	}
 
 	created, err := redis.SetNX(ctx, banKey, strconv.FormatInt(offense, 10), ban)
 	if err != nil {
@@ -224,10 +245,10 @@ func recordAbuseOffense(ctx context.Context, redis *redispkg.Client, cfg config.
 		_ = redis.Expire(ctx, offenseKey, cfg.OffenseWindow)
 	}
 	for _, w := range windows {
-		_ = redis.Delete(ctx, abuseCountKey(class, w.name, ip, now.Unix()/int64(w.length/time.Second)))
+		_ = redis.Delete(ctx, abuseCountKey(class, w.name, subject, now.Unix()/int64(w.length/time.Second)))
 	}
-	log.Printf("IP %s blocked for %v (offense %d: more than %d %s requests per %v)",
-		ip, ban, offense, tripped.limit, class, tripped.length)
+	log.Printf("%s blocked for %v (offense %d: more than %d %s requests per %v)",
+		subject, ban, offense, tripped.limit, class, tripped.length)
 	return ban
 }
 
@@ -243,9 +264,8 @@ func EnhancedRateLimitMiddleware(redis *redispkg.Client, requests int, window ti
 		}
 
 		// Get current rate limit stats before applying limiter
-		ip := c.ClientIP()
 		endpoint := rateLimitEndpoint(c)
-		key := fmt.Sprintf("ratelimit:%s:%s", endpoint, ip)
+		key := fmt.Sprintf("ratelimit:%s:%s", endpoint, rateLimitSubject(c))
 
 		ctx := c.Request.Context()
 		now := time.Now()
@@ -296,7 +316,7 @@ func GetBannedIPs(ctx context.Context, redis *redispkg.Client) ([]string, error)
 
 	ips := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if len(key) > len(abuseBanPrefix) {
+		if len(key) > len(abuseBanPrefix) && !isAccountSubject(key[len(abuseBanPrefix):]) {
 			ips = append(ips, key[len(abuseBanPrefix):])
 		}
 	}

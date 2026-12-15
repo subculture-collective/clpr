@@ -236,7 +236,8 @@ type RateLimitConfig struct {
 	Abuse AbuseDetectionConfig
 }
 
-// AbuseDetectionConfig controls the global per-IP abuse limiter. Reads and
+// AbuseDetectionConfig controls the global abuse limiter, which counts
+// signed-in requests per account and the rest per IP address. Reads and
 // writes are counted separately so ordinary browsing (many parallel GETs per
 // page) is judged against a much higher budget than state-changing requests.
 type AbuseDetectionConfig struct {
@@ -250,6 +251,7 @@ type AbuseDetectionConfig struct {
 	// BanDurations escalate with each offense inside OffenseWindow; the last
 	// entry repeats for further offenses.
 	BanDurations  []time.Duration
+	IPBanMax      time.Duration // longest ban for an IP address, which people may share
 	OffenseWindow time.Duration
 }
 
@@ -594,6 +596,7 @@ func Load() (*Config, error) {
 				WritePerMinute: getEnvInt("ABUSE_WRITE_PER_MINUTE", 120),
 				WritePerHour:   getEnvInt("ABUSE_WRITE_PER_HOUR", 1500),
 				BanDurations:   getEnvDurationList("ABUSE_BAN_DURATIONS", DefaultAbuseBanDurations),
+				IPBanMax:       getEnvDuration("ABUSE_IP_BAN_MAX", DefaultAbuseIPBanMax),
 				OffenseWindow:  getEnvDuration("ABUSE_OFFENSE_WINDOW", 24*time.Hour),
 			},
 		},
@@ -743,6 +746,9 @@ const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.
 
 // DefaultAbuseBanDurations escalates from a short cool-off to a day.
 var DefaultAbuseBanDurations = []time.Duration{15 * time.Minute, time.Hour, 6 * time.Hour, 24 * time.Hour}
+
+// DefaultAbuseIPBanMax caps bans on IP addresses.
+const DefaultAbuseIPBanMax = time.Hour
 
 // getEnvDuration parses a Go duration (for example "90s" or "24h").
 func getEnvDuration(key string, defaultValue time.Duration) time.Duration {

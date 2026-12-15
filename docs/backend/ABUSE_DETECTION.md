@@ -2,7 +2,8 @@
 
 Request abuse protection is implemented in
 [AbuseDetectionMiddleware](../../backend/internal/middleware/abuse_detection_middleware.go).
-It counts every API request per client IP in Redis, in fixed one-minute and
+It counts every API request in Redis, per account when the request carries a
+validly signed session token and per client IP otherwise, in fixed one-minute and
 one-hour windows, with separate budgets for two classes of traffic:
 
 | Class | Requests | Default limit |
@@ -13,11 +14,13 @@ one-hour windows, with separate budgets for two classes of traffic:
 `/health`, `/health/ready` and `/health/live` are not counted. Loopback
 addresses and `RATE_LIMIT_WHITELIST_IPS` bypass the limiter.
 
-Exceeding a limit blocks the IP with `429 Too Many Requests` and a
+Exceeding a limit blocks that account or IP with `429 Too Many Requests` and a
 `Retry-After` header. Blocks escalate with each offense inside the offense
 window: 15 minutes, 1 hour, 6 hours, then 24 hours for every later offense.
+Blocks on an IP address stop at `ABUSE_IP_BAN_MAX`, because people share addresses.
+A blocked IP does not affect signed-in users on it.
 Parallel requests that cross the limit together count as one offense, and the
-tripped counters are cleared when the block starts, so the IP starts fresh
+tripped counters are cleared when the block starts, so counting starts fresh
 when the block expires. If Redis fails, requests are allowed.
 
 | Variable | Default |
@@ -26,14 +29,16 @@ when the block expires. If Redis fails, requests are allowed.
 | `ABUSE_READ_PER_MINUTE` / `ABUSE_READ_PER_HOUR` | `1200` / `12000` |
 | `ABUSE_WRITE_PER_MINUTE` / `ABUSE_WRITE_PER_HOUR` | `120` / `1500` |
 | `ABUSE_BAN_DURATIONS` | `15m,1h,6h,24h` |
+| `ABUSE_IP_BAN_MAX` | `1h` |
 | `ABUSE_OFFENSE_WINDOW` | `24h` |
 
-Route-specific rate limits and submission abuse checks provide additional
-boundaries.
+Route-specific rate limits count the same way, except that sign-in routes under
+`/api/v1/auth/` count per IP until the user is authenticated. Submission abuse checks
+provide an additional boundary.
 
 ## Client IP
 
-Limits key on `c.ClientIP()`. In production, requests pass through
+Anonymous limits key on `c.ClientIP()`. In production, requests pass through
 Cloudflare, cloudflared and the shared Caddy before reaching the backend.
 Cloudflare appends the visitor address to any `X-Forwarded-For` the visitor
 sent, and Caddy appends cloudflared's address. The backend trusts only the

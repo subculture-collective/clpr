@@ -74,7 +74,8 @@ func rateLimitEndpoint(c *gin.Context) string {
 	return c.Request.URL.Path
 }
 
-// RateLimitMiddleware creates rate limiting middleware using sliding window algorithm
+// RateLimitMiddleware creates rate limiting middleware using sliding window algorithm.
+// It counts signed-in requests per account and anonymous requests per IP.
 func RateLimitMiddleware(redis *redispkg.Client, requests int, window time.Duration) gin.HandlerFunc {
 	handler, _ := newRateLimitMiddleware(redis, requests, window)
 	return handler
@@ -111,12 +112,12 @@ func newRateLimitMiddleware(redis *redispkg.Client, requests int, window time.Du
 		}
 
 		endpoint := rateLimitEndpoint(c)
-		key := fmt.Sprintf("ratelimit:%s:%s", endpoint, ip)
+		key := fmt.Sprintf("ratelimit:%s:%s", endpoint, rateLimitSubject(c))
 
 		ctx := c.Request.Context()
 
 		// Use sliding window algorithm for more accurate rate limiting
-		// Key format: ratelimit:{endpoint}:{ip}:{timestamp_bucket}
+		// Key format: ratelimit:{endpoint}:{user:<id> or ip}:{timestamp_bucket}
 		now := time.Now()
 		currentWindow := now.Unix() / int64(window.Seconds())
 		previousWindow := currentWindow - 1
