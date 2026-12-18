@@ -9,6 +9,7 @@ on:
       - 'release-evidence/templates/**'
       - 'scripts/*evidence.sh'
       - 'scripts/seed-release-identities.sh'
+      - 'scripts/staging/**'
       - 'scripts/test-operator-preflight.sh'
       - 'scripts/validate-operator-journeys.mjs'
       - 'backend/tests/load/**'
@@ -40,6 +41,8 @@ jobs:
         run: npm ci
       - name: Validate safe dry-run orchestration
         run: bash scripts/test-operator-preflight.sh
+      - name: Verify private staging guards with a fake Docker daemon
+        run: bash scripts/staging/test-launch.sh
       - name: Inspect versioned load profiles
         run: >-
           docker run --rm -i
