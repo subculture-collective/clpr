@@ -120,7 +120,7 @@ export function RateLimitError({
     >
       <div className="space-y-2">
         <p>
-          You've submitted {limit} clips in the past {windowDisplay}.{' '}
+          You've reached the limit of {limit} clips in {windowDisplay}.{' '}
           {timeRemaining > 0 ? (
             <>
               You can submit again in{' '}
@@ -138,16 +138,9 @@ export function RateLimitError({
             </strong>
           )}
         </p>
-        <p className="text-xs opacity-80">
-          <a
-            href="/help/rate-limits"
-            className="underline hover:opacity-70 transition-opacity"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Learn about rate limits (opens in new window)"
-          >
-            Learn about rate limits
-          </a>
+        <p className="text-sm">
+          The timer accounts for both the hourly and daily limits. You can keep
+          this page open and submit when the timer ends.
         </p>
       </div>
     </Alert>

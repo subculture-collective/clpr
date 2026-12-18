@@ -17,7 +17,7 @@ describe('RateLimitError', () => {
     );
 
     expect(screen.getByText(/Submission Rate Limit Reached/i)).toBeInTheDocument();
-    expect(screen.getByText(/You've submitted 10 clips in the past 1 hour/i)).toBeInTheDocument();
+    expect(screen.getByText(/You've reached the limit of 10 clips in 1 hour/i)).toBeInTheDocument();
     expect(screen.getByText(/You can submit again in/i)).toBeInTheDocument();
   });
 
@@ -66,7 +66,7 @@ describe('RateLimitError', () => {
       />
     );
 
-    expect(screen.getByText(/in the past 1 hour/i)).toBeInTheDocument();
+    expect(screen.getByText(/in 1 hour/i)).toBeInTheDocument();
   });
 
   it('should display window time correctly for multiple hours', () => {
@@ -81,10 +81,10 @@ describe('RateLimitError', () => {
       />
     );
 
-    expect(screen.getByText(/in the past 2 hours/i)).toBeInTheDocument();
+    expect(screen.getByText(/in 2 hours/i)).toBeInTheDocument();
   });
 
-  it('should display learn about rate limits link', () => {
+  it('explains the countdown without sending people to a missing help page', () => {
     const now = Math.floor(Date.now() / 1000);
     const retryAfter = now + 300;
 
@@ -96,11 +96,8 @@ describe('RateLimitError', () => {
       />
     );
 
-    const link = screen.getByText(/Learn about rate limits/i);
-    expect(link).toBeInTheDocument();
-    expect(link.closest('a')).toHaveAttribute('href', '/help/rate-limits');
-    expect(link.closest('a')).toHaveAttribute('target', '_blank');
-    expect(link.closest('a')).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByText(/both the hourly and daily limits/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /learn about rate limits/i })).not.toBeInTheDocument();
   });
 
   it('should have proper accessibility attributes', () => {
@@ -148,7 +145,7 @@ describe('RateLimitError', () => {
       />
     );
 
-    expect(screen.getByText(/You've submitted 50 clips/i)).toBeInTheDocument();
+    expect(screen.getByText(/You've reached the limit of 50 clips/i)).toBeInTheDocument();
   });
 
   it('should handle expired rate limit (0 seconds remaining)', () => {
@@ -179,7 +176,7 @@ describe('RateLimitError', () => {
       />
     );
 
-    expect(screen.getByText(/in the past 1 minute/i)).toBeInTheDocument();
+    expect(screen.getByText(/in 1 minute/i)).toBeInTheDocument();
   });
 
   it('should display window time correctly for multiple minutes (1800 seconds)', () => {
@@ -194,7 +191,7 @@ describe('RateLimitError', () => {
       />
     );
 
-    expect(screen.getByText(/in the past 30 minutes/i)).toBeInTheDocument();
+    expect(screen.getByText(/in 30 minutes/i)).toBeInTheDocument();
   });
 
   describe('Callbacks', () => {

@@ -38,7 +38,7 @@ When a user hits the rate limit:
    - Warning alert with countdown timer
    - Submit button disabled
    - Human-readable time remaining (e.g., "5 minutes 23 seconds")
-   - Link to help documentation
+   - Inline explanation of how the hourly and daily limits affect the countdown
 
 3. **State Persistence**:
    - Rate limit state stored in localStorage
