@@ -88,7 +88,7 @@ download_latest_backup() {
             log_error "BACKUP_TIMESTAMP is required with BACKUP_FILE_OVERRIDE"
             return 1
         fi
-        cp "$BACKUP_FILE_OVERRIDE" "$backup_file"
+        cp "$BACKUP_FILE_OVERRIDE" "$backup_file" || return 1
         latest_backup="protected local backup input"
         backup_timestamp="$BACKUP_TIMESTAMP"
     
@@ -283,12 +283,26 @@ user, password, host, port, database = sys.argv[1:]
 print(f"postgresql://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{quote(database, safe='')}?sslmode=require")
 PY
 )"
-    migrate -path "$MIGRATIONS_PATH" -database "$database_url" up
+    migrate -path "$MIGRATIONS_PATH" -database "$database_url" up || {
+        log_error "Failed to apply migrations to the restored database"
+        return 1
+    }
     local version
     version="$(migrate -path "$MIGRATIONS_PATH" -database "$database_url" version 2>&1)" || {
         log_error "Restored database migration state is dirty or unreadable: $version"
         return 1
     }
+    local file number latest=0
+    for file in "$MIGRATIONS_PATH"/*.up.sql; do
+        number=${file##*/}
+        number=${number%%_*}
+        [[ "$number" =~ ^[0-9]+$ ]] || continue
+        if (( 10#$number > latest )); then latest=$((10#$number)); fi
+    done
+    if [[ "$latest" == 0 || "$version" != "$latest" ]]; then
+        log_error "Restored database must be clean at migration $latest"
+        return 1
+    fi
     log_info "✓ Migrations validated at version $version"
 }
 

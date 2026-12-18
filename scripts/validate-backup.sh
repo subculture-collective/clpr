@@ -200,41 +200,43 @@ verify_backup_size() {
 }
 
 verify_backup_integrity() {
+    INTEGRITY_VERIFIED=0
     log_info "Downloading latest backup for integrity verification..."
-    local backup_file
-    backup_file=$(mktemp /tmp/clpr-backup-validation.XXXXXX)
-    trap 'rm -f "$backup_file"' RETURN
+    download_and_validate_backup || return 1
+    INTEGRITY_VERIFIED=1
+    log_info "✓ Backup archive is readable and has a recognized PostgreSQL dump format"
+}
 
+# Keep the temporary file and its cleanup trap local to this download.
+download_and_validate_backup() (
+    local backup_file
+    backup_file=$(mktemp "${TMPDIR:-/tmp}/clpr-backup-validation.XXXXXX") || return 1
+    trap 'rm -f "$backup_file"' EXIT
     case "$CLOUD_PROVIDER" in
         gcp) gsutil cp "$LATEST_BACKUP" "$backup_file" >/dev/null ;;
         aws) aws s3 cp "$LATEST_BACKUP" "$backup_file" >/dev/null ;;
         azure) az storage blob download --account-name "$AZURE_STORAGE_ACCOUNT" \
             --container-name "$BACKUP_BUCKET" --name "$LATEST_BACKUP" --file "$backup_file" --overwrite >/dev/null ;;
         *) log_error "Unsupported cloud provider: $CLOUD_PROVIDER"; return 1 ;;
-    esac
-
+    esac || return 1
     validate_local_backup_file "$backup_file"
-    INTEGRITY_VERIFIED=1
-    log_info "✓ Backup archive is readable and has a recognized PostgreSQL dump format"
-}
+)
 
 validate_local_backup_file() {
-    local backup_file=$1
-    local prefix
-    if gzip -t "$backup_file" 2>/dev/null; then
-        prefix=$(gzip -dc "$backup_file" | head -c 5 || true)
-        if [ "$prefix" = "PGDMP" ]; then
-            gzip -dc "$backup_file" | pg_restore --list >/dev/null
-        else
-            gzip -dc "$backup_file" | head -n 50 | grep -Eq 'PostgreSQL database dump|CREATE (TABLE|SCHEMA)|SET statement_timeout'
-        fi
-        return
+    local backup_file=$1 prefix
+    local -a reader=(cat)
+    if [[ $(head -c 2 "$backup_file") == $'\x1f\x8b' ]]; then
+        reader=(gzip -dc)
     fi
-    prefix=$(head -c 5 "$backup_file" || true)
-    if [ "$prefix" = "PGDMP" ]; then
-        pg_restore --list "$backup_file" >/dev/null
+    # Only the prefix probe may stop the reader early. Consume the full dump
+    # below so pipefail catches corrupt gzip trailers and archive data.
+    prefix=$("${reader[@]}" "$backup_file" | head -c 5 || true)
+    if [[ "$prefix" == PGDMP ]]; then
+        "${reader[@]}" "$backup_file" | pg_restore --file=/dev/null
     else
-        head -n 50 "$backup_file" | grep -Eq 'PostgreSQL database dump|CREATE (TABLE|SCHEMA)|SET statement_timeout'
+        "${reader[@]}" "$backup_file" | LC_ALL=C awk '
+            NR <= 50 && /PostgreSQL database dump|CREATE (TABLE|SCHEMA)|SET statement_timeout/ { found=1 }
+            END { exit !found }'
     fi
 }
 

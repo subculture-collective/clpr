@@ -48,17 +48,55 @@ done
 PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$source_db" \
     -c "CREATE TABLE restore_contract (id integer PRIMARY KEY, value text NOT NULL); INSERT INTO restore_contract VALUES (1, 'verified');" >/dev/null
 
+# Exercise the same conditional as main. A failed transfer can leave a
+# recognizable dump behind, and errexit is disabled inside the conditional.
+gsutil() {
+    cp "$LATEST_BACKUP" "$3"
+    return "$transfer_status"
+}
+CLOUD_PROVIDER=gcp
+LATEST_BACKUP=$plain_dump
+transfer_status=0
+printf 'not a backup\n' > "$plain_dump"
+if verify_backup_integrity || [[ "$INTEGRITY_VERIFIED" != 0 ]]; then
+    echo "malformed archive passed validation" >&2
+    exit 1
+fi
+
+# Larger than the pipe buffer even when compressed.
+PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$source_db" \
+    -c "INSERT INTO restore_contract SELECT i, md5(i::text) FROM generate_series(2,50000) i" >/dev/null
+
 PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -Fp "$source_db" | gzip > "$plain_dump"
-validate_local_backup_file "$plain_dump"
+transfer_status=1
+if verify_backup_integrity || [[ "$INTEGRITY_VERIFIED" != 0 ]]; then
+    echo "failed transfer passed validation" >&2
+    exit 1
+fi
+transfer_status=0
+verify_backup_integrity
+[[ "$INTEGRITY_VERIFIED" == 1 ]]
 BACKUP_FILE="$plain_dump" TEST_DB="$plain_db" restore_dump_file >/dev/null
 
 PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -Fc "$source_db" | gzip > "$custom_dump"
-validate_local_backup_file "$custom_dump"
+LATEST_BACKUP=$custom_dump
+verify_backup_integrity
+[[ "$INTEGRITY_VERIFIED" == 1 ]]
 BACKUP_FILE="$custom_dump" TEST_DB="$custom_db" restore_dump_file >/dev/null
+
+# A recognizable SQL header cannot make a truncated gzip stream valid.
+truncate -s -4 "$plain_dump"
+LATEST_BACKUP=$plain_dump
+if verify_backup_integrity 2>/dev/null || [[ "$INTEGRITY_VERIFIED" != 0 ]]; then
+    echo "truncated compressed dump passed validation" >&2
+    exit 1
+fi
 
 for database in "$plain_db" "$custom_db"; do
     value=$(PGPASSWORD="$POSTGRES_PASSWORD" psql -At -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$database" -c "SELECT value FROM restore_contract WHERE id = 1")
     [[ "$value" == "verified" ]]
+    rows=$(PGPASSWORD="$POSTGRES_PASSWORD" psql -At -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$database" -c "SELECT count(*) FROM restore_contract")
+    [[ "$rows" == 50000 ]]
 done
 
 echo "Plain-SQL and custom-format gzip restore contracts passed"
