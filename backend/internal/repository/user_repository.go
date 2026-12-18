@@ -87,7 +87,7 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	query := `
 		SELECT
-			id, twitch_id, username, display_name, email, avatar_url, bio,
+			id, twitch_id, username, COALESCE(NULLIF(btrim(display_name), ''), username) AS display_name, email, avatar_url, bio,
 			karma_points, role, account_type, is_banned, created_at, updated_at, last_login_at,
 			COALESCE(moderator_scope, '') AS moderator_scope,
 			COALESCE(moderation_channels, '{}'::uuid[]) AS moderation_channels,
@@ -118,7 +118,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Use
 func (r *UserRepository) GetByTwitchID(ctx context.Context, twitchID string) (*models.User, error) {
 	query := `
 		SELECT
-			id, twitch_id, username, display_name, email, avatar_url, bio,
+			id, twitch_id, username, COALESCE(NULLIF(btrim(display_name), ''), username) AS display_name, email, avatar_url, bio,
 			karma_points, role, account_type, is_banned, created_at, updated_at, last_login_at,
 			COALESCE(moderator_scope, '') AS moderator_scope,
 			COALESCE(moderation_channels, '{}'::uuid[]) AS moderation_channels,
@@ -149,7 +149,7 @@ func (r *UserRepository) GetByTwitchID(ctx context.Context, twitchID string) (*m
 func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*models.User, error) {
 	query := `
 		SELECT
-			id, twitch_id, username, display_name, email, avatar_url, bio,
+			id, twitch_id, username, COALESCE(NULLIF(btrim(display_name), ''), username) AS display_name, email, avatar_url, bio,
 			karma_points, role, account_type, is_banned, created_at, updated_at, last_login_at,
 			COALESCE(moderator_scope, '') AS moderator_scope,
 			COALESCE(moderation_channels, '{}'::uuid[]) AS moderation_channels,
@@ -184,7 +184,7 @@ func (r *UserRepository) GetByIDs(ctx context.Context, ids []uuid.UUID) ([]*mode
 
 	query := `
 		SELECT
-			id, twitch_id, username, display_name, email, avatar_url, bio,
+			id, twitch_id, username, COALESCE(NULLIF(btrim(display_name), ''), username) AS display_name, email, avatar_url, bio,
 			karma_points, role, account_type, is_banned, created_at, updated_at, last_login_at,
 			COALESCE(moderator_scope, '') AS moderator_scope,
 			COALESCE(moderation_channels, '{}'::uuid[]) AS moderation_channels,
@@ -757,7 +757,7 @@ func (r *UserRepository) GetUserProfile(ctx context.Context, userID uuid.UUID, c
 	// First get basic user info
 	query := `
 		SELECT
-			u.id, u.twitch_id, u.username, u.display_name, u.email, u.avatar_url, u.bio,
+			u.id, u.twitch_id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.email, u.avatar_url, u.bio,
 			u.social_links, u.karma_points, u.trust_score, u.trust_score_updated_at,
 			u.role, u.account_type, u.is_banned, u.follower_count, u.following_count,
 			u.created_at, u.updated_at, u.last_login_at
@@ -892,7 +892,7 @@ func (r *UserRepository) GetFollowers(ctx context.Context, userID uuid.UUID, cur
 	if currentUserID != nil {
 		query = `
 			SELECT
-				u.id, u.username, u.display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
+				u.id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
 				EXISTS(SELECT 1 FROM user_follows WHERE follower_id = $2 AND following_id = u.id) AS is_following
 			FROM user_follows uf
 			JOIN users u ON u.id = uf.follower_id
@@ -904,7 +904,7 @@ func (r *UserRepository) GetFollowers(ctx context.Context, userID uuid.UUID, cur
 	} else {
 		query = `
 			SELECT
-				u.id, u.username, u.display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
+				u.id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
 				false AS is_following
 			FROM user_follows uf
 			JOIN users u ON u.id = uf.follower_id
@@ -954,7 +954,7 @@ func (r *UserRepository) GetFollowing(ctx context.Context, userID uuid.UUID, cur
 	if currentUserID != nil {
 		query = `
 			SELECT
-				u.id, u.username, u.display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
+				u.id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
 				EXISTS(SELECT 1 FROM user_follows WHERE follower_id = $2 AND following_id = u.id) AS is_following
 			FROM user_follows uf
 			JOIN users u ON u.id = uf.following_id
@@ -966,7 +966,7 @@ func (r *UserRepository) GetFollowing(ctx context.Context, userID uuid.UUID, cur
 	} else {
 		query = `
 			SELECT
-				u.id, u.username, u.display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
+				u.id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.avatar_url, u.bio, u.karma_points, uf.created_at,
 				false AS is_following
 			FROM user_follows uf
 			JOIN users u ON u.id = uf.following_id
@@ -1128,7 +1128,7 @@ func (r *UserRepository) GetBlockedUsers(ctx context.Context, userID uuid.UUID, 
 	// Get blocked users with their info
 	query := `
 		SELECT
-			u.id, u.username, u.display_name, u.avatar_url, u.bio, u.karma_points,
+			u.id, u.username, COALESCE(NULLIF(btrim(u.display_name), ''), u.username) AS display_name, u.avatar_url, u.bio, u.karma_points,
 			ub.blocked_at
 		FROM user_blocks ub
 		JOIN users u ON u.id = ub.blocked_user_id
@@ -1314,7 +1314,7 @@ func (r *UserRepository) SearchUsersForAutocomplete(ctx context.Context, query s
 	// 3. Using pg_trgm extension with GIN index for fuzzy matching
 	searchQuery := `
 		SELECT
-			id, username, display_name, avatar_url, is_verified
+			id, username, COALESCE(NULLIF(btrim(display_name), ''), username) AS display_name, avatar_url, is_verified
 		FROM users
 		WHERE LOWER(username) LIKE LOWER($1)
 			AND is_banned = false
