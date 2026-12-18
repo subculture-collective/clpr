@@ -36,5 +36,19 @@ BAKE_SECONDS="${DRILL_BAKE_SECONDS:-60}" \
     bash scripts/blue-green-deploy.sh deploy
 DEPLOY_DIR="$STAGING_DEPLOY_DIR" CANARY_BASE_URL="$STAGING_BASE_URL" \
     bash scripts/blue-green-deploy.sh rollback
-curl --fail --silent --show-error "$STAGING_BASE_URL/health/ready" >/dev/null
+# A 200 can still mean public reads only. Require a fully ready application.
+curl --disable --fail --silent --show-error --max-time 15 --write-out '\n%{http_code}' \
+    "${STAGING_BASE_URL%/}/health/ready" | python3 -c '
+import json
+import sys
+body, _, status = sys.stdin.read().rpartition("\n")
+if status != "200":
+    raise SystemExit("Post-rollback readiness did not return HTTP 200")
+try:
+    result = json.loads(body)
+except ValueError:
+    raise SystemExit("Invalid post-rollback readiness response")
+if not isinstance(result, dict) or result.get("status") != "ready" or result.get("degraded_dependencies") != []:
+    raise SystemExit("Application is not fully ready after rollback")
+'
 echo "Staging canary, drain, forced rollback, and post-rollback smoke passed"

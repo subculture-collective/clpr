@@ -34,6 +34,7 @@ cp scripts/{run-release-load-profiles,run-staging-rollback-evidence}.sh "$tmp_di
 printf '%s\n' 'exit 99' > "$tmp_dir/scripts/blue-green-deploy.sh"
 (
     cd "$tmp_dir"
+    # shellcheck disable=SC2329 # The child runners inherit this offline stub.
     docker() { return 99; }
     export -f docker
     export TARGET_ENVIRONMENT=staging ALLOW_STAGING_LOAD=true ALLOW_STAGING_ROLLBACK_DRILL=true
@@ -48,6 +49,27 @@ printf '%s\n' 'exit 99' > "$tmp_dir/scripts/blue-green-deploy.sh"
             }
         done
     done
+    # A redirect, a generic success page or a degraded API cannot certify rollback.
+    printf '%s\n' 'exit 0' > scripts/blue-green-deploy.sh
+    export STAGING_BASE_URL=https://fixture.invalid
+    # shellcheck disable=SC2329 # The rollback runner inherits this offline stub.
+    curl() { printf '%s\n%s' "$fixture_response" "$fixture_status"; }
+    export -f curl
+    export fixture_response fixture_status=200
+    for fixture_response in 'OK' '{}' '{"status":"ready"}' '{"status":"ready","degraded_dependencies":["redis"]}' '{"status":"not ready"}'; do
+        if bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null 2>&1; then
+            echo "Rollback accepted an unhealthy response" >&2
+            exit 1
+        fi
+    done
+    fixture_response='{"status":"ready","degraded_dependencies":[]}'
+    fixture_status=302
+    if bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null 2>&1; then
+        echo "Rollback accepted a redirect" >&2
+        exit 1
+    fi
+    fixture_status=200
+    bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null
 )
 
 if TARGET_ENVIRONMENT=production ALLOW_DISPOSABLE_IDENTITY_MUTATION=true \
