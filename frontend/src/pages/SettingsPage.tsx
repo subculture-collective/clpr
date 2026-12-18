@@ -279,10 +279,10 @@ export function SettingsPage() {
                         </CardBody>
                     </Card>
 
-                    {/* Advertising & Privacy Consent */}
+                    {/* Privacy Consent */}
                     <Card className='mb-6'>
                         <CardHeader>
-                            <h2 className='text-xl font-semibold'>Advertising & Privacy</h2>
+                            <h2 className='text-xl font-semibold'>Privacy & Cookies</h2>
                         </CardHeader>
                         <CardBody>
                             {doNotTrack && (
@@ -321,20 +321,6 @@ export function SettingsPage() {
                                     }}
                                     disabled={doNotTrack}
                                 />
-                                <Toggle
-                                    label='Personalized Advertising'
-                                    helperText='Allow ads tailored to your interests. Without this, you will see contextual ads based on page content.'
-                                    checked={effectiveConsentValue(consent.advertising, doNotTrack)}
-                                    onChange={(e) => {
-                                        updateConsent({
-                                            advertising: e.target.checked,
-                                        });
-                                        setConsentSuccess(true);
-                                        if (consentTimeoutRef.current) clearTimeout(consentTimeoutRef.current);
-                                        consentTimeoutRef.current = setTimeout(() => setConsentSuccess(false), 3000);
-                                    }}
-                                    disabled={doNotTrack}
-                                />
                                 <div className='pt-2 border-t border-border'>
                                     <div className='flex flex-wrap gap-2'>
                                         <Button asChild variant='outline' size='sm'>
@@ -359,6 +345,11 @@ export function SettingsPage() {
                                     <Link to='/privacy' className='text-link underline underline-offset-4'>
                                         Privacy Policy
                                     </Link>
+                                </p>
+                                <p className='text-sm text-muted-foreground'>
+                                    <a href='mailto:privacy@clpr.tv' className='text-link underline underline-offset-4'>
+                                        Request account deletion or a copy of your data
+                                    </a>
                                 </p>
                             </Stack>
                         </CardBody>

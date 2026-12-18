@@ -272,9 +272,10 @@ test('cookie preferences remain nonmodal and do not cover keyboard focus', async
         }
         expect(reachedClip).toBe(true);
         await page.getByRole('button', { name: 'Customize', exact: true }).click();
-        for (const name of ['Functional cookies', 'Analytics cookies', 'Advertising cookies']) {
+        for (const name of ['Functional cookies', 'Analytics cookies']) {
             await expect(page.getByRole('switch', { name, exact: true })).toBeVisible();
         }
+        await expect(page.getByRole('switch', { name: /advertising/i })).toHaveCount(0);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Customize', exact: true })).toBeFocused();
     }

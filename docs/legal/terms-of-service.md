@@ -380,7 +380,7 @@ If the arbitration agreement does not apply or you have opted out, you agree tha
 
 ### 15.1 Termination by You
 
-You may terminate these Terms at any time by deleting your account and discontinuing use of the Service. Termination does not relieve you of any obligations incurred prior to termination.
+You may terminate these Terms at any time by deleting your account and discontinuing use of the Service. To request account deletion, email <privacy@clpr.tv>. Termination does not relieve you of any obligations incurred prior to termination.
 
 ### 15.2 Termination by Clipper
 

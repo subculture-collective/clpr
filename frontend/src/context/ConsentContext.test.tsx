@@ -50,7 +50,6 @@ function TestConsumer() {
         acceptAll,
         rejectAll,
         resetConsent,
-        canShowPersonalizedAds,
         canTrackAnalytics,
     } = useConsent();
 
@@ -62,9 +61,6 @@ function TestConsumer() {
             <div data-testid='analytics'>{String(consent.analytics)}</div>
             <div data-testid='advertising'>{String(consent.advertising)}</div>
             <div data-testid='functional'>{String(consent.functional)}</div>
-            <div data-testid='can-personalized'>
-                {String(canShowPersonalizedAds)}
-            </div>
             <div data-testid='can-analytics'>{String(canTrackAnalytics)}</div>
             <button onClick={acceptAll} data-testid='accept-all'>
                 Accept All
@@ -76,7 +72,7 @@ function TestConsumer() {
                 Reset
             </button>
             <button
-                onClick={() => updateConsent({ analytics: true })}
+                onClick={() => updateConsent({ analytics: true, advertising: true })}
                 data-testid='enable-analytics'
             >
                 Enable Analytics
@@ -126,7 +122,7 @@ describe('ConsentContext', () => {
         expect(screen.getByTestId('functional')).toHaveTextContent('false');
     });
 
-    it('should accept all when clicking accept all', () => {
+    it('accepts functional cookies and analytics through Accept All', () => {
         render(
             <ConsentProvider>
                 <TestConsumer />
@@ -140,7 +136,7 @@ describe('ConsentContext', () => {
         expect(screen.getByTestId('has-consented')).toHaveTextContent('true');
         expect(screen.getByTestId('show-banner')).toHaveTextContent('false');
         expect(screen.getByTestId('analytics')).toHaveTextContent('true');
-        expect(screen.getByTestId('advertising')).toHaveTextContent('true');
+        expect(screen.getByTestId('advertising')).toHaveTextContent('false');
         expect(screen.getByTestId('functional')).toHaveTextContent('true');
     });
 
@@ -190,7 +186,7 @@ describe('ConsentContext', () => {
         });
     });
 
-    it('should update individual consent preference', () => {
+    it('ignores a legacy advertising flag on new writes', () => {
         render(
             <ConsentProvider>
                 <TestConsumer />
@@ -223,10 +219,10 @@ describe('ConsentContext', () => {
         const parsed = JSON.parse(stored!);
         expect(parsed.version).toBe('1.0');
         expect(parsed.preferences.analytics).toBe(true);
-        expect(parsed.preferences.advertising).toBe(true);
+        expect(parsed.preferences.advertising).toBe(false);
     });
 
-    it('should load consent from localStorage', () => {
+    it('loads existing local preferences with advertising disabled', () => {
         // Pre-set consent in localStorage with future expiration
         const expiresAt = new Date();
         expiresAt.setFullYear(expiresAt.getFullYear() + 1); // 1 year from now
@@ -238,7 +234,7 @@ describe('ConsentContext', () => {
                 preferences: {
                     essential: true,
                     analytics: true,
-                    advertising: false,
+                    advertising: true,
                     functional: true,
                     updatedAt: new Date().toISOString(),
                     expiresAt: expiresAt.toISOString(),
@@ -257,6 +253,36 @@ describe('ConsentContext', () => {
         expect(screen.getByTestId('analytics')).toHaveTextContent('true');
         expect(screen.getByTestId('advertising')).toHaveTextContent('false');
         expect(screen.getByTestId('functional')).toHaveTextContent('true');
+    });
+
+    it('disables legacy advertising consent loaded from an account', async () => {
+        authState.user = { id: 'user-1' };
+        vi.mocked(apiClient.get).mockResolvedValue({
+            data: {
+                success: true,
+                data: {
+                    functional: true,
+                    analytics: false,
+                    advertising: true,
+                    expires_at: new Date(Date.now() + 60_000).toISOString(),
+                },
+            },
+        });
+
+        render(<ConsentProvider><TestConsumer /></ConsentProvider>);
+
+        await waitFor(() => expect(screen.getByTestId('functional')).toHaveTextContent('true'));
+        expect(screen.getByTestId('advertising')).toHaveTextContent('false');
+        const stored = JSON.parse(localStorage.getItem('clpr_consent_preferences')!);
+        expect(stored.preferences.advertising).toBe(false);
+
+        fireEvent.click(screen.getByTestId('accept-all'));
+        expect(apiClient.post).toHaveBeenLastCalledWith('/users/me/consent', {
+            essential: true,
+            functional: true,
+            analytics: true,
+            advertising: false,
+        });
     });
 
     it('should reset consent and show banner again', () => {
@@ -310,7 +336,7 @@ describe('ConsentContext', () => {
         expect(screen.getByTestId('do-not-track')).toHaveTextContent('true');
     });
 
-    it('should disallow personalized ads when DNT is enabled even with consent', () => {
+    it('disallows analytics when DNT is enabled even with consent', () => {
         // Mock DNT signal
         Object.defineProperty(navigator, 'doNotTrack', {
             value: '1',
@@ -329,15 +355,10 @@ describe('ConsentContext', () => {
             fireEvent.click(screen.getByTestId('accept-all'));
         });
 
-        // Even though we consented, DNT should block personalized ads
-        expect(screen.getByTestId('advertising')).toHaveTextContent('true');
-        expect(screen.getByTestId('can-personalized')).toHaveTextContent(
-            'false',
-        );
         expect(screen.getByTestId('can-analytics')).toHaveTextContent('false');
     });
 
-    it('should allow personalized ads when consented and no DNT', () => {
+    it('allows analytics when consented and no DNT', () => {
         render(
             <ConsentProvider>
                 <TestConsumer />
@@ -348,9 +369,6 @@ describe('ConsentContext', () => {
             fireEvent.click(screen.getByTestId('accept-all'));
         });
 
-        expect(screen.getByTestId('can-personalized')).toHaveTextContent(
-            'true',
-        );
         expect(screen.getByTestId('can-analytics')).toHaveTextContent('true');
     });
 

@@ -33,7 +33,7 @@ export interface ConsentPreferences {
     functional: boolean;
     /** Analytics tracking consent */
     analytics: boolean;
-    /** Personalized advertising consent */
+    /** Legacy storage and API field. Always false in active consent. */
     advertising: boolean;
     /** Timestamp of last consent update */
     updatedAt: string | null;
@@ -74,8 +74,6 @@ export interface ConsentContextType {
     rejectAll: () => void;
     /** Reset consent (show banner again) */
     resetConsent: () => void;
-    /** Check if personalized ads are allowed (considers DNT and consent) */
-    canShowPersonalizedAds: boolean;
     /** Check if analytics tracking is allowed */
     canTrackAnalytics: boolean;
 }
@@ -135,7 +133,7 @@ function loadStoredConsent(): ConsentPreferences | null {
             return null;
         }
 
-        return parsed.preferences;
+        return { ...parsed.preferences, advertising: false };
     } catch {
         return null;
     }
@@ -169,7 +167,7 @@ async function syncConsentToBackend(
             essential: preferences.essential,
             functional: preferences.functional,
             analytics: preferences.analytics,
-            advertising: preferences.advertising,
+            advertising: false,
         });
     } catch (error) {
         // Silent fail - consent is still saved locally
@@ -189,7 +187,7 @@ async function loadConsentFromBackend(): Promise<ConsentPreferences | null> {
                 essential: data.essential ?? true,
                 functional: data.functional ?? false,
                 analytics: data.analytics ?? false,
-                advertising: data.advertising ?? false,
+                advertising: false,
                 updatedAt: data.consent_date || data.updated_at || null,
                 expiresAt: data.expires_at || null,
             };
@@ -217,7 +215,7 @@ function applyAnalyticsConsent(allowed: boolean): void {
 
 /**
  * Consent Provider component
- * Manages user consent for tracking, analytics, and personalized ads
+ * Manages user consent for functional cookies and analytics
  */
 export function ConsentProvider({ children }: { children: React.ReactNode }) {
     const { user } = useAuth();
@@ -293,6 +291,7 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
                 ...consent,
                 ...preferences,
                 essential: true, // Always keep essential enabled
+                advertising: false,
                 updatedAt: now.toISOString(),
                 expiresAt: expiresAt.toISOString(),
             };
@@ -325,7 +324,6 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
         updateConsent({
             functional: true,
             analytics: true,
-            advertising: true,
         });
     }, [updateConsent]);
 
@@ -336,7 +334,6 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
         updateConsent({
             functional: false,
             analytics: false,
-            advertising: false,
         });
     }, [updateConsent]);
 
@@ -360,11 +357,6 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
         setShowConsentBanner(true);
     }, []);
 
-    // Compute derived values
-    // Personalized ads require explicit consent AND no DNT signal
-    const canShowPersonalizedAds =
-        hasConsented && consent.advertising && !doNotTrack;
-
     // Analytics tracking also respects DNT and consent
     const canTrackAnalytics = hasConsented && consent.analytics && !doNotTrack;
 
@@ -379,7 +371,6 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
                 acceptAll,
                 rejectAll,
                 resetConsent,
-                canShowPersonalizedAds,
                 canTrackAnalytics,
             }}
         >

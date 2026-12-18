@@ -21,7 +21,7 @@ Clipper implements a GDPR-compliant system for handling data subject requests in
 
 **Launch process:** The automated export endpoint is disabled because it does
 not yet cover every personal-data category and can produce a partial archive.
-Access requests must be submitted to <privacy@clpr.gg> and fulfilled through
+Access requests must be submitted to <privacy@clpr.tv> and fulfilled through
 the verified manual privacy-request process.
 
 ### 2. Right to Erasure (GDPR Article 17)
@@ -29,7 +29,7 @@ the verified manual privacy-request process.
 **Launch process:** Automated account deletion is not enabled. The former
 request/status endpoints and Settings control are not registered because the
 repository has no verified erasure executor. Erasure requests must be submitted
-to <privacy@clpr.gg> and tracked through the manual privacy-request process.
+to <privacy@clpr.tv> and tracked through the manual privacy-request process.
 
 **Data Retention:**
 The system respects legal data retention requirements:
@@ -190,12 +190,12 @@ CREATE TABLE audit_logs (
 ### User Data Export
 
 - No automated data-subject export endpoint is supported at launch. Contact
-  <privacy@clpr.gg>. Creator-content export endpoints are a separate feature.
+  <privacy@clpr.tv>. Creator-content export endpoints are a separate feature.
 
 ### Account Deletion
 
 - No automated deletion endpoints are supported at launch. Contact
-  <privacy@clpr.gg> to submit an erasure request.
+  <privacy@clpr.tv> to submit an erasure request.
 
 ### Profile Rectification
 
@@ -237,13 +237,13 @@ The following features from the comprehensive GDPR issue are **not implemented**
 
 - **Status:** Not implemented as automated feature
 - **Rationale:** This right applies to specific circumstances (accuracy disputes, legal claims, etc.) and is rarely exercised. GDPR allows handling via support tickets.
-- **Alternative:** Users can contact <privacy@clpr.gg> for restriction requests, which can be handled manually.
+- **Alternative:** Users can contact <privacy@clpr.tv> for restriction requests, which can be handled manually.
 
 ### 4. Right to Object to Processing (Article 21)
 
 - **Status:** Partially implemented (cookie consent covers marketing/analytics)
 - **Rationale:** Cookie consent system allows users to object to marketing and analytics processing. Other objections are rare and can be handled via support.
-- **Alternative:** Cookie Settings + <privacy@clpr.gg> for specific objection requests.
+- **Alternative:** Cookie Settings + <privacy@clpr.tv> for specific objection requests.
 
 ### 5. Email Notifications for Request Lifecycle
 
@@ -255,7 +255,7 @@ The following features from the comprehensive GDPR issue are **not implemented**
 
 - **Status:** Not implemented
 - **Rationale:** Scheduling without a verified erasure executor would create false success.
-- **Alternative:** Manual requests through <privacy@clpr.gg>.
+- **Alternative:** Manual requests through <privacy@clpr.tv>.
 
 ### 7. Advanced Identity Verification (SMS)
 
@@ -267,7 +267,7 @@ The following features from the comprehensive GDPR issue are **not implemented**
 
 - **Status:** Not implemented for launch
 - **Rationale:** Partial archives cannot satisfy a complete access or portability request.
-- **Alternative:** Manual requests through <privacy@clpr.gg>.
+- **Alternative:** Manual requests through <privacy@clpr.tv>.
 
 ## Testing
 
@@ -276,12 +276,12 @@ The following features from the comprehensive GDPR issue are **not implemented**
 **Data Export:**
 - [ ] Verify automated data-subject export is absent from Settings
 - [ ] Verify `/api/v1/users/me/export` returns 404
-- [ ] Verify the privacy notice directs access and portability requests to <privacy@clpr.gg>
+- [ ] Verify the privacy notice directs access and portability requests to <privacy@clpr.tv>
 
 **Account Deletion:**
 - [ ] Verify deletion controls are absent from Settings
 - [ ] Verify former automated deletion endpoints return 404
-- [ ] Verify the privacy notice directs erasure requests to <privacy@clpr.gg>
+- [ ] Verify the privacy notice directs erasure requests to <privacy@clpr.tv>
 
 **Profile Rectification:**
 - [ ] Update display name - verify immediate change
@@ -303,8 +303,8 @@ The following features from the comprehensive GDPR issue are **not implemented**
 ## Contact Information
 
 For privacy inquiries, data subject requests, or compliance questions:
-- **Email:** <privacy@clpr.gg>
-- **Data Protection Officer:** Available via <support@clpr.gg>
+- **Email:** <privacy@clpr.tv>
+- **Data Protection Officer:** Available via <support@clpr.tv>
 
 ## References
 

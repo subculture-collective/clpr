@@ -30,7 +30,7 @@ export function CookieSettingsPage() {
     };
   }, []);
 
-  const handleConsentChange = (category: string, value: boolean) => {
+  const handleConsentChange = (category: 'functional' | 'analytics', value: boolean) => {
     updateConsent({ [category]: value });
     setSuccess(true);
     if (successTimerRef.current) clearTimeout(successTimerRef.current);
@@ -237,36 +237,6 @@ export function CookieSettingsPage() {
                   </tr>
                 </tbody>
               </table>
-            </CardBody>
-          </Card>
-
-          {/* Advertising Cookies */}
-          <Card className="mb-6">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold">Advertising Cookies</h2>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Personalize ads based on your interests
-                  </p>
-                </div>
-                <Toggle
-                  aria-label="Advertising cookies"
-                  checked={effectiveConsentValue(consent.advertising, doNotTrack)}
-                  onChange={(e) => handleConsentChange('advertising', e.target.checked)}
-                  disabled={doNotTrack}
-                />
-              </div>
-            </CardHeader>
-            <CardBody>
-              <p className="text-sm text-muted-foreground mb-4">
-                These cookies are used to make advertising messages more relevant to you. 
-                They perform functions like preventing the same ad from continuously reappearing, 
-                ensuring that ads are properly displayed, and in some cases selecting ads based on your interests.
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Without these cookies, you will still see ads, but they will be less relevant to your interests.
-              </p>
             </CardBody>
           </Card>
 
