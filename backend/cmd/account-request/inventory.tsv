@@ -1,0 +1,148 @@
+table	direct_user_columns	treatment
+account_deletions	user_id	remove
+analytics_events	user_id	remove
+application_logs	user_id	remove
+ban_reason_templates	created_by	review
+blacklisted_tags	created_by	review
+broadcaster_feature_optins	user_id	remove
+broadcaster_follows	user_id	remove
+broadcaster_live_status		review
+broadcaster_sync_log		review
+broadcaster_sync_status		review
+categories	created_by_user_id	review
+category_games		keep
+clip_analytics		keep
+clip_engagement_hourly		keep
+clip_engagement_state		keep
+clip_enrichments		review
+clip_local_engagement		keep
+clip_pack_clips		review
+clip_packs		review
+clip_score_refresh_stage		keep
+clip_submissions	reviewed_by,user_id	redact
+clip_tags		keep
+clip_topics	assigned_by_user_id	review
+clip_transcripts		review
+clip_view_observations		keep
+clips	submitted_by_user_id	redact
+comment_suspension_history	lifted_by,suspended_by,user_id	case
+comment_votes	user_id	remove
+comments	user_id	redact
+communities	owner_id	resolve
+community_bans	banned_by_user_id,banned_user_id	case
+community_clips	added_by_user_id	review
+community_discussion_comments	user_id	redact
+community_discussion_votes	user_id	remove
+community_discussions	user_id	redact
+community_members	user_id	remove
+community_moderators	granted_by,user_id	remove
+contact_messages	user_id	remove
+countdown_edition_clips		review
+countdown_edition_media		review
+countdown_edition_skips		review
+countdown_editions		review
+countdown_exclusions	created_by	review
+countdown_removals	resolved_by	review
+countdown_renders		review
+countdown_series		review
+countdown_uploads		review
+countdown_youtube_playlists		review
+creator_accounts	owner_user_id	resolve
+creator_analytics		review
+creator_bans	created_by_user_id,target_user_id	case
+creator_moderators	user_id	remove
+creator_platform_accounts		resolve
+daily_analytics		review
+discovery_clips		review
+dmca_counter_notices	user_id	case
+dmca_notices	reviewed_by	case
+dmca_strikes	user_id	case
+dunning_attempts	user_id	case
+email_alerts	acknowledged_by	review
+email_logs	user_id	remove
+email_metrics_summary		keep
+email_notification_logs	user_id	remove
+email_rate_limits	user_id	remove
+email_unsubscribe_tokens	user_id	remove
+engagement_generations		keep
+engagement_rankings		keep
+engagement_tracking		keep
+events	user_id	remove
+export_requests	user_id	resolve
+favorites	user_id	remove
+feed_follows	user_id	remove
+feed_items		cascade
+feeds	user_id	resolve
+game_follows	user_id	remove
+games		keep
+generated_playlists		cascade
+karma_history	user_id	remove
+mfa_audit_logs	user_id	redact
+mfa_trusted_devices	user_id	remove
+moderation_appeals	resolved_by,user_id	case
+moderation_audit_logs	actor_id,moderator_id,target_user_id	case
+moderation_decisions	moderator_id	case
+moderation_queue	assigned_to,reviewed_by	case
+notification_preferences	user_id	remove
+notifications	source_user_id,user_id	redact
+nsfw_detection_metrics		keep
+nsfw_scan_jobs		review
+outbound_webhook_dead_letter_queue		cascade
+payment_failures		case
+platform_analytics		keep
+playlist_bookmarks	user_id	remove
+playlist_collaborators	invited_by,user_id	remove
+playlist_follows	user_id	remove
+playlist_items		cascade
+playlist_likes	user_id	remove
+playlist_scripts	created_by	resolve
+playlist_shares		cascade
+playlists	user_id	resolve
+queue_items	user_id	remove
+refresh_tokens	user_id	remove
+reports	reporter_id,reviewed_by	case
+schema_migrations		keep
+search_queries	user_id	remove
+search_transcription_attempts		review
+stream_follows	user_id	remove
+stream_sessions	user_id	remove
+streamer_clip_room_items	approved_by_user_id,rejected_by_user_id	redact
+streamer_clip_rooms	owner_user_id	resolve
+streamer_digest_sends	user_id	remove
+streams		review
+stripe_customers	user_id	case
+stripe_payment_intents	user_id	case
+stripe_subscriptions		resolve
+stripe_webhook_receipts		case
+stripe_webhooks_log		case
+subscription_events		case
+subscriptions	user_id	resolve
+tag_aliases		keep
+tag_promotion_queue	reviewed_by	review
+tag_suppressions	suppressed_by	case
+tags		keep
+top_streamers		review
+toxicity_predictions		case
+toxicity_review_feedback	reviewer_id	case
+transcription_usage_daily		keep
+trust_score_history	changed_by,user_id	remove
+twitch_auth	user_id	remove
+twitch_bans	banned_user_id	case
+user_activity	user_id	remove
+user_analytics	user_id	remove
+user_badges	awarded_by,user_id	remove
+user_blocks	blocked_user_id,user_id	remove
+user_cookie_consents	user_id	remove
+user_filter_presets	user_id	remove
+user_follows	follower_id,following_id	remove
+user_mfa	user_id	remove
+user_preferences	user_id	remove
+user_settings	user_id	remove
+user_stats	user_id	remove
+users		redact
+votes	user_id	remove
+watch_history	user_id	remove
+webhook_dead_letter_queue		case
+webhook_deliveries		cascade
+webhook_retry_queue		case
+webhook_subscriptions	user_id	remove
