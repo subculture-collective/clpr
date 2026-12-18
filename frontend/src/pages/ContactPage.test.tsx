@@ -217,5 +217,9 @@ describe('ContactPage', () => {
         expect(screen.getByText(/Community Guidelines/i)).toBeInTheDocument();
         expect(screen.getByText(/Report Content/i)).toBeInTheDocument();
         expect(screen.getByText(/Email support/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'DMCA page' }))
+            .toHaveAttribute('href', '/legal/dmca');
+        expect(screen.getByRole('link', { name: 'privacy@clpr.tv' }))
+            .toHaveAttribute('href', 'mailto:privacy@clpr.tv');
     });
 });

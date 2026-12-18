@@ -84,4 +84,14 @@ describe('ConsentBanner placement around Twitch players', () => {
     renderPage(false);
     expect(screen.getByRole('region', { name: 'Privacy & Cookie Preferences' })).toHaveAttribute('data-placement', 'overlay');
   });
+
+  it('offers only functional and analytics cookies for customization', () => {
+    renderPage(false);
+    expect(screen.getByRole('region')).not.toHaveTextContent(/personalize ads/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
+    expect(screen.getByRole('switch', { name: 'Functional cookies' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Analytics cookies' })).toBeInTheDocument();
+  });
 });

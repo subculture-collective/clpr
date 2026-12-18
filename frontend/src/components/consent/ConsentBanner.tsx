@@ -36,7 +36,6 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
   const [pendingPreferences, setPendingPreferences] = useState({
     functional: consent.functional,
     analytics: consent.analytics,
-    advertising: consent.advertising,
   });
 
   const bannerRef = useRef<HTMLDivElement | null>(null);
@@ -142,8 +141,7 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
         {doNotTrack && (
           <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
             <p className="text-sm text-blue-800 dark:text-blue-200">
-              <strong>Do Not Track detected:</strong> We respect your browser's Do Not Track setting.
-              Personalized ads and analytics tracking will be disabled even if you consent.
+              <strong>Browser privacy signal detected:</strong> Analytics tracking is disabled while this signal is active.
             </p>
           </div>
         )}
@@ -156,9 +154,7 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
                 Privacy & Cookie Preferences
               </h2>
               <p id="consent-banner-description" className="text-xs md:text-sm text-muted-foreground">
-                <span className='md:hidden'>Choose whether clpr may use optional cookies for analytics and personalization. </span>
-                <span className='hidden md:inline'>We use cookies and similar technologies to personalize ads, analyze traffic,
-                and improve your experience. You can customize your preferences or accept/reject all. </span>
+                Choose whether clpr may use optional cookies to remember your preferences and measure site usage.{' '}
                 <Link to="/privacy" className="font-semibold text-violet-300 underline underline-offset-2">
                   Privacy Policy
                 </Link>
@@ -171,7 +167,7 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
                 ref={customizeRef}
                 aria-expanded={showDetails}
                 onClick={() => {
-                  setPendingPreferences({ functional: consent.functional, analytics: consent.analytics, advertising: consent.advertising });
+                  setPendingPreferences({ functional: consent.functional, analytics: consent.analytics });
                   setShowDetails(true);
                 }}
                 className="flex-1 md:flex-none"
@@ -270,26 +266,6 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
                 </p>
               </div>
 
-              {/* Advertising */}
-              <div className="p-4 bg-muted/50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-medium">Advertising</h3>
-                  <Toggle
-                    checked={pendingPreferences.advertising}
-                    onChange={(e) => setPendingPreferences(prev => ({
-                      ...prev,
-                      advertising: e.target.checked
-                    }))}
-                    disabled={doNotTrack}
-                    aria-label="Advertising cookies"
-                    aria-describedby="advertising-description"
-                  />
-                </div>
-                <p id="advertising-description" className="text-sm text-muted-foreground">
-                  Allow us to show ads tailored to your interests based on your viewing history
-                  and preferences. Without this, you'll see contextual ads instead.
-                </p>
-              </div>
             </div>
 
             <div className="flex flex-wrap gap-2 justify-end pt-2 border-t border-border">

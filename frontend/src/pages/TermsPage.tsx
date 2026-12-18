@@ -244,8 +244,9 @@ export function TermsPage() {
               <li>We determine your use poses a security risk</li>
             </ul>
             <p className="text-muted-foreground mt-4">
-              You may also delete your account at any time through your account settings. Upon termination, 
-              your right to use the Service will immediately cease.
+              To request account deletion, email{' '}
+              <a href="mailto:privacy@clpr.tv" className="text-link underline underline-offset-2">privacy@clpr.tv</a>.
+              Upon termination, your right to use the Service will immediately cease.
             </p>
           </CardBody>
         </Card>

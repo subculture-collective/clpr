@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Container, Card, CardBody, SEO } from '../components';
 
 export function PrivacyPage() {
@@ -126,8 +127,9 @@ export function PrivacyPage() {
               <div>
                 <h3 className="text-lg font-semibold mb-2 text-foreground">Analytics Cookies</h3>
                 <p className="text-muted-foreground">
-                  Help us understand how you use clpr so we can improve the platform. These are optional 
-                  and can be disabled in your browser settings.
+                  Help us understand how you use clpr so we can improve the platform. You can manage these optional cookies in{' '}
+                  <Link to="/settings/cookies" className="text-link underline underline-offset-2">Cookie Settings</Link>.
+                  Analytics tracking is disabled when your browser sends Do Not Track (DNT) or Global Privacy Control (GPC).
                 </p>
               </div>
             </div>
@@ -136,58 +138,6 @@ export function PrivacyPage() {
               You can instruct your browser to refuse all cookies or indicate when a cookie is being sent. 
               However, some features may not function properly without cookies.
             </p>
-          </CardBody>
-        </Card>
-
-        {/* Advertising and Personalization */}
-        <Card id="advertising">
-          <CardBody>
-            <h2 className="text-2xl font-semibold mb-4">Advertising and Personalization</h2>
-            <p className="text-muted-foreground mb-4">
-              clpr displays advertisements to support our free service. We offer you control over how 
-              ads are personalized based on your preferences and behavior.
-            </p>
-            
-            <div className="space-y-3">
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-foreground">Contextual Advertising</h3>
-                <p className="text-muted-foreground">
-                  By default, you will see contextual ads based on the content you're viewing (such as the 
-                  game category or page content). This type of advertising does not require tracking your 
-                  personal browsing behavior.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-foreground">Personalized Advertising</h3>
-                <p className="text-muted-foreground">
-                  With your consent, we may show personalized ads based on your interests, viewing history, 
-                  and demographics. This includes using information such as your country, device type, and 
-                  content preferences to display more relevant advertisements.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-foreground">Your Advertising Choices</h3>
-                <p className="text-muted-foreground mb-2">
-                  You have full control over advertising personalization:
-                </p>
-                <ul className="list-disc list-inside space-y-1 text-muted-foreground ml-4">
-                  <li>Use the consent banner when you first visit to set your preferences</li>
-                  <li>Visit your Settings page at any time to update your consent choices</li>
-                  <li>Enable "Do Not Track" in your browser to automatically opt out of personalization</li>
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-foreground">Do Not Track</h3>
-                <p className="text-muted-foreground">
-                  We honor the Do Not Track (DNT) and Global Privacy Control (GPC) browser signals. When 
-                  enabled, we will not use your personal information for ad personalization, even if you 
-                  have previously consented. You will continue to see contextual ads based on page content.
-                </p>
-              </div>
-            </div>
           </CardBody>
         </Card>
 
@@ -266,7 +216,9 @@ export function PrivacyPage() {
               <li><strong className="text-foreground">Withdraw Consent:</strong> Withdraw consent where we rely on it for processing</li>
             </ul>
             <p className="text-muted-foreground mt-4">
-              To exercise these rights, use your account settings or email privacy@clpr.tv. We will respond within the period required by applicable law after verifying your request.
+              To request access, correction, portability, or deletion of your data, including account deletion, email{' '}
+              <a href="mailto:privacy@clpr.tv" className="text-link underline underline-offset-2">privacy@clpr.tv</a>.
+              You can also use this address for other privacy rights requests. We will respond within the period required by applicable law after verifying your request.
             </p>
           </CardBody>
         </Card>

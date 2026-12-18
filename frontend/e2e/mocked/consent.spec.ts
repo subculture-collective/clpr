@@ -30,6 +30,8 @@ test('analytics starts only after consent and stops after withdrawal', async ({
     await expect.poll(() => analyticsRequests.length).toBeGreaterThan(0);
 
     await page.goto('/settings/cookies');
+    await expect(page.getByRole('switch', { name: 'Analytics cookies' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: /advertising/i })).toHaveCount(0);
     await page
         .getByRole('button', { name: 'Reject All Optional Cookies' })
         .click();

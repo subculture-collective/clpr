@@ -24,6 +24,12 @@ beforeEach(() => {
     vi.mocked(getUserSettings).mockResolvedValue(saved);
     vi.mocked(updateUserSettings).mockResolvedValue(undefined);
 });
+it('links privacy requests to the privacy inbox', async () => {
+    setup();
+    expect(await screen.findByRole('link', { name: 'Request account deletion or a copy of your data' }))
+        .toHaveAttribute('href', 'mailto:privacy@clpr.tv');
+    expect(screen.queryByRole('switch', { name: /advertising/i })).not.toBeInTheDocument();
+});
 it('preserves entered profile and privacy values when fresh server data arrives', async () => {
     const user = userEvent.setup();
     const { client, refresh } = setup();

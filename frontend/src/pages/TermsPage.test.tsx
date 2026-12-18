@@ -131,6 +131,14 @@ describe('TermsPage', () => {
         expect(screen.getAllByText(/legal@clpr.tv/i).length).toBeGreaterThan(0);
     });
 
+    it('directs account deletion requests to the privacy inbox', () => {
+        render(<MemoryRouter><TermsPage /></MemoryRouter>);
+
+        expect(screen.getByRole('link', { name: 'privacy@clpr.tv' }))
+            .toHaveAttribute('href', 'mailto:privacy@clpr.tv');
+        expect(screen.getByText(/to request account deletion/i)).toBeInTheDocument();
+    });
+
     it('mentions dispute resolution', () => {
         render(
             <MemoryRouter>

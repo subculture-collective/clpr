@@ -526,7 +526,7 @@ To exercise any of the above rights, please:
 - Proof of identity (for security purposes)
 
 **Account Settings:**
-- You can access, update, and delete certain information directly in your account settings at: <https://clpr.tv/settings/privacy>
+- You can update your profile in [account settings](https://clpr.tv/settings) and manage optional cookies in [Cookie Settings](https://clpr.tv/settings/cookies).
 
 **Response Time:**
 - We will respond to your request within 30 days (GDPR) or 45 days (CCPA)
@@ -541,7 +541,7 @@ To exercise any of the above rights, please:
 ### 7.4 Account Deletion
 
 To delete your account:
-1. Email <privacy@clpr.gg> from the address associated with your account
+1. Email <privacy@clpr.tv> from the address associated with your account
 2. Complete the identity-verification steps provided by the privacy team
 3. We will confirm the request and respond within the legally required timeframe
 
@@ -813,7 +813,7 @@ We retain data for the following purposes:
 ### 10.3 Data Deletion
 
 **User-Initiated Deletion:**
-- You can delete your account at any time in account settings
+- You can request account deletion by emailing <privacy@clpr.tv>
 - You can delete individual submissions, comments, and content
 - Deletion is permanent and cannot be undone
 
@@ -1022,7 +1022,7 @@ For minor changes (e.g., clarifications, formatting, contact info updates), we w
 
 If you do not agree with the updated Privacy Policy:
 - You may stop using the Service
-- You may request account deletion through <privacy@clpr.gg>
+- You may request account deletion through <privacy@clpr.tv>
 - For material changes, your continued use after the effective date constitutes acceptance
 - You can contact us with questions or concerns
 

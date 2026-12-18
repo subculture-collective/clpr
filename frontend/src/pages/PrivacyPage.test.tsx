@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { PrivacyPage } from './PrivacyPage';
@@ -57,6 +57,9 @@ describe('PrivacyPage', () => {
         ).toBeInTheDocument();
         expect(screen.getByText('Data Security')).toBeInTheDocument();
         expect(screen.getByText('Your Privacy Rights')).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: /advertising/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Cookie Settings' }))
+            .toHaveAttribute('href', '/settings/cookies');
     });
 
     it('has anchor IDs for navigation', () => {
@@ -102,6 +105,16 @@ describe('PrivacyPage', () => {
 
         expect(screen.getByText('Contact Us')).toBeInTheDocument();
         expect(screen.getAllByText(/privacy@clpr.tv/i).length).toBeGreaterThan(0);
+    });
+
+    it('directs data and account deletion requests to the privacy inbox', () => {
+        const { container } = render(<MemoryRouter><PrivacyPage /></MemoryRouter>);
+        const rights = within(container.querySelector<HTMLElement>('#your-rights')!);
+
+        expect(rights.getByRole('link', { name: 'privacy@clpr.tv' }))
+            .toHaveAttribute('href', 'mailto:privacy@clpr.tv');
+        expect(rights.getByText(/to request access, correction, portability, or deletion/i))
+            .toHaveTextContent(/including account deletion/i);
     });
 
     it('mentions third-party services', () => {
