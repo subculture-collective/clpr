@@ -48,6 +48,13 @@ describe('authentication boundary', () => {
         expect(mocks.removeSecureItem.mock.calls).toEqual([['oauth_state'], ['oauth_code_verifier']]);
     });
 
+    it('explains a temporary outage and clears the failed sign-in', async () => {
+        mocks.post.mockRejectedValue({ isAxiosError: true, response: { status: 503 } });
+        const result = await handleOAuthCallback('code', 'expected-state');
+        expect(result.error).toMatch(/temporarily unavailable/i);
+        expect(mocks.removeSecureItem.mock.calls).toEqual([['oauth_state'], ['oauth_code_verifier']]);
+    });
+
     it('reports when the sign-in continues with an MFA code', async () => {
         mocks.post.mockResolvedValue({ data: { message: 'MFA verification required', mfa_required: true } });
         await expect(handleOAuthCallback('code', 'expected-state')).resolves.toEqual({ success: true, mfaRequired: true });

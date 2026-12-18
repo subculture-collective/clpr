@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,8 +137,8 @@ func TestVerifyCSRFToken_Mismatch(t *testing.T) {
 	c.Request = c.Request.WithContext(ctx)
 
 	// Different tokens should not match
-	result := verifyCSRFToken(c, mockRedis, "token1", "token2")
-	if result {
+	result, err := verifyCSRFToken(c, mockRedis, "token1", "token2")
+	if result || err != nil {
 		t.Error("Expected verification to fail with mismatched tokens")
 	}
 }
@@ -170,15 +171,6 @@ func TestCSRFMiddleware_Integration(t *testing.T) {
 	if err := mockRedis.HealthCheck(ctx); err != nil {
 		t.Skip("Redis not available, skipping integration test")
 	}
-
-	// Clean up any existing test data
-	defer func() {
-		ctx := context.Background()
-		keys, _ := mockRedis.Keys(ctx, "csrf:*")
-		for _, key := range keys {
-			_ = mockRedis.Delete(ctx, key)
-		}
-	}()
 
 	t.Run("full CSRF flow", func(t *testing.T) {
 		w := httptest.NewRecorder()
@@ -232,6 +224,34 @@ func TestCSRFMiddleware_Integration(t *testing.T) {
 
 		if w.Code != http.StatusOK {
 			t.Errorf("Expected status 200 on POST with valid CSRF token, got %d", w.Code)
+		}
+		post := func(token string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodPost, "/submit", nil)
+			req.AddCookie(&http.Cookie{Name: "access_token", Value: "test-token"})
+			if token != "" {
+				req.Header.Set(CSRFTokenHeader, token)
+				req.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: token})
+			}
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			return w
+		}
+		for _, token := range []string{"", "absent-token"} {
+			if got := post(token).Code; got != http.StatusForbidden {
+				t.Errorf("invalid token got %d", got)
+			}
+		}
+		if err := mockRedis.Delete(context.Background(), "csrf:"+csrfToken); err != nil {
+			t.Fatal(err)
+		}
+		if err := mockRedis.Close(); err != nil {
+			t.Fatal(err)
+		}
+		for _, token := range []string{"", csrfToken} {
+			w := post(token)
+			if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "temporarily_unavailable") {
+				t.Errorf("outage returned %d without a retryable error", w.Code)
+			}
 		}
 	})
 }

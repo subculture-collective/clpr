@@ -827,6 +827,12 @@ export function SubmitClipPage() {
                 }
             }
 
+            if (error.response?.status === 503) {
+                setDuplicateError(null);
+                setError('Submissions are temporarily unavailable. Your draft is still here. Please try again shortly.');
+                return;
+            }
+
             // Handle other errors
             const data = error.response?.data;
             let errorMessage = 'Failed to submit clip';

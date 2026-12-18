@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	redispkg "git.subcult.tv/subculture-collective/clpr/pkg/redis"
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -51,32 +51,19 @@ func CSRFMiddleware(redis *redispkg.Client, secure bool) gin.HandlerFunc {
 			return
 		}
 
-		// Get CSRF token from header
 		headerToken := c.GetHeader(CSRFTokenHeader)
-		if headerToken == "" {
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "CSRF token missing",
+		cookieToken, _ := c.Cookie(CSRFCookieName)
+		valid, err := verifyCSRFToken(c, redis, cookieToken, headerToken)
+		if err != nil {
+			c.Header("Retry-After", "30")
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
+				"code":  "csrf_temporarily_unavailable",
+				"error": "This action is temporarily unavailable. Please try again shortly.",
 			})
-			c.Abort()
 			return
 		}
-
-		// Get CSRF token from cookie
-		cookieToken, err := c.Cookie(CSRFCookieName)
-		if err != nil || cookieToken == "" {
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "CSRF token invalid or expired",
-			})
-			c.Abort()
-			return
-		}
-
-		// Verify token matches and is valid
-		if !verifyCSRFToken(c, redis, cookieToken, headerToken) {
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "CSRF token validation failed",
-			})
-			c.Abort()
+		if !valid {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "CSRF token validation failed"})
 			return
 		}
 
@@ -92,7 +79,11 @@ func ensureCSRFToken(c *gin.Context, redis *redispkg.Client, secure bool) {
 		// Verify token is still valid in Redis
 		ctx := c.Request.Context()
 		key := fmt.Sprintf("csrf:%s", existingToken)
-		exists, _ := redis.Exists(ctx, key)
+		exists, err := redis.Exists(ctx, key)
+		if err != nil {
+			// A failed lookup cannot establish whether the token needs replacing.
+			return
+		}
 		if exists {
 			// Token still valid, set it in response header for frontend
 			c.Header(CSRFTokenHeader, existingToken)
@@ -134,20 +125,15 @@ func ensureCSRFToken(c *gin.Context, redis *redispkg.Client, secure bool) {
 }
 
 // verifyCSRFToken verifies that the CSRF token is valid
-func verifyCSRFToken(ctx *gin.Context, redis *redispkg.Client, cookieToken, headerToken string) bool {
-	// Constant-time comparison to prevent timing attacks
+func verifyCSRFToken(ctx *gin.Context, redis *redispkg.Client, cookieToken, headerToken string) (bool, error) {
+	if headerToken == "" || cookieToken == "" {
+		// During an outage even the initial page load cannot issue a token.
+		return false, redis.HealthCheck(ctx.Request.Context())
+	}
 	if subtle.ConstantTimeCompare([]byte(cookieToken), []byte(headerToken)) != 1 {
-		return false
+		return false, nil
 	}
-
-	// Verify token exists in Redis
-	key := fmt.Sprintf("csrf:%s", cookieToken)
-	exists, err := redis.Exists(ctx, key)
-	if err != nil || !exists {
-		return false
-	}
-
-	return true
+	return redis.Exists(ctx.Request.Context(), "csrf:"+cookieToken)
 }
 
 // generateCSRFToken generates a cryptographically secure random token

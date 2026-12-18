@@ -1086,7 +1086,11 @@ Redirects to Twitch OAuth authorization (rate limited - 30/minute)
 
 **302** - Redirect to Twitch OAuth
 
+**303** - Browser returns to the login page with a temporary sign-in outage message
+
 **429** - Success
+
+**503** - The session store is temporarily unavailable. Wait for Retry-After before trying again.
 
 #### Code Examples
 
@@ -1187,9 +1191,13 @@ Handles OAuth callback from Twitch (rate limited - 50/minute). PKCE sign-ins are
 
 **200** - Authentication successful
 
+**303** - Browser returns to the login page with a temporary sign-in outage message
+
 **400** - Success
 
 **429** - Success
+
+**503** - The session store is temporarily unavailable. Wait for Retry-After before trying again.
 
 #### Code Examples
 
@@ -1290,6 +1298,8 @@ Content-Type: `application/json`
 **400** - Success
 
 **429** - Success
+
+**503** - The session store is temporarily unavailable. Wait for Retry-After before trying again.
 
 #### Code Examples
 
@@ -9548,6 +9558,8 @@ Content-Type: `application/json`
 **401** - Success
 
 **429** - Success
+
+**503** - The session store is temporarily unavailable. Wait for Retry-After before trying again.
 
 #### Code Examples
 
