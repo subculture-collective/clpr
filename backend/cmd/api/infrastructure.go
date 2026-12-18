@@ -40,9 +40,12 @@ func initInfrastructure(cfg *config.Config) *Infrastructure {
 	}
 
 	// Initialize Redis client
-	redisClient, redisErr := redispkg.NewClientWithTracing(&cfg.Redis, cfg.Telemetry.Enabled)
+	redisClient, redisErr := redispkg.NewAPIClient(&cfg.Redis, cfg.Telemetry.Enabled)
 	if redisErr != nil {
-		log.Fatalf("Failed to connect to Redis: %v", redisErr)
+		log.Fatalf("Failed to initialize Redis client: %v", redisErr)
+	}
+	if err := redisClient.HealthCheck(context.Background()); err != nil {
+		log.Printf("Redis unavailable at startup (%T), continuing with degraded service", err)
 	}
 
 	// Initialize OpenSearch client

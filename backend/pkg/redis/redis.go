@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"git.subcult.tv/subculture-collective/clpr/config"
 	"github.com/redis/go-redis/extra/redisotel/v9"
 	"github.com/redis/go-redis/v9"
-	"git.subcult.tv/subculture-collective/clpr/config"
 )
 
 // Client wraps the Redis client
@@ -25,7 +25,27 @@ func NewClient(cfg *config.RedisConfig) (*Client, error) {
 
 // NewClientWithTracing creates a new Redis client with optional tracing
 func NewClientWithTracing(cfg *config.RedisConfig, enableTracing bool) (*Client, error) {
-	rdb := redis.NewClient(&redis.Options{
+	client, err := newClient(cfg, enableTracing, false)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.HealthCheck(ctx); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("failed to connect to Redis: %w", err)
+	}
+	return client, nil
+}
+
+// NewAPIClient keeps a reconnecting pool even when Redis is unavailable at boot.
+// Callers still receive errors for failed operations, including CSRF and OAuth.
+func NewAPIClient(cfg *config.RedisConfig, enableTracing bool) (*Client, error) {
+	return newClient(cfg, enableTracing, true)
+}
+
+func newClient(cfg *config.RedisConfig, enableTracing, api bool) (*Client, error) {
+	opts := &redis.Options{
 		Addr:         fmt.Sprintf("%s:%s", cfg.Host, cfg.Port),
 		Password:     cfg.Password,
 		DB:           cfg.DB,
@@ -34,25 +54,28 @@ func NewClientWithTracing(cfg *config.RedisConfig, enableTracing bool) (*Client,
 		WriteTimeout: 3 * time.Second,
 		PoolSize:     10,
 		MinIdleConns: 2,
-	})
+	}
+	if api {
+		// Public reads can touch several Redis keys before falling back to SQL.
+		// Bound each attempt and let the pool reconnect on subsequent commands.
+		opts.DialTimeout = 250 * time.Millisecond
+		opts.DialerRetries = 1
+		opts.MaxRetries = -1
+		opts.ReadTimeout = 500 * time.Millisecond
+		opts.WriteTimeout = 500 * time.Millisecond
+		opts.PoolTimeout = 250 * time.Millisecond
+		opts.ContextTimeoutEnabled = true
+	}
+	rdb := redis.NewClient(opts)
 
 	// Add tracing if enabled
 	if enableTracing {
 		if err := redisotel.InstrumentTracing(rdb); err != nil {
+			_ = rdb.Close()
 			return nil, fmt.Errorf("failed to instrument Redis tracing: %w", err)
 		}
 		log.Println("Redis tracing enabled")
 	}
-
-	// Test connection
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		return nil, fmt.Errorf("failed to connect to Redis: %w", err)
-	}
-
-	log.Println("Redis connection established successfully")
 
 	return &Client{client: rdb}, nil
 }

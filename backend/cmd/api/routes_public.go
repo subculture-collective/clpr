@@ -65,17 +65,13 @@ func registerPublicRoutes(r *gin.Engine, v1 *gin.RouterGroup, h *Handlers, svcs 
 			return
 		}
 
-		// Check Redis connection
-		redisErr := infra.Redis.HealthCheck(ctx)
-
-		if redisErr != nil {
-			log.Printf("Readiness Redis check failed (%T): %v", redisErr, redisErr)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not ready"})
-			return
+		// A Redis outage limits sign-in and writes but public SQL reads still work.
+		degradedDependencies := make([]string, 0)
+		if err := infra.Redis.HealthCheck(ctx); err != nil {
+			degradedDependencies = append(degradedDependencies, "redis")
 		}
 
 		// Check OpenSearch connection (optional)
-		degradedDependencies := make([]string, 0)
 		if infra.OpenSearch != nil {
 			osErr := infra.OpenSearch.Ping(ctx)
 
