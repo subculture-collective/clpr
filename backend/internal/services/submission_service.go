@@ -175,14 +175,14 @@ func (s *SubmissionService) createSubmissionRecord(ctx context.Context, submissi
 	return s.submissionRepo.Create(ctx, submission)
 }
 
-func (s *SubmissionService) createClipRecord(ctx context.Context, clip *models.Clip) error {
+func (s *SubmissionService) createClipRecord(ctx context.Context, submission *models.ClipSubmission, clip *models.Clip) error {
 	if s.clipCreateFn != nil {
 		return s.clipCreateFn(ctx, clip)
 	}
-	if s.clipRepo == nil {
-		return fmt.Errorf("clip repository is not configured")
+	if s.submissionRepo == nil {
+		return fmt.Errorf("submission repository is not configured")
 	}
-	return s.clipRepo.Create(ctx, clip)
+	return s.submissionRepo.CreateWithClip(ctx, submission, clip)
 }
 
 func (s *SubmissionService) getSubmissionBySourceIdentity(ctx context.Context, sourcePlatform, sourceID string) (*models.ClipSubmission, error) {
@@ -667,31 +667,11 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 	if clipExistence.Exists && clipExistence.CanBeClaimed {
 		now := time.Now()
 		title := req.CustomTitle
-		broadcasterName := req.BroadcasterNameOverride
 
 		// Claim the discovery clip (atomically moves from discovery_clips to clips)
 		if err := s.requireCreatorSubmissionPermission(ctx, clipExistence.Clip.CreatorAccountID, userID); err != nil {
 			return nil, err
 		}
-		_, err := s.discoveryClipRepo.ClaimDiscoveryClip(ctx, clipExistence.Clip.TwitchClipID, userID, title, req.IsNSFW, broadcasterName)
-		if err != nil {
-			return nil, fmt.Errorf("failed to claim discovery clip: %w", err)
-		}
-
-		// Auto-upvote the claimed clip when interaction is allowed
-		if s.voteRepo != nil && s.shouldAutoUpvoteClaimedClip(ctx, clipExistence.Clip.CreatorAccountID, userID) {
-			if err := s.voteRepo.UpsertVote(ctx, userID, clipExistence.Clip.ID, 1); err != nil {
-				// Log error but don't fail
-				log.Printf("Warning: failed to auto-upvote claimed clip for user %s: %v\n", userID, err)
-			}
-		}
-
-		// Award karma for claiming
-		if err := s.awardKarma(ctx, userID, 10); err != nil {
-			// Log error but don't fail
-			log.Printf("Failed to award karma: %v\n", err)
-		}
-
 		// Create a real submission record for audit trail and consistency
 		submission := &models.ClipSubmission{
 			ID:                      uuid.New(),
@@ -730,9 +710,25 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 			ViewCount:        clipExistence.Clip.ViewCount,
 		}
 
-		// Save submission to database for audit trail
-		if err := s.submissionRepo.Create(ctx, submission); err != nil {
-			return nil, fmt.Errorf("failed to create submission record for claimed clip: %w", err)
+		if _, err := s.discoveryClipRepo.ClaimDiscoveryClip(ctx, submission); err != nil {
+			if errors.Is(err, repository.ErrActiveTwitchSubmission) || errors.Is(err, repository.ErrSubmissionClipClaimed) || repository.IsUniqueViolation(err) {
+				return nil, alreadyPostedError()
+			}
+			return nil, fmt.Errorf("failed to claim discovery clip: %w", err)
+		}
+
+		// Auto-upvote the claimed clip when interaction is allowed
+		if s.voteRepo != nil && s.shouldAutoUpvoteClaimedClip(ctx, clipExistence.Clip.CreatorAccountID, userID) {
+			if err := s.voteRepo.UpsertVote(ctx, userID, clipExistence.Clip.ID, 1); err != nil {
+				// Log error but don't fail
+				log.Printf("Warning: failed to auto-upvote claimed clip for user %s: %v\n", userID, err)
+			}
+		}
+
+		// Award karma for claiming
+		if err := s.awardKarma(ctx, userID, 10); err != nil {
+			// Log error but don't fail
+			log.Printf("Failed to award karma: %v\n", err)
 		}
 
 		// Trigger webhook events for integrations
@@ -855,7 +851,7 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 		if err != nil {
 			// A concurrent submission of the same clip created it first and
 			// clips.twitch_clip_id is unique: report it as the duplicate it is.
-			if repository.IsUniqueViolation(err) {
+			if errors.Is(err, repository.ErrActiveTwitchSubmission) || repository.IsUniqueViolation(err) {
 				return nil, alreadyPostedError()
 			}
 			return nil, fmt.Errorf("failed to create clip: %w", err)
@@ -869,10 +865,10 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 			// Log error but don't fail
 			fmt.Printf("Failed to award karma: %v\n", err)
 		}
-	}
-
-	// Save submission
-	if err := s.submissionRepo.Create(ctx, submission); err != nil {
+	} else if err := s.submissionRepo.Create(ctx, submission); err != nil {
+		if errors.Is(err, repository.ErrActiveTwitchSubmission) {
+			return nil, alreadyPostedError()
+		}
 		return nil, fmt.Errorf("failed to create submission: %w", err)
 	}
 
@@ -2124,7 +2120,7 @@ func (s *SubmissionService) createClipFromSubmission(ctx context.Context, submis
 		clip.Status = utils.StringPtr("ready")
 	}
 
-	if err := s.createClipRecord(ctx, clip); err != nil {
+	if err := s.createClipRecord(ctx, submission, clip); err != nil {
 		return uuid.Nil, err
 	}
 

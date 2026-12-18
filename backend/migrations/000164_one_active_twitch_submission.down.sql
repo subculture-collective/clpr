@@ -1,0 +1,1 @@
+DROP INDEX idx_submissions_active_twitch_id;

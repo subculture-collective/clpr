@@ -95,3 +95,71 @@ func TestSubmissionModerateAtomically_ClaimsClipImportedAfterSubmission(t *testi
 		t.Fatalf("status=%q err=%v", status, err)
 	}
 }
+
+func TestConcurrentTwitchSubmissions(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	repo := NewSubmissionRepository(pool)
+	user := uuid.New()
+	name := "race-" + user.String()[:12]
+	key := "same-clip-" + uuid.NewString()
+	url := "https://clips.twitch.tv/" + key
+	if _, err := pool.Exec(ctx, "INSERT INTO users(id,twitch_id,username) VALUES($1,$2,$2)", user, name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM clip_submissions WHERE user_id=$1", user)
+		_, _ = pool.Exec(ctx, "DELETE FROM clips WHERE twitch_clip_id=$1", key)
+		_, _ = pool.Exec(ctx, "DELETE FROM discovery_clips WHERE twitch_clip_id=$1", key)
+		_, _ = pool.Exec(ctx, "DELETE FROM users WHERE id=$1", user)
+	})
+	submission := func(status string) *models.ClipSubmission {
+		return &models.ClipSubmission{ID: uuid.New(), UserID: user, TwitchClipID: key, TwitchClipURL: url,
+			Status: status, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			results <- repo.Create(ctx, submission("pending"))
+		}()
+	}
+	close(start)
+	one, two := <-results, <-results
+	if one != nil {
+		one, two = two, one
+	}
+	if one != nil || !errors.Is(two, ErrActiveTwitchSubmission) {
+		t.Fatalf("want one success and one duplicate, got %v and %v", one, two)
+	}
+
+	// A losing fast path must not publish a clip or remove its discovery entry.
+	clip := &models.Clip{ID: uuid.New(), TwitchClipID: key, TwitchClipURL: url, EmbedURL: url,
+		Title: "test", CreatorName: "creator", BroadcasterName: "channel", CreatedAt: time.Now(), ImportedAt: time.Now()}
+	if err := repo.CreateWithClip(ctx, submission("approved"), clip); !errors.Is(err, ErrActiveTwitchSubmission) {
+		t.Fatalf("competing auto-approval: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO discovery_clips(twitch_clip_id,twitch_clip_url,title) VALUES($1,$2,'test')", key, url); err != nil {
+		t.Fatal(err)
+	}
+	discovery := NewDiscoveryClipRepository(pool)
+	if _, err := discovery.ClaimDiscoveryClip(ctx, submission("approved")); !errors.Is(err, ErrActiveTwitchSubmission) {
+		t.Fatalf("competing claim: %v", err)
+	}
+	var published, staged int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM clips WHERE twitch_clip_id=$1),
+        (SELECT count(*) FROM discovery_clips WHERE twitch_clip_id=$1)`, key).Scan(&published, &staged); err != nil || published != 0 || staged != 1 {
+		t.Fatalf("published=%d staged=%d err=%v", published, staged, err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE clip_submissions SET status='rejected' WHERE twitch_clip_id=$1", key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := discovery.ClaimDiscoveryClip(ctx, submission("approved")); err != nil {
+		t.Fatalf("claim after rejection: %v", err)
+	}
+	if err := repo.Create(ctx, submission("pending")); !errors.Is(err, ErrActiveTwitchSubmission) {
+		t.Fatalf("duplicate after approval: %v", err)
+	}
+}
