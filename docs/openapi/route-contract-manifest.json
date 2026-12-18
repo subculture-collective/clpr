@@ -2157,6 +2157,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/share/pages/{kind}/{id}",
+    "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*ShareHandler).GetPagePreview-fm",
+    "operation_id": "getSharePagePreview",
+    "contract_level": "route-specific"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/share/playlists/{id}",
     "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*ShareHandler).GetPlaylistPreview-fm",
     "operation_id": "getApiV1SharePlaylistsId",

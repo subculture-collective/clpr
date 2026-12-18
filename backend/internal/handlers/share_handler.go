@@ -22,6 +22,7 @@ import (
 
 // ClipLookupForShare defines the clip repository methods needed by ShareHandler.
 type ClipLookupForShare interface {
+	GetSharePage(ctx context.Context, kind, id string) (name string, image *string, err error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Clip, error)
 	GetByTwitchClipID(ctx context.Context, twitchClipID string) (*models.Clip, error)
 }
@@ -68,7 +69,7 @@ type clipPreview struct {
 	PageURL      string
 	ImageURL     string
 	ImageAlt     string
-	IsDefault    bool
+	IsVideo      bool
 	DefaultImage bool
 	LinkText     string
 }
@@ -83,7 +84,7 @@ var clipPreviewTemplate = template.Must(template.New("clip_preview").Parse(`<!do
 <link rel="canonical" href="{{.PageURL}}">
 <meta property="og:site_name" content="clpr">
 <meta property="og:locale" content="en_US">
-<meta property="og:type" content="{{if .IsDefault}}website{{else}}video.other{{end}}">
+<meta property="og:type" content="{{if .IsVideo}}video.other{{else}}website{{end}}">
 <meta property="og:url" content="{{.PageURL}}">
 <meta property="og:title" content="{{.SocialTitle}}">
 <meta property="og:description" content="{{.Description}}">
@@ -143,6 +144,53 @@ func (h *ShareHandler) GetClipPreview(c *gin.Context) {
 	}
 
 	h.render(c, http.StatusOK, buildClipPreview(baseURL, clip))
+}
+
+// GetPagePreview renders crawler cards for public creator, broadcaster and game pages.
+func (h *ShareHandler) GetPagePreview(c *gin.Context) {
+	baseURL := getBaseURL(c)
+	kind, id := c.Param("kind"), c.Param("id")
+	var prefix string
+	switch kind {
+	case "creator":
+		prefix = "Clips made by "
+	case "broadcaster":
+		prefix = "Clips from "
+	case "game", "twitch-category":
+		prefix = "Clips in "
+	}
+	if prefix == "" || !shareClipIDPattern.MatchString(id) {
+		h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
+		return
+	}
+	name, image, err := h.clipRepo.GetSharePage(c.Request.Context(), kind, id)
+	if err != nil && !isNotFound(err) {
+		log.Printf("Error loading %s share preview (%T)", kind, err)
+		c.Header("Cache-Control", "no-store")
+		h.renderWithoutCache(c, http.StatusServiceUnavailable, defaultClipPreview(baseURL))
+		return
+	}
+	name = strings.TrimSpace(name)
+	if err != nil || name == "" {
+		h.render(c, http.StatusNotFound, defaultClipPreview(baseURL))
+		return
+	}
+	card := defaultClipPreview(baseURL)
+	card.Title = name + " · clpr"
+	card.SocialTitle = card.Title
+	card.Description = prefix + name + " on clpr."
+	card.LinkText = "Browse clips on clpr"
+	card.PageURL = baseURL + "/" + kind + "/" + id
+	if image != nil {
+		// Twitch box art contains size placeholders before it can be fetched.
+		src := strings.NewReplacer("{width}", "600", "{height}", "800").Replace(*image)
+		if url := absoluteImageURL(baseURL, &src); url != "" {
+			card.ImageURL = url
+			card.ImageAlt = name
+			card.DefaultImage = false
+		}
+	}
+	h.render(c, http.StatusOK, card)
 }
 
 // GetPlaylistPreview handles GET /api/v1/share/playlists/:id.
@@ -240,7 +288,6 @@ func defaultClipPreview(baseURL string) clipPreview {
 		PageURL:      baseURL + "/",
 		ImageURL:     baseURL + "/social-card.png",
 		ImageAlt:     "clpr: Somebody clipped it. It's probably in here. Twitch clips by creator, topic and tag.",
-		IsDefault:    true,
 		DefaultImage: true,
 		LinkText:     "Open clpr",
 	}
@@ -267,6 +314,7 @@ func buildClipPreview(baseURL string, clip *models.Clip) clipPreview {
 		Title:       title,
 		SocialTitle: socialTitle,
 		Description: clipPreviewDescription(clip),
+		IsVideo:     true,
 		PageURL:     baseURL + "/clip/" + url.PathEscape(pageID),
 		ImageURL:    baseURL + "/social-card.png",
 		ImageAlt:    title,

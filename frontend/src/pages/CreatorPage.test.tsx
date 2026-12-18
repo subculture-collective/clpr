@@ -17,7 +17,7 @@ describe('CreatorPage', () => {
 
     it('lists clips from the creator clips endpoint', async () => {
         vi.mocked(clipApi.fetchCreatorClips).mockResolvedValue({
-            clips: [{ id: 'c1', title: 'Creator moment' } as Clip],
+            clips: [{ id: 'c1', title: 'Creator moment', creator_name: 'Alex', creator_id: '12345' } as Clip],
             page: 1,
             total: 1,
             limit: 25,
@@ -35,7 +35,8 @@ describe('CreatorPage', () => {
         );
 
         expect(await screen.findByText('Creator moment')).toBeInTheDocument();
-        expect(screen.getByText('Viewing clips from: 12345')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Clips made by Alex' })).toBeInTheDocument();
+        expect(screen.queryByText(/12345/)).not.toBeInTheDocument();
         expect(clipApi.fetchCreatorClips).toHaveBeenCalledWith({ creatorId: '12345', pageParam: 1 });
         expect(clipApi.fetchClips).not.toHaveBeenCalled();
     });

@@ -41,6 +41,7 @@ func registerPublicRoutes(r *gin.Engine, v1 *gin.RouterGroup, h *Handlers, svcs 
 	// proxies known preview user agents on /clip/:id and /clips/:id here.
 	v1.GET("/share/clips/:id", h.Share.GetClipPreview)
 	v1.GET("/share/playlists/:id", h.Share.GetPlaylistPreview)
+	v1.GET("/share/pages/:kind/:id", h.Share.GetPagePreview)
 
 	// Health check endpoints (additional checks requiring middleware)
 
