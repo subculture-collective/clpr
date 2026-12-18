@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify the latest CLPR database backup in an isolated PostgreSQL 17 container
+After=docker.service
+RequiresMountsFor=/srv/recovery/backups/clpr-postgres /srv/recovery/restore-drills
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=90min
+TimeoutStopSec=90s
+ExecStart=/usr/local/sbin/clpr-check-nightly-restore /srv/recovery/backups/clpr-postgres /srv/recovery/restore-drills
