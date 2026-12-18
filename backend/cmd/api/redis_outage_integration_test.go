@@ -68,10 +68,12 @@ func TestPublicClipWithoutRedis(t *testing.T) {
 	registerClipRoutes(v1, h, svcs, infra)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/logs", nil)
 	request.AddCookie(&http.Cookie{Name: "access_token", Value: "test"})
+	request.AddCookie(&http.Cookie{Name: "csrf_token", Value: "incorrect"})
+	request.Header.Set("X-CSRF-Token", "different")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, request)
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("missing CSRF token returned %d", w.Code)
+		t.Fatalf("mismatched CSRF token returned %d", w.Code)
 	}
 
 	get := func(path string) *httptest.ResponseRecorder {
