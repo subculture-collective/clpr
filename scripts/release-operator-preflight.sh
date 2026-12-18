@@ -12,6 +12,7 @@ bash scripts/run-real-backend-journeys.sh --dry-run
 bash scripts/run-release-load-profiles.sh --dry-run
 bash scripts/run-isolated-restore-evidence.sh --dry-run
 bash scripts/run-staging-rollback-evidence.sh --dry-run
+bash scripts/run-native-paired-release.sh --dry-run HEAD
 
 if [[ "$mode" == "--dry-run" ]]; then
     cat <<'EOF'
