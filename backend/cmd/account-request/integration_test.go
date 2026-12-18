@@ -90,6 +90,16 @@ func TestAccountRequest(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM twitch_auth WHERE user_id=$1", id).Scan(&n))
 	require.Equal(t, 1, n)
 	sql("ALTER TABLE users DROP CONSTRAINT simulate_failure")
+	// A trigger can suppress a write without returning a database error.
+	sql(`CREATE FUNCTION skip_closure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`)
+	for _, target := range []struct{ op, table string }{{"UPDATE", "users"}, {"DELETE", "refresh_tokens"}, {"DELETE", "twitch_auth"}} {
+		sql("CREATE TRIGGER suppress_write BEFORE " + target.op + " ON " + target.table + " FOR EACH ROW EXECUTE FUNCTION skip_closure()")
+		require.Error(t, execute(ctx, erase), target.table)
+		sql("DROP TRIGGER suppress_write ON " + target.table)
+		require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM twitch_auth WHERE user_id=$1", id).Scan(&n))
+		require.Equal(t, 1, n)
+	}
+	sql("DROP FUNCTION skip_closure()")
 	require.NoError(t, execute(ctx, erase))
 	_, err = auth.GetUserFromToken(ctx, token)
 	require.ErrorIs(t, err, services.ErrUserBanned)

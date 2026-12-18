@@ -116,6 +116,23 @@ func execute(ctx context.Context, r request) error {
 			return fmt.Errorf("apply %s: %w", step.table, err)
 		}
 	}
+	// A trigger can suppress a write without raising a database error.
+	// Verify the disabled identity and revocation before committing any changes.
+	var closed bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM users WHERE id=$1 AND is_banned AND twitch_id IS NULL AND email IS NULL
+			AND device_token IS NULL AND avatar_url IS NULL AND bio IS NULL
+			AND display_name='Deleted account' AND username ~ '^deleted_[0-9a-f]{32}$'
+	) AND NOT EXISTS (SELECT FROM refresh_tokens WHERE user_id=$1)
+	  AND NOT EXISTS (SELECT FROM twitch_auth WHERE user_id=$1)
+	  AND NOT EXISTS (SELECT FROM user_mfa WHERE user_id=$1)
+	  AND NOT EXISTS (SELECT FROM mfa_trusted_devices WHERE user_id=$1)
+	  AND NOT EXISTS (SELECT FROM contact_messages WHERE user_id=$1)`, id).Scan(&closed); err != nil {
+		return err
+	}
+	if !closed {
+		return errors.New("account closure verification failed")
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
