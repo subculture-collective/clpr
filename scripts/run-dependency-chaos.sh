@@ -39,38 +39,51 @@ fi
 ) >"$log_file" 2>&1 &
 backend_pid=$!
 
-wait_for_status() {
-    local expected=$1
+# Both a healthy API and a degraded API can serve public reads. Wait for
+# the dependency list as well as the status before changing the next service.
+wait_for_readiness() {
+    local expected=$1 dependency=${2:-} response status body
     for _ in {1..45}; do
-        status=$(curl -sS -o /tmp/clpr-chaos-response.json -w '%{http_code}' "$api_origin/health/ready" || true)
-        [[ "$status" == "$expected" ]] && return 0
+        response=$(curl -sS --max-time 6 -w '%{http_code}' "$api_origin/health/ready" || true)
+        status=${response: -3}
+        body=${response%???}
+        if [[ "$status" == "$expected" ]] && python3 - "$status" "$dependency" "$body" <<'PYTHON'
+import json
+import sys
+
+status, dependency, body = sys.argv[1:]
+data = json.loads(body)
+if status == "503":
+    sys.exit(data.get("status") != "not ready")
+expected = [dependency] if dependency else []
+sys.exit(data.get("status") != "ready" or data.get("degraded_dependencies") != expected)
+PYTHON
+        then
+            echo "Readiness returned $expected (degraded: ${dependency:-none})"
+            return 0
+        fi
         sleep 1
     done
-    echo "Readiness never returned $expected; last response:" >&2
-    cat /tmp/clpr-chaos-response.json >&2 || true
-    tail -100 "$log_file" >&2
+    echo "Expected HTTP $expected (degraded: ${dependency:-none}), last response: $status $body" >&2
     return 1
 }
 
-wait_for_status 200
-grep -q '"degraded_dependencies":\[\]' /tmp/clpr-chaos-response.json
+wait_for_readiness 200
 
 "${compose[@]}" stop opensearch-test >/dev/null
-wait_for_status 200
-grep -q '"degraded_dependencies":\["opensearch"\]' /tmp/clpr-chaos-response.json
+wait_for_readiness 200 opensearch
 "${compose[@]}" start opensearch-test >/dev/null
+wait_for_readiness 200
 
 "${compose[@]}" stop redis-test >/dev/null
-wait_for_status 503
-grep -q '"status":"not ready"' /tmp/clpr-chaos-response.json
+wait_for_readiness 200 redis
 "${compose[@]}" start redis-test >/dev/null
-wait_for_status 200
+wait_for_readiness 200
 
 "${compose[@]}" stop postgres-test >/dev/null
-wait_for_status 503
-grep -q '"status":"not ready"' /tmp/clpr-chaos-response.json
+wait_for_readiness 503
 "${compose[@]}" start postgres-test >/dev/null
-wait_for_status 200
+wait_for_readiness 200
 
 # The disposable PostgreSQL service uses tmpfs, so a restart intentionally
 # simulates total node loss. Reapply migrations before the following CI suites.
@@ -83,4 +96,4 @@ for _ in {1..30}; do
     sleep 1
 done
 
-echo "Dependency chaos contract passed: optional OpenSearch degrades; required Redis/PostgreSQL fail readiness and recover"
+echo "Dependency chaos contract passed: OpenSearch and Redis degrade, PostgreSQL fails readiness, all recover"
