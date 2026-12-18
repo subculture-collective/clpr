@@ -2,6 +2,7 @@ package services
 
 import (
 	"testing"
+	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/config"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
@@ -388,78 +389,101 @@ func TestKarmaGateRequirement(t *testing.T) {
 	}
 }
 
-// TestRateLimitLogic tests rate limit calculations
-func TestRateLimitLogic(t *testing.T) {
-	tests := []struct {
-		name          string
-		hourlyCount   int
-		dailyCount    int
-		exceedsHourly bool
-		exceedsDaily  bool
-		description   string
+func TestSubmissionRateLimit(t *testing.T) {
+	now := time.Date(2026, time.December, 18, 12, 0, 0, 0, time.UTC)
+	type batch struct {
+		count int
+		age   time.Duration
+	}
+	for _, tt := range []struct {
+		name    string
+		history []batch
+		limit   int
+		window  time.Duration
+		retryIn time.Duration
 	}{
 		{
-			name:          "Within both limits",
-			hourlyCount:   2,
-			dailyCount:    10,
-			exceedsHourly: false,
-			exceedsDaily:  false,
-			description:   "2 submissions in last hour, 10 in last day should pass",
+			name:    "under both limits",
+			history: []batch{{9, time.Minute}, {10, 2 * time.Hour}},
 		},
 		{
-			name:          "At hourly limit",
-			hourlyCount:   5,
-			dailyCount:    10,
-			exceedsHourly: true,
-			exceedsDaily:  false,
-			description:   "5 submissions in last hour should hit hourly limit",
+			name:    "hourly limit",
+			history: []batch{{9, time.Minute}, {1, 59 * time.Minute}},
+			limit:   10,
+			window:  time.Hour,
+			retryIn: time.Minute,
 		},
 		{
-			name:          "Exceeds hourly limit",
-			hourlyCount:   6,
-			dailyCount:    10,
-			exceedsHourly: true,
-			exceedsDaily:  false,
-			description:   "6 submissions in last hour should exceed hourly limit",
+			name:    "hourly limit exceeded",
+			history: []batch{{9, time.Minute}, {1, 55 * time.Minute}, {1, 59 * time.Minute}},
+			limit:   10,
+			window:  time.Hour,
+			retryIn: 5 * time.Minute,
 		},
 		{
-			name:          "At daily limit",
-			hourlyCount:   3,
-			dailyCount:    20,
-			exceedsHourly: false,
-			exceedsDaily:  true,
-			description:   "20 submissions in last day should hit daily limit",
+			name:    "daily limit",
+			history: []batch{{9, time.Minute}, {10, 2 * time.Hour}, {1, 23 * time.Hour}},
+			limit:   20,
+			window:  24 * time.Hour,
+			retryIn: time.Hour,
 		},
 		{
-			name:          "Exceeds daily limit",
-			hourlyCount:   3,
-			dailyCount:    25,
-			exceedsHourly: false,
-			exceedsDaily:  true,
-			description:   "25 submissions in last day should exceed daily limit",
+			name:    "daily limit exceeded",
+			history: []batch{{19, 2 * time.Hour}, {1, 22 * time.Hour}, {1, 23 * time.Hour}},
+			limit:   20,
+			window:  24 * time.Hour,
+			retryIn: 2 * time.Hour,
 		},
 		{
-			name:          "Exceeds both limits",
-			hourlyCount:   10,
-			dailyCount:    25,
-			exceedsHourly: true,
-			exceedsDaily:  true,
-			description:   "Both limits exceeded",
+			name:    "daily limit reopens last",
+			history: []batch{{10, 30 * time.Minute}, {10, 23 * time.Hour}},
+			limit:   20,
+			window:  24 * time.Hour,
+			retryIn: time.Hour,
 		},
-	}
-
-	for _, tt := range tests {
+		{
+			name:    "hourly limit reopens last",
+			history: []batch{{10, 30 * time.Minute}, {10, 23*time.Hour + 59*time.Minute}},
+			limit:   10,
+			window:  time.Hour,
+			retryIn: 30 * time.Minute,
+		},
+		{
+			name:    "fractional expiration rounds up",
+			history: []batch{{10, time.Hour - 250*time.Millisecond}},
+			limit:   10,
+			window:  time.Hour,
+			retryIn: time.Second,
+		},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			hourlyExceeded := tt.hourlyCount >= 5
-			dailyExceeded := tt.dailyCount >= 20
-
-			if hourlyExceeded != tt.exceedsHourly {
-				t.Errorf("Hourly check: count=%d, expected exceeded=%v, got %v. %s",
-					tt.hourlyCount, tt.exceedsHourly, hourlyExceeded, tt.description)
+			var submittedAt []time.Time
+			for _, batch := range tt.history {
+				for range batch.count {
+					submittedAt = append(submittedAt, now.Add(-batch.age))
+				}
 			}
-			if dailyExceeded != tt.exceedsDaily {
-				t.Errorf("Daily check: count=%d, expected exceeded=%v, got %v. %s",
-					tt.dailyCount, tt.exceedsDaily, dailyExceeded, tt.description)
+
+			got := submissionRateLimit(now, submittedAt)
+			if tt.limit == 0 {
+				if got != nil {
+					t.Fatalf("submissionRateLimit() = %+v, want no limit", *got)
+				}
+				return
+			}
+
+			retryAt := now.Add(tt.retryIn)
+			want := RateLimitError{
+				Message:    "rate_limit_exceeded",
+				Limit:      tt.limit,
+				Window:     int(tt.window / time.Second),
+				RetryAfter: retryAt.Unix(),
+			}
+			if got == nil || *got != want {
+				t.Fatalf("submissionRateLimit() = %#v, want %+v", got, want)
+			}
+			if got := submissionRateLimit(retryAt, submittedAt); got != nil {
+				t.Errorf("retry blocked at the advertised time: %+v", *got)
 			}
 		})
 	}

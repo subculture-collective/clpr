@@ -78,23 +78,24 @@ export function RateLimitError({
   }, [onExpire]);
 
   useEffect(() => {
-    // Track if interval has already called onExpire to avoid double-calling
-    let hasExpired = false;
-    
-    // Update countdown every second
-    const interval = setInterval(() => {
-      const now = Math.floor(Date.now() / 1000);
-      const remaining = Math.max(0, retryAfter - now);
-      setTimeRemaining(remaining);
+    const deadline = retryAfter * 1000;
+    let timeout: ReturnType<typeof setTimeout>;
 
-      // Call onExpire when timer reaches 0 (only once)
-      if (remaining === 0 && !hasExpired) {
-        hasExpired = true;
+    const updateCountdown = () => {
+      const remainingMs = Math.max(0, deadline - Date.now());
+      setTimeRemaining(Math.ceil(remainingMs / 1000));
+      if (remainingMs === 0) {
         onExpireRef.current?.();
+      } else {
+        // Align each tick with the deadline so the form unlocks at expiry.
+        timeout = setTimeout(updateCountdown, remainingMs % 1000 || 1000);
       }
-    }, 1000);
+    };
 
-    return () => clearInterval(interval);
+    const remainingMs = Math.max(0, deadline - Date.now());
+    const firstDelay = remainingMs > 0 ? remainingMs % 1000 || 1000 : 0;
+    timeout = setTimeout(updateCountdown, firstDelay);
+    return () => clearTimeout(timeout);
   }, [retryAfter]);
 
   // Helper function to format window display time

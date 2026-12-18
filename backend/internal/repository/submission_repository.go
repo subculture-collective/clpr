@@ -763,12 +763,19 @@ func (r *SubmissionRepository) UpdateClipID(ctx context.Context, submissionID uu
 	return err
 }
 
-// CountUserSubmissions counts recent submissions by a user within a time window
-func (r *SubmissionRepository) CountUserSubmissions(ctx context.Context, userID uuid.UUID, since time.Time) (int, error) {
-	query := `SELECT COUNT(*) FROM clip_submissions WHERE user_id = $1 AND created_at > $2`
-	var count int
-	err := r.db.QueryRow(ctx, query, userID, since).Scan(&count)
-	return count, err
+// ListRecentSubmissionTimes returns a user's newest submission times after the cutoff.
+func (r *SubmissionRepository) ListRecentSubmissionTimes(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]time.Time, error) {
+	query := `
+		SELECT created_at
+		FROM clip_submissions
+		WHERE user_id = $1 AND created_at > $2
+		ORDER BY created_at DESC
+		LIMIT $3`
+	rows, err := r.db.Query(ctx, query, userID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[time.Time])
 }
 
 // GetUserStats retrieves submission statistics for a user
