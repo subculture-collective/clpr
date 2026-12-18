@@ -369,18 +369,22 @@ Available health endpoints:
 # Basic health
 curl http://localhost/health
 
-# API health with version
+# API health
 curl http://localhost/api/v1/health
 
-# Readiness check (database + redis)
+# Readiness for public reads
 curl http://localhost/health/ready
 
 # Liveness check
 curl http://localhost/health/live
-
-# Cache stats
-curl http://localhost/health/cache
 ```
+
+Read the body of `/health/ready` before promoting a release. A failed database
+check returns 503. A Redis outage leaves public clips available and returns 200
+with `redis` in `degraded_dependencies`. Alert on that field and hold promotion
+while Redis is unavailable. Sign-in and cookie-authenticated writes need Redis.
+After recovery, confirm that the field clears and test sign-in and a protected
+write on staging. The API pool reconnects without a restart.
 
 ### Key Metrics to Monitor
 
