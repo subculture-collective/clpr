@@ -1,0 +1,14 @@
+[Unit]
+Description=Evaluate private CLPR release metrics and record alert events
+
+[Service]
+Type=oneshot
+User=clpr-monitor
+EnvironmentFile=/etc/clpr-monitoring/release-alerts.env
+UMask=0077
+StateDirectory=clpr-monitoring
+ExecStart=/usr/bin/python3 /usr/local/lib/clpr-monitoring/check.py --api-metrics-url ${CLPR_API_METRICS_URL} --countdown-metrics-url ${CLPR_COUNTDOWN_METRICS_URL} --token-file ${CLPR_OPERATIONAL_TOKEN_FILE} --state-file /var/lib/clpr-monitoring/release-alerts-state.json --outbox /var/lib/clpr-monitoring/release-alerts-outbox.jsonl
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/clpr-monitoring

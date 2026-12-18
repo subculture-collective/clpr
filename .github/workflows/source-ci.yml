@@ -54,6 +54,8 @@ jobs:
       - name: Build
         working-directory: backend
         run: go build ./cmd/api
+      - name: Exercise release alert delivery and recovery locally
+        run: python3 monitoring/release-alerts/test_check.py
       - name: Validate Prometheus SLO rules
         run: >-
           docker run --rm --entrypoint=promtool

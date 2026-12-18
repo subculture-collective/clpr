@@ -42,6 +42,9 @@ specific request with traces and redacted logs.
 - The release lead records the current 30-day SLO values in the candidate
   checklist. Missing telemetry is a no-go, not a passing value.
 
-The executable alert and recording rules are in
-`monitoring/prometheus/clpr-slo-rules.yml`. Respond using the
+The [standalone checker](../../monitoring/release-alerts/README.md) covers the
+API error ratio, restarts and scheduled work. It requires a running timer and
+a configured delivery channel. The legacy Prometheus rules are CI fixtures.
+They provide no live coverage without a rule evaluator. Keep latency and
+long-window budget reviews separate. Respond using the
 [SLO breach playbook](playbooks/slo-breach-response.md).
