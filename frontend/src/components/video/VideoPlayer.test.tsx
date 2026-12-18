@@ -48,7 +48,9 @@ describe('video playback boundary', () => {
 
     it('links to Twitch instead of embedding below the 400×300 minimum', () => {
         stubBoxSize(320, 180);
-        render(<VideoPlayer {...props} />);
+        const { container } = render(<VideoPlayer {...props} thumbnailUrl='https://example.com/clip.jpg' />);
+        expect(container.querySelector('img')).toHaveAttribute('src', 'https://example.com/clip.jpg');
+        expect(screen.getByText(/rotate your phone/i)).toBeVisible();
         expect(screen.queryByTitle('Clip video')).toBeNull();
         expect(screen.getByRole('link', { name: /watch on twitch/i })).toHaveAttribute('href', 'https://clips.twitch.tv/slug');
         expect(screen.queryByRole('button')).toBeNull();

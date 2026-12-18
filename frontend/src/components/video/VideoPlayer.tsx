@@ -22,6 +22,7 @@ export interface VideoPlayerProps {
     title: string;
     embedUrl: string;
     twitchClipId?: string;
+    thumbnailUrl?: string;
     fit?: 'width' | 'height';
     className?: string;
     onEnded?: () => void;
@@ -63,6 +64,7 @@ export function VideoPlayer({
     title,
     embedUrl,
     twitchClipId,
+    thumbnailUrl,
     fit = 'width',
     className,
     onEnded,
@@ -105,14 +107,14 @@ export function VideoPlayer({
     useEffect(() => { onPlayRef.current = onPlay; }, [onPlay]);
     useEffect(() => { onPauseRef.current = onPause; }, [onPause]);
 
-    // Always use Twitch JS embed when twitchClipId is available
+    // Small screens only need the poster and a link to Twitch.
     useEffect(() => {
-        if (!twitchClipId) return;
+        if (!fits || !twitchClipId) return;
 
         loadTwitchEmbedScript()
             .then(() => setUseJsEmbed(true))
             .catch(() => setUseJsEmbed(false)); // Fall back to iframe
-    }, [twitchClipId]);
+    }, [fits, twitchClipId]);
 
     // Initialize Twitch JS embed
     useEffect(() => {
@@ -199,7 +201,7 @@ export function VideoPlayer({
                     // player never resizes when the sound control comes and goes.
                     fit === 'height' ?
                         'h-[calc(100%-2.75rem)] w-auto max-w-full'
-                    :   'w-full',
+                    :   'w-full max-sm:aspect-[4/3]',
                 )}
             >
                 {/* Use JS embed when available (provides play/pause/ended events),
@@ -216,15 +218,18 @@ export function VideoPlayer({
 
                 {fits === false && (
                     <div className='absolute inset-0 grid place-items-center p-4 text-center text-white'>
-                        <div>
+                        {thumbnailUrl && (
+                            <img src={thumbnailUrl} alt='' className='absolute inset-0 h-full w-full object-cover opacity-50' />
+                        )}
+                        <div className='relative bg-black/75 px-4 py-3'>
                             <p className='text-sm font-semibold'>
-                                Not enough room for the Twitch player.
+                                {fit === 'width' ? 'Rotate your phone to watch here.' : 'The player needs a larger window.'}
                             </p>
                             <a
                                 href={twitchUrl}
                                 target='_blank'
                                 rel='noopener noreferrer'
-                                className='mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-cyan-300 underline'
+                                className='mt-2 inline-flex min-h-11 items-center gap-2 bg-primary-400 px-4 text-sm font-semibold text-background hover:bg-primary-300'
                             >
                                 Watch on Twitch{' '}
                                 <ExternalLink size={16} aria-hidden='true' />

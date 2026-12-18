@@ -10,10 +10,10 @@ export function SearchResultSkeleton() {
         <div key={i} className="bg-card border border-border rounded-xl p-4">
           <div className="flex gap-4">
             {/* Thumbnail */}
-            <Skeleton variant="rectangular" width={160} height={90} className="rounded-lg flex-shrink-0" />
+            <Skeleton variant="rectangular" width={160} height={90} className="max-w-[40%] rounded-lg shrink-0" />
             
             {/* Content */}
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               {/* Title */}
               <Skeleton variant="text" width="85%" height={24} className="mb-2" />
               

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchPage } from './SearchPage';
@@ -70,7 +70,8 @@ const mockSearchResponse = {
 
 beforeEach(() => {
     queryClient.clear();
-    mockedSearchApi.search.mockResolvedValue(mockSearchResponse);
+    sessionStorage.removeItem('search:lastParams');
+    mockedSearchApi.search.mockReset().mockResolvedValue(mockSearchResponse);
 });
 
 // Create a test query client
@@ -157,6 +158,28 @@ describe('SearchPage - Sort Controls', () => {
         expect(screen.getByTestId('search-results')).toBeVisible();
     });
 
+    it('shows the result count only once the search succeeds', async () => {
+        let completeSearch: () => void = () => undefined;
+        mockedSearchApi.search.mockReturnValueOnce(new Promise(resolve => {
+            completeSearch = () => resolve(mockSearchResponse);
+        }));
+        render(
+            <HelmetProvider>
+                <QueryClientProvider client={queryClient}>
+                    <ToastProvider>
+                        <MemoryRouter initialEntries={['/search?q=test']}>
+                            <SearchPage />
+                        </MemoryRouter>
+                    </ToastProvider>
+                </QueryClientProvider>
+            </HelmetProvider>,
+        );
+
+        expect(screen.queryByTestId('results-count')).not.toBeInTheDocument();
+        await act(async () => completeSearch());
+        expect(await screen.findByTestId('results-count')).toHaveTextContent('Found 0 results for:');
+    });
+
     it('leaves the first Tab to the browser so the skip link stays reachable', async () => {
         render(
             <HelmetProvider>
@@ -181,7 +204,10 @@ describe('SearchPage - Sort Controls', () => {
 });
 
 describe('SearchPage - said in the clip', () => {
-    it('searches a transcript phrase alone and shows the snippet', async () => {
+    it.each([
+        { entry: '/search', submitPhrase: true },
+        { entry: '/search?said=cleanest%20ace', submitPhrase: false },
+    ])('searches a transcript phrase alone from $entry', async ({ entry, submitPhrase }) => {
         mockedSearchApi.search.mockResolvedValue({
             ...mockSearchResponse,
             results: {
@@ -201,17 +227,29 @@ describe('SearchPage - said in the clip', () => {
             <HelmetProvider>
                 <QueryClientProvider client={queryClient}>
                     <ToastProvider>
-                        <MemoryRouter initialEntries={['/search?said=cleanest%20ace']}>
+                        <MemoryRouter initialEntries={[entry]}>
                             <SearchPage />
                         </MemoryRouter>
                     </ToastProvider>
                 </QueryClientProvider>
             </HelmetProvider>
         );
+        if (submitPhrase) {
+            fireEvent.change(screen.getByLabelText('Said in the clip'), {
+                target: { value: '  cleanest ace  ' },
+            });
+            await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Find' })));
+        }
+
         const snippet = await screen.findByTestId('transcript-snippet');
         expect(snippet).toHaveTextContent('that was the cleanest ace ever');
-        expect(mockedSearchApi.search).toHaveBeenCalledWith(expect.objectContaining({ query: '', said: 'cleanest ace' }));
+        expect(mockedSearchApi.search).toHaveBeenCalledWith(expect.objectContaining({ query: '', said: 'cleanest ace', type: 'clips' }));
         expect(screen.getByTestId('results-count')).toHaveTextContent('said “cleanest ace”');
         expect(screen.getByLabelText('Said in the clip')).toHaveValue('cleanest ace');
+        expect(screen.queryByTestId('tab-creators')).not.toBeInTheDocument();
+
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Clear' })));
+        expect(await screen.findByText(/Enter a search query/i)).toBeVisible();
+        expect(screen.getByLabelText('Said in the clip')).toHaveValue('');
     });
 });
