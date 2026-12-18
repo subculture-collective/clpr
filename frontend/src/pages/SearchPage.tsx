@@ -43,12 +43,11 @@ export function SearchPage() {
     const minVotesParam = searchParams.get('min_votes');
     const tagsParam = searchParams.get('tags');
     const saidParam = searchParams.get('said')?.trim() || undefined;
+    const transcriptOnly = !query.trim() && !!saidParam;
 
     type SearchType = NonNullable<SearchRequest['type']>;
     type SortType = NonNullable<SearchRequest['sort']>;
-    const [activeTab, setActiveTab] = useState<SearchType>(
-        typeParam as SearchType,
-    );
+    const activeTab = transcriptOnly ? 'clips' : (typeParam as SearchType);
 
     const [filters, setFilters] = useState<SearchFiltersType>({
         language: languageParam,
@@ -121,7 +120,7 @@ export function SearchPage() {
     const { saveSearch } = useSavedSearches();
 
     // Fetch search results
-    const { data, isLoading, error, refetch } = useQuery<SearchResponse>({
+    const { data, isLoading, isSuccess, error, refetch } = useQuery<SearchResponse>({
         queryKey: ['search', query, activeTab, sortParam, pageParam, filters],
         queryFn: async () => {
             try {
@@ -186,13 +185,6 @@ export function SearchPage() {
         refetch,
     ]);
 
-    // Update tab when type param changes
-    useEffect(() => {
-        queueMicrotask(() => {
-            setActiveTab(typeParam as SearchType);
-        });
-    }, [typeParam]);
-
     // Update filters from URL params
     useEffect(() => {
         queueMicrotask(() => {
@@ -219,7 +211,6 @@ export function SearchPage() {
 
     // Handle tab change
     const handleTabChange = (newTab: SearchType) => {
-        setActiveTab(newTab);
         const newParams = new URLSearchParams(searchParams);
         newParams.set('type', newTab);
         // Reset to first page when changing tab
@@ -252,7 +243,7 @@ export function SearchPage() {
     };
 
     // Handle filters change
-    const handleFiltersChange = (newFilters: SearchFiltersType) => {
+    const handleFiltersChange = (newFilters: SearchFiltersType, resetPage = false) => {
         setFilters(newFilters);
         const newParams = new URLSearchParams(searchParams);
 
@@ -308,7 +299,16 @@ export function SearchPage() {
             newParams.delete('tags');
         }
 
+        if (resetPage) newParams.delete('page');
         setSearchParams(newParams);
+    };
+
+    const handleSaidChange = (said?: string) => {
+        if (!query.trim() && !said) {
+            hasRestoredParams.current = true;
+            sessionStorage.removeItem('search:lastParams');
+        }
+        handleFiltersChange({ ...filters, said }, true);
     };
 
     // Handle save search
@@ -370,6 +370,9 @@ export function SearchPage() {
                             onSearch={handleSearch}
                             autoFocus
                         />
+                    </div>
+                    <div className='mx-auto max-w-2xl'>
+                        <SaidFilter onChange={handleSaidChange} />
                     </div>
 
                     {/* Search Discovery Components */}
@@ -440,15 +443,17 @@ export function SearchPage() {
                         <h1 className='text-2xl xs:text-3xl font-bold mb-2'>
                             Search Results
                         </h1>
-                        <p
-                            className='text-sm xs:text-base text-muted-foreground'
-                            data-testid='results-count'
-                        >
-                            Found {data?.meta.total_items || 0} results for:{' '}
-                            {query && <span className='font-semibold'>"{query}"</span>}
-                            {query && saidParam && ' '}
-                            {saidParam && <span className='font-semibold'>said &ldquo;{saidParam}&rdquo;</span>}
-                        </p>
+                        {isSuccess && (
+                            <p
+                                className='text-sm xs:text-base text-muted-foreground'
+                                data-testid='results-count'
+                            >
+                                Found {data.meta.total_items} results for:{' '}
+                                {query && <span className='font-semibold'>"{query}"</span>}
+                                {query && saidParam && ' '}
+                                {saidParam && <span className='font-semibold'>said &ldquo;{saidParam}&rdquo;</span>}
+                            </p>
+                        )}
                     </div>
                     <button
                         onClick={() => setShowSaveSearchModal(true)}
@@ -476,7 +481,7 @@ export function SearchPage() {
                 {/* Tabs and Sort */}
                 <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4 mb-4 xs:mb-6 border-b border-border'>
                     <div className='flex w-full gap-0.5 xs:gap-1 overflow-x-auto scrollbar-hide'>
-                        {tabs.map(tab => (
+                        {tabs.filter(tab => !transcriptOnly || tab.id === 'clips').map(tab => (
                             <button
                                 key={tab.id}
                                 onClick={() =>
@@ -521,7 +526,7 @@ export function SearchPage() {
                 {(activeTab === 'all' || activeTab === 'clips') && (
                     <SaidFilter
                         value={filters.said}
-                        onChange={said => handleFiltersChange({ ...filters, said })}
+                        onChange={handleSaidChange}
                     />
                 )}
 
@@ -744,7 +749,7 @@ export function SearchPage() {
                                             />
                                         </svg>
                                     }
-                                    title={`No results found for "${query}"`}
+                                    title={`No results found for "${transcriptOnly ? saidParam : query}"`}
                                     description='Try different keywords or adjust your filters'
                                     primaryAction={{
                                         label: 'Clear Filters',

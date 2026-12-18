@@ -240,7 +240,7 @@ export function ClipDetailPage() {
                 <div className='grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]'>
                 <div className='min-w-0'>
                 {/* Video Player — full width */}
-                <div className='mb-6'>
+                <div className={clip.video_url ? 'mb-6' : 'mb-6 max-sm:-mx-4'}>
                     {clip.video_url ?
                         <TheatreMode
                             title={clip.title}
@@ -259,6 +259,7 @@ export function ClipDetailPage() {
                             title={clip.title}
                             embedUrl={clip.embed_url}
                             twitchClipId={clip.twitch_clip_id}
+                            thumbnailUrl={clip.thumbnail_url ?? undefined}
                         />
                     }
                 </div>

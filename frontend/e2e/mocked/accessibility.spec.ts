@@ -191,6 +191,40 @@ test('mobile navigation has touch-sized targets and restores focus on escape', a
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('pending search fits a phone without reporting zero matches', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/v1/search?*', async route => {
+        await pending;
+        await route.fallback();
+    });
+    try {
+        await page.goto('/search?q=accessible', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('main [aria-busy=true]').first()).toBeVisible();
+        await expect(page.getByTestId('results-count')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    } finally {
+        release();
+    }
+    await expect(page.getByTestId('results-count')).toContainText('Found 1');
+});
+
+test('clip details use the full phone width when it fits the player', async ({ page }) => {
+    await page.route('https://**.twitch.tv/**', route => route.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/clip/${clip.id}`);
+    await expect(page.getByRole('link', { name: /watch on twitch/i })).toBeVisible();
+    await expect(page.locator('iframe[src*="twitch.tv/embed"]')).toHaveCount(0);
+    await page.setViewportSize({ width: 400, height: 844 });
+    const frame = page.locator('iframe[src*="twitch.tv/embed"]');
+    await expect(frame).toBeVisible();
+    const box = await frame.boundingBox();
+    expect(box?.width).toBe(400);
+    expect(box?.height).toBeGreaterThanOrEqual(300);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+});
+
 test('critical content reflows at narrow width and honors reduced motion', async ({
     page,
 }) => {

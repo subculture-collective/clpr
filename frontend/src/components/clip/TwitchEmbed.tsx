@@ -78,9 +78,11 @@ export function TwitchEmbed({
         <span className='absolute left-1/2 top-1/2 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center bg-primary-400 text-background transition-colors group-hover:bg-primary-300'>
           <Play size={28} fill='currentColor' className='translate-x-0.5' aria-hidden='true' />
         </span>
-        <span className='absolute bottom-3 left-3 inline-flex items-center gap-1.5 bg-black/75 px-2.5 py-1 text-[11px] font-semibold md:hidden'>
-          <RotateCw size={13} aria-hidden='true' /> Landscape recommended
-        </span>
+        {fits === false && (
+          <span className='absolute bottom-3 left-3 inline-flex items-center gap-1.5 bg-black/75 px-2.5 py-1 text-[11px] font-semibold md:hidden'>
+            <RotateCw size={13} aria-hidden='true' /> Rotate to play here
+          </span>
+        )}
       </button>
     );
   } else if (hasError || fits === false) {
@@ -92,7 +94,7 @@ export function TwitchEmbed({
             <p className='font-semibold'>
               {hasError
                 ? 'This clip is unavailable here.'
-                : 'Not enough room for the Twitch player.'}
+                : 'Rotate your phone or widen the window to watch here.'}
             </p>
             <a
               href={`https://clips.twitch.tv/${clipId}`}
