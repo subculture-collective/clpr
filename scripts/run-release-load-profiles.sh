@@ -34,7 +34,7 @@ from urllib.parse import urlparse
 url = urlparse(sys.argv[1])
 if url.scheme != "https" or not url.hostname:
     raise SystemExit("STAGING_BASE_URL must be an absolute HTTPS URL")
-if url.hostname.lower() in {"clpr.tv", "www.clpr.tv"}:
+if url.hostname.lower().rstrip(".") in {"clpr.tv", "www.clpr.tv"}:
     raise SystemExit("production clpr.tv is forbidden for release load tests")
 PY
 
