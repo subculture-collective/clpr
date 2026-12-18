@@ -20,11 +20,9 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
     }
 
     try {
-        // Register the service worker
-        // The query string is part of Cloudflare's cache key. Bump it with the
-        // worker's CACHE_NAME so returning visitors never get a stale edge copy
-        // of /sw.js, which was once cached with a year-long immutable header.
-        const registration = await navigator.serviceWorker.register('/sw.js?v=5', {
+        // Match CACHE_NAME in sw.js so older installations with a cached
+        // worker URL request the new script immediately.
+        const registration = await navigator.serviceWorker.register('/sw.js?v=6', {
             scope: '/',
         });
 
