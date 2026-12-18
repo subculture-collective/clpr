@@ -26,6 +26,7 @@ Production operations, monitoring, security, and maintenance procedures.
 - [[resource-quotas|Resource Quotas & Limits]] - Quota enforcement and OOM prevention
 
 ### Platform Operations
+- [[nightly-restore|Check a nightly PostgreSQL backup]]
 - [[monitoring|Monitoring]] - Metrics, logs, and alerting
 - [[preflight|Preflight Checklist]] - Pre-deployment validation
 - [[migration|Database Migrations]] - Migration procedures

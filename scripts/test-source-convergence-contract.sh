@@ -19,6 +19,7 @@ bash scripts/tests/configure-test-service-host.test.sh
 bash scripts/tests/configure-hosted-test-ports.test.sh
 bash scripts/tests/playwright-production-server.test.sh
 bash scripts/tests/test-backup-restore-formats-container.test.sh
+bash scripts/tests/check-nightly-restore.test.sh
 bash scripts/source-convergence.sh --verify
 
 if bash scripts/source-convergence.sh >/dev/null 2>&1; then
