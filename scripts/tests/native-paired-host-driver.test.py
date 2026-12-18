@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as directory:
     (tmp / "contract.json").write_text(json.dumps({
         "current_pointer": str(release),
         "native_release": str(release),
+        "candidate_backend_tree": CANDIDATE,
         "files": {str(release / "images.json"): hashlib.sha256(b"{}").hexdigest()},
         "native_containers": {"api": expected, "frontend": expected},
     }))
@@ -53,6 +54,13 @@ with tempfile.TemporaryDirectory() as directory:
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["ready"] is True and payload["native_containers"] == {"api": "healthy", "frontend": "healthy"}
+
+    original = (bin_dir / "git").read_text()
+    (bin_dir / "git").write_text("#!/bin/sh\ncase \"$4\" in *:backend) echo " + "b"*40 + ";; *) echo " + CANDIDATE + ";; esac\n")
+    result = run(tmp, "dry-run", CANDIDATE)
+    assert result.returncode == 1, "cached commit with different backend accepted"
+    assert json.loads(result.stdout)["paired_release_required"]
+    (bin_dir / "git").write_text(original)
 
     result = run(tmp, "dry-run", "bad")
     assert result.returncode == 2 and "40-character" in result.stderr

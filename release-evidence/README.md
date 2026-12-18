@@ -94,7 +94,10 @@ the host. `--host-dry-run` calls the host driver with its read-only `dry-run`
 phase. For this probe, set `CLPR_NATIVE_DEPLOY_DIR` to the host's absolute
 deployment directory and `NATIVE_RELEASE_DRIVER` to the absolute path of
 `scripts/native-paired-host-driver.py`. It checks source availability, active
-release files and container status. It cannot admit or deploy a new candidate.
+release files and container status. A cached commit whose backend tree differs
+from the approved one fails this check with `paired_release_required`. Review
+the exact backend images, migrations and rollback target before a paired release.
+The read-only probe cannot admit or deploy a new candidate.
 Execution requires `ALLOW_NATIVE_PAIRED_RELEASE=true`,
 `NATIVE_RELEASE_ENV=production`, an absolute executable
 `NATIVE_RELEASE_DRIVER`, and an absolute receipt directory.

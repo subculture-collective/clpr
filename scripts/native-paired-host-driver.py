@@ -68,8 +68,11 @@ def main() -> None:
 
     try:
         source_available = run("git", "--git-dir", str(source_cache), "rev-parse", f"{candidate}^{{commit}}") == candidate
+        backend_tree = run("git", "--git-dir", str(source_cache), "rev-parse", f"{candidate}:backend")
     except subprocess.CalledProcessError:
         source_available = False
+        backend_tree = None
+    admitted = source_available and backend_tree == contract.get("candidate_backend_tree")
 
     states: dict[str, str] = {}
     for name in containers:
@@ -95,7 +98,8 @@ def main() -> None:
         "candidate_source_available": source_available,
         "current_release": current_release.name,
         "native_containers": states,
-        "ready": source_available and all(state in {"healthy", "running"} for state in states.values()),
+        "paired_release_required": source_available and not admitted,
+        "ready": admitted and all(state in {"healthy", "running"} for state in states.values()),
     }
     print(json.dumps(result, sort_keys=True))
     if not result["ready"]:
