@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
+	"git.subcult.tv/subculture-collective/clpr/pkg/metrics"
 	"git.subcult.tv/subculture-collective/clpr/pkg/twitch"
 	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 	"github.com/google/uuid"
@@ -100,9 +101,16 @@ func (s *EngagementScheduler) RunOnce(ctx context.Context) error {
 	// Matches the publish transaction's statement budget in EngagementRepository.Publish.
 	publishCtx, publishCancel := context.WithTimeout(ctx, 150*time.Second)
 	defer publishCancel()
-	if err := s.store.Publish(publishCtx); err != nil {
+	const job = "engagement_publish"
+	started := time.Now()
+	err := s.store.Publish(publishCtx)
+	metrics.JobExecutionDuration.WithLabelValues(job).Observe(time.Since(started).Seconds())
+	if err != nil {
+		metrics.JobExecutionTotal.WithLabelValues(job, "failed").Inc()
 		return err
 	}
+	metrics.JobExecutionTotal.WithLabelValues(job, "success").Inc()
+	metrics.JobLastSuccessTimestamp.WithLabelValues(job).SetToCurrentTime()
 	return pollErr
 }
 func (s *EngagementScheduler) poll(ctx context.Context) error {

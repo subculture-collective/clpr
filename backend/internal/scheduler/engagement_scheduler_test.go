@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
+	"git.subcult.tv/subculture-collective/clpr/pkg/metrics"
 	"git.subcult.tv/subculture-collective/clpr/pkg/twitch"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -151,4 +153,32 @@ func TestEngagementTicksPollEveryMinuteButPublishOnInterval(t *testing.T) {
 	s.SetPublishInterval(time.Minute)
 	require.NoError(t, s.runTick(context.Background(), start.Add(11*time.Minute)))
 	require.Equal(t, 4, f.published)
+}
+
+type failedRankingStore struct{ engagementFake }
+
+func (*failedRankingStore) Publish(context.Context) error { return context.DeadlineExceeded }
+
+func TestEngagementPublishMetrics(t *testing.T) {
+	const job = "engagement_publish"
+	success := metrics.JobExecutionTotal.WithLabelValues(job, "success")
+	failed := metrics.JobExecutionTotal.WithLabelValues(job, "failed")
+	last := metrics.JobLastSuccessTimestamp.WithLabelValues(job)
+	beforeOK, beforeErr := testutil.ToFloat64(success), testutil.ToFloat64(failed)
+	last.Set(1)
+	ctx := context.Background()
+	require.ErrorIs(t, NewEngagementScheduler(&failedRankingStore{}, nil).RunOnce(ctx), context.DeadlineExceeded)
+	require.Equal(t, beforeErr+1, testutil.ToFloat64(failed))
+	require.Equal(t, 1.0, testutil.ToFloat64(last))
+
+	store := &engagementFake{clips: []repository.EngagementPollClip{{ID: uuid.New(), TwitchID: "fixture"}}}
+	provider := engagementProviderFunc(func(context.Context, *twitch.ClipParams) (*twitch.ClipsResponse, error) {
+		return nil, errors.New("provider unavailable")
+	})
+	// A provider failure still permits publishing the local rankings.
+	start := time.Now().Unix()
+	require.ErrorContains(t, NewEngagementScheduler(store, provider).RunOnce(ctx), "provider unavailable")
+	require.Equal(t, beforeOK+1, testutil.ToFloat64(success))
+	require.Equal(t, beforeErr+1, testutil.ToFloat64(failed))
+	require.GreaterOrEqual(t, testutil.ToFloat64(last), float64(start))
 }
