@@ -2,14 +2,13 @@
 // Provides offline shell caching for static assets only
 // Does NOT cache authenticated or sensitive API data
 
-// Bump when precached files (offline page, icons) change so clients refresh them.
-const CACHE_NAME = 'clpr-v5';
+// Bump when precached files or the cache policy changes.
+const CACHE_NAME = 'clpr-v6';
 const OFFLINE_URL = '/offline.html';
 
 // Static assets to cache for offline shell
 const STATIC_ASSETS = [
-  '/',
-  '/offline.html',
+  OFFLINE_URL,
   '/manifest.json',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
@@ -18,35 +17,20 @@ const STATIC_ASSETS = [
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log('[SW] Caching static assets');
-      return cache.addAll(STATIC_ASSETS.map(url => new Request(url, { credentials: 'same-origin' })));
-    })
-    .catch(err => {
-      console.error('[SW] Failed to cache static assets. Installation aborted:', err);
-      // The install event will fail, and the service worker will not activate.
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS.map(url =>
+      new Request(url, { credentials: 'same-origin', cache: 'reload' })
+    )))
   );
   // Updates wait for the page to request activation via SKIP_WAITING.
   // The first installation activates normally without forcing a page reload.
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up old CLPR caches before taking control
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('[SW] Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
-  );
-  // Take control of all pages immediately
-  return self.clients.claim();
+  event.waitUntil(caches.keys().then((cacheNames) => Promise.all(
+    cacheNames.filter((name) => /^clpr-v\d+$/.test(name) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name))
+  )).then(() => self.clients.claim()));
 });
 
 // Fetch event - serve cached assets, but never cache API data
@@ -74,44 +58,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For static assets: Network first, fallback to cache
-  // This ensures users get fresh content when online
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        // Clone the response before caching
-        const responseToCache = response.clone();
-        
-        if (response.status === 200) {
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseToCache);
-          }).catch((err) => {
-            console.error('[SW] Failed to cache response for', request.url, err);
-          });
-        }
-        
-        return response;
-      })
-      .catch(() => {
-        // If network fails, try to serve from cache
-        return caches.match(request).then((cachedResponse) => {
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          
-          // If requesting a page and nothing cached, show offline page
-          if (request.mode === 'navigate') {
-            return caches.match(OFFLINE_URL);
-          }
-          
-          // For other resources, return a generic offline response
-          return new Response('Offline', {
-            status: 503,
-            statusText: 'Service Unavailable',
-          });
-        });
-      })
-  );
+  const navigation = request.mode === 'navigate';
+  const staticAsset = STATIC_ASSETS.includes(url.pathname) || url.pathname.startsWith('/assets/');
+  if (!navigation && !staticAsset) return;
+
+  // Fetch release HTML from the network and use the standalone page offline.
+  // Old SPA documents may reference assets removed by a deploy or rollback.
+  event.respondWith(fetch(request).then((response) => {
+    const cacheControl = response.headers.get('Cache-Control') || '';
+    if (!navigation && response.status === 200 &&
+        !/(?:^|,)\s*(?:no-store|no-cache|private)\b/i.test(cacheControl)) {
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch((err) => {
+        console.error('[SW] Failed to cache response for', request.url, err);
+      }));
+    }
+    return response;
+  }, async () => {
+    const cached = await caches.match(navigation ? OFFLINE_URL : request, { cacheName: CACHE_NAME });
+    return cached ?? new Response('Offline', { status: 503 });
+  }));
 });
 
 // Handle messages from the main app
