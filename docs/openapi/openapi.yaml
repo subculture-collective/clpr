@@ -5035,6 +5035,31 @@ paths:
             text/html:
               schema: {type: string}
 
+  /api/v1/share/pages/{kind}/{id}:
+    get:
+      tags: [Pages]
+      summary: Render a creator, broadcaster or game link preview
+      description: Returns an HTML card with the public page name and artwork or a public clip thumbnail. Unknown pages use the default site card.
+      operationId: getSharePagePreview
+      security: []
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [creator, broadcaster, game, twitch-category]}
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}
+      responses:
+        '200': {$ref: '#/components/responses/PageHTML'}
+        '404': {$ref: '#/components/responses/PageNotFound'}
+        '503':
+          description: Data is temporarily unavailable. The response carries default tags and cannot be cached.
+          content:
+            text/html:
+              schema: {type: string}
+
   /api/v1/share/playlists/{id}:
     get:
       tags: [Pages]

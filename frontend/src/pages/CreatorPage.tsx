@@ -24,6 +24,9 @@ export function CreatorPage() {
   });
   const clips = data?.pages.flatMap(page => page.clips ?? []) ?? [];
 
+  const creatorName = clips[0]?.creator_name?.trim();
+  const heading = creatorName ? `Clips made by ${creatorName}` : 'Creator clips';
+
   if (!creatorId) {
     return (
       <Container className="py-8">
@@ -38,15 +41,12 @@ export function CreatorPage() {
   return (
     <>
       <SEO
-        title={`${creatorId} - Creator Profile`}
-        description={`View all clips created by ${creatorId} on clpr`}
+        title={heading}
+        description={`${heading} on clpr.`}
       />
       <Container className="py-8">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold mb-2">Creator Clips</h1>
-          <p className="text-muted-foreground">Viewing clips from: {creatorId}</p>
-        </div>
-        
+        <h1 className="mb-6 break-words text-3xl font-bold">{heading}</h1>
+
         {isLoading && (
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (

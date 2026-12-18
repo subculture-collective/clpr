@@ -23,6 +23,43 @@ type shareClipRepositoryStub struct {
 	lookedUps []string
 }
 
+func (s *shareClipRepositoryStub) GetSharePage(_ context.Context, kind, id string) (string, *string, error) {
+	s.lookedUps = append(s.lookedUps, kind+"/"+id)
+	return "Games & Clips", strPtr("https://example.org/game-{width}x{height}.jpg"), s.err
+}
+
+func TestSharePagePreview(t *testing.T) {
+	repo := &shareClipRepositoryStub{}
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("base_url", "https://clpr.example") })
+	router.GET("/share/pages/:kind/:id", NewShareHandler(repo).GetPagePreview)
+	get := func(path string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/share/pages/"+path, nil))
+		if w.Code != status {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+		return w
+	}
+	for _, kind := range []string{"creator", "broadcaster", "game", "twitch-category"} {
+		path := kind + "/123"
+		w := get(path, http.StatusOK)
+		assertShareContains(t, w.Body.String(), `property="og:title" content="Games &amp; Clips · clpr"`, `property="og:type" content="website"`, `property="og:url" content="https://clpr.example/`+path+`"`, `name="twitter:image" content="https://example.org/game-600x800.jpg"`)
+	}
+	get("admin/123", http.StatusNotFound)
+	get("creator/bad.id", http.StatusNotFound)
+	if len(repo.lookedUps) != 4 {
+		t.Fatal("malformed route reached the repository")
+	}
+	repo.err = pgx.ErrNoRows
+	assertShareContains(t, get("creator/123", http.StatusNotFound).Body.String(), shareDefaultTitle)
+	repo.err = errors.New("database unavailable")
+	if get("game/123", http.StatusServiceUnavailable).Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("temporary failure was cacheable")
+	}
+}
+
 func (s *shareClipRepositoryStub) GetByID(_ context.Context, id uuid.UUID) (*models.Clip, error) {
 	s.lookedUps = append(s.lookedUps, "id:"+id.String())
 	if s.err != nil {

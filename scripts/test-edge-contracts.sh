@@ -81,7 +81,7 @@ require_literal frontend/nginx.conf 'absolute_redirect off;'
 require_literal frontend/nginx.conf 'port_in_redirect off;'
 require_literal frontend/nginx.conf 'include /tmp/clpr-backend.conf;'
 require_literal frontend/nginx.conf 'location @clip_preview {'
-require_literal frontend/nginx.conf 'location @playlist_preview {'
+require_literal frontend/nginx.conf 'location @collection_preview {'
 require_literal frontend/nginx.conf 'location ^~ /openapi/ {'
 # shellcheck disable=SC2016 # literal envsubst placeholder
 require_literal frontend/nginx-templates/clpr-backend.conf.template 'default "${BACKEND_URL}";'
@@ -248,6 +248,18 @@ class Backend(http.server.BaseHTTPRequestHandler):
             body = b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://clpr.tv/clip/contract-clip</loc></url></urlset>'
             self.send_response(200)
             self.send_header("Content-Type", "application/xml; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/v1/share/pages/"):
+            if self.headers.get("Cookie") or self.headers.get("Authorization"):
+                self.send_error(400, "collection preview forwarded credentials")
+                return
+            path = self.path.removeprefix("/api/v1/share/pages")
+            body = f'<meta property="og:url" content="https://clpr.tv{path}">'.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -471,6 +483,16 @@ for agent in \
   'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'; do
   assert_status 200 "http://127.0.0.1:$edge_port/clip/contract-clip-1" -A "$agent"
   grep -Fq '<div id="root"></div>' "$tmp_dir/body" || fail "$agent did not receive the SPA shell"
+done
+
+for page in creator/123 broadcaster/streamer_1 game/123 twitch-category/123; do
+  assert_status 200 "http://127.0.0.1:$edge_port/$page?source=chat" -A 'Discordbot/2.0' -H 'Cookie: test=1' -H 'Authorization: Bearer test'
+  grep -Fq "content=\"https://clpr.tv/$page\"" "$tmp_dir/body" || fail "missing preview for $page"
+  assert_header Vary 'User-Agent'
+  assert_header X-Frame-Options DENY
+  assert_status 200 "http://127.0.0.1:$edge_port/$page" -A 'Mozilla/5.0'
+  grep -Fq '<div id="root"></div>' "$tmp_dir/body" || fail "browser did not receive the SPA for $page"
+  assert_header Vary 'User-Agent'
 done
 
 playlist_uuid=5f0c7a52-8a55-4d3f-9a1e-2f7f5d0f3b11
