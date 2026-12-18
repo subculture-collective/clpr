@@ -85,6 +85,45 @@ application journeys, fresh OAuth, backup readability and a full restore as
 separate results. A manual recovery does not change the historical failed CI run;
 the next automatic main delivery needs its own passing result.
 
+## Paired native release receipt
+
+`scripts/run-native-paired-release.sh` coordinates an API and frontend release
+through an operator-owned host driver. It accepts the candidate commit as an
+argument. Its dry run proves the commit is available locally and does not contact
+the host. `--host-dry-run` calls the host driver with its read-only `dry-run`
+phase. For this probe, set `CLPR_NATIVE_DEPLOY_DIR` to the host's absolute
+deployment directory and `NATIVE_RELEASE_DRIVER` to the absolute path of
+`scripts/native-paired-host-driver.py`. It checks source availability, active
+release files and container status. It cannot admit or deploy a new candidate.
+Execution requires `ALLOW_NATIVE_PAIRED_RELEASE=true`,
+`NATIVE_RELEASE_ENV=production`, an absolute executable
+`NATIVE_RELEASE_DRIVER`, and an absolute receipt directory.
+
+The host driver receives the full commit SHA with each phase. Use one private
+receipt directory for all invocations on a host so the lock covers every run.
+
+| Phase | Required evidence before the next step |
+| --- | --- |
+| `preflight` | Verify the signed image digests, source revision, migration plan, host state and rollback target. |
+| `backup` | Take a fresh database backup, validate its checksum and archive contents and retain its recovery point. |
+| `migrate` | Apply only the approved backward-compatible migrations. Confirm the expected version and clean ledger. |
+| `stage`, `canary` | Start the candidate privately and check readiness, dependencies, web revision and a clip. |
+| `promote`, `admit` | Switch to the candidate and validate the backend tree, service identities and schema before accepting the host contract. |
+| `verify` | Repeat public checks against the candidate and record the active revision. |
+| `rollback`, `verify-rollback` | Restore previous traffic, images and admission files. Check the previous build and service health. Never run a destructive schema downgrade automatically. |
+
+
+The driver must fail each phase before further work starts. From the start of promotion, any failure
+triggers `rollback` and `verify-rollback`. The repository script records a
+receipt after each successful step and a final outcome with the ordered step results. It contains no
+credentials, paths, service names, URLs, user data or diagnostic output.
+
+The driver remains host-owned because it carries production paths, credentials,
+native release commands and runtime-specific verification. It must validate the
+exact candidate, preserve the prior release, run the existing native admission
+checks and write its detailed private evidence. Test the driver separately on
+the target host before executing a paired release.
+
 ### Held dependency updates
 
 Dependabot labels its Go module (`backend/`) and Docker image pull requests
