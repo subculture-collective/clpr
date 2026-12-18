@@ -84,6 +84,30 @@ unsafe_prefix_error="$(TEST_DB_PREFIX='unsafe;drop' DRILL_LOG="$tmp_dir/restore.
 grep -Fq 'safe lowercase PostgreSQL identifier' <<<"$unsafe_prefix_error" \
     || { echo "Restore drill accepted an unsafe database identifier prefix" >&2; exit 1; }
 
+# A failed upgrade can leave the previous version readable and clean.
+(
+    export DRILL_LOG="$tmp_dir/migrations.log" MIGRATIONS_PATH="$tmp_dir/migrations"
+    mkdir "$MIGRATIONS_PATH"
+    touch "$MIGRATIONS_PATH/000002_prior.up.sql" "$MIGRATIONS_PATH/000003_latest.up.sql"
+    source scripts/restore-drill.sh >/dev/null
+    TEST_DB=disposable
+    POSTGRES_PASSWORD=synthetic
+    migrate() {
+        if [[ ${!#} == up ]]; then return "$up_status"; fi
+        echo "$reported_version"
+    }
+    up_status=7
+    reported_version=2
+    if validate_migrations >/dev/null; then echo 'Accepted failed migration'; exit 1; fi
+    up_status=0
+    if validate_migrations >/dev/null; then echo 'Accepted stale migration'; exit 1; fi
+    reported_version="3 (dirty)"
+    if validate_migrations >/dev/null; then echo 'Accepted dirty migration'; exit 1; fi
+    reported_version=3
+    validate_migrations >/dev/null
+    echo 'Migration checks passed'
+)
+
 for required in \
     'postgres_system_identifier' \
     'RESTORE_TARGET_VALIDATED=true' \
