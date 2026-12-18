@@ -57,6 +57,7 @@ type StreamerGamePageData struct {
 
 // GameWithClipCount pairs a game with its clip count for a given broadcaster.
 type GameWithClipCount struct {
+	Slug      string  `json:"slug" db:"slug"`
 	GameID    string  `json:"game_id" db:"game_id"`
 	Name      string  `json:"name" db:"name"`
 	ClipCount int     `json:"clip_count" db:"clip_count"`

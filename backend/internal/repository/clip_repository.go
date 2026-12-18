@@ -1618,7 +1618,7 @@ func (r *ClipRepository) ListForSitemap(ctx context.Context) ([]models.Clip, err
 	query := `
 		SELECT id, created_at
 		FROM clips
-		WHERE is_removed = false
+		WHERE is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 		ORDER BY created_at DESC
 		LIMIT 10000
 	`
@@ -2418,7 +2418,7 @@ func (r *ClipRepository) ListForSitemapBroadcasters(ctx context.Context) ([]mode
 	query := `
 		SELECT broadcaster_id, broadcaster_name, COUNT(*) as clip_count, COALESCE(SUM(view_count), 0) as total_views
 		FROM clips
-		WHERE is_removed = false AND broadcaster_id IS NOT NULL
+		WHERE is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false AND broadcaster_id IS NOT NULL
 		GROUP BY broadcaster_id, broadcaster_name
 		HAVING COUNT(*) >= 5
 		ORDER BY clip_count DESC
@@ -2448,7 +2448,7 @@ func (r *ClipRepository) ListClipsForBestOf(ctx context.Context, startDate, endD
 	countQuery := `
 		SELECT COUNT(*)
 		FROM clips
-		WHERE is_removed = false AND created_at >= $1 AND created_at < $2
+		WHERE is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false AND created_at >= $1 AND created_at < $2
 	`
 	var total int
 	if err := r.pool.QueryRow(ctx, countQuery, startDate, endDate).Scan(&total); err != nil {
@@ -2459,7 +2459,7 @@ func (r *ClipRepository) ListClipsForBestOf(ctx context.Context, startDate, endD
 		SELECT
 			%s
 		FROM clips
-		WHERE is_removed = false AND created_at >= $1 AND created_at < $2
+		WHERE is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false AND created_at >= $1 AND created_at < $2
 		ORDER BY vote_score DESC, view_count DESC
 		LIMIT $3 OFFSET $4
 	`, clipSelectColumns)
@@ -2488,7 +2488,7 @@ func (r *ClipRepository) ListClipsByGame(ctx context.Context, gameID string, lim
 	countQuery := `
 		SELECT COUNT(*)
 		FROM clips
-		WHERE game_id = $1 AND is_removed = false
+		WHERE game_id = $1 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 	`
 	var total int
 	if err := r.pool.QueryRow(ctx, countQuery, gameID).Scan(&total); err != nil {
@@ -2499,7 +2499,7 @@ func (r *ClipRepository) ListClipsByGame(ctx context.Context, gameID string, lim
 		SELECT
 			%s
 		FROM clips
-		WHERE game_id = $1 AND is_removed = false
+		WHERE game_id = $1 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 		ORDER BY vote_score DESC, view_count DESC
 		LIMIT $2 OFFSET $3
 	`, clipSelectColumns)
@@ -2528,7 +2528,7 @@ func (r *ClipRepository) ListClipsForStreamerGame(ctx context.Context, broadcast
 	countQuery := `
 		SELECT COUNT(*)
 		FROM clips
-		WHERE broadcaster_id = $1 AND game_id = $2 AND is_removed = false
+		WHERE broadcaster_id = $1 AND game_id = $2 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 	`
 	var total int
 	if err := r.pool.QueryRow(ctx, countQuery, broadcasterID, gameID).Scan(&total); err != nil {
@@ -2539,7 +2539,7 @@ func (r *ClipRepository) ListClipsForStreamerGame(ctx context.Context, broadcast
 		SELECT
 			%s
 		FROM clips
-		WHERE broadcaster_id = $1 AND game_id = $2 AND is_removed = false
+		WHERE broadcaster_id = $1 AND game_id = $2 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 		ORDER BY vote_score DESC, view_count DESC
 		LIMIT $3 OFFSET $4
 	`, clipSelectColumns)

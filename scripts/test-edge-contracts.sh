@@ -238,14 +238,34 @@ import sys
 
 port = int(sys.argv[1])
 
+landing_pages = (
+    "/clips/streamer/contract_streamer",
+    "/clips/game/just-chatting",
+    "/clips/best/this-week",
+    "/clips/best/2026/01",
+)
+
 class Backend(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in landing_pages or self.path == "/clips/streamer/contract_streamer/just-chatting":
+            if self.headers.get("Cookie") or self.headers.get("Authorization"):
+                self.send_error(400, "landing page forwarded credentials")
+                return
+            body = f"<html><h1>Landing page {self.path}</h1></html>".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/sitemap.xml":
             # Model the anonymous XML inventory owned by the real API.
             if self.headers.get("Cookie") or self.headers.get("Authorization"):
                 self.send_error(400, "sitemap forwarded credentials")
                 return
-            body = b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://clpr.tv/clip/contract-clip</loc></url></urlset>'
+            paths = ("/clip/contract-clip", "/countdowns/2026-01-01/daily", *landing_pages)
+            urls = "".join(f"<url><loc>https://clpr.tv{path}</loc></url>" for path in paths)
+            body = f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'.encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/xml; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -396,6 +416,26 @@ for path in /health /health/ready /api/v1/config /robots.txt /sitemap.xml /.well
   assert_header Referrer-Policy strict-origin-when-cross-origin
   assert_header Permissions-Policy 'geolocation=\(\), microphone=\(\), camera=\(\), payment=\(\)'
 done
+
+# Follow the public inventory through both proxies, including non-React pages.
+assert_status 200 "http://127.0.0.1:$edge_port/sitemap.xml" -H 'Cookie: test=1' -H 'Authorization: Bearer test'
+python3 - "$tmp_dir/body" > "$tmp_dir/paths" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
+
+for loc in ET.parse(sys.argv[1]).iterfind(".//{*}loc"):
+    print(urlsplit(loc.text).path)
+PYTHON
+[[ -s "$tmp_dir/paths" ]] || fail "empty sitemap"
+echo /clips/streamer/contract_streamer/just-chatting >> "$tmp_dir/paths"
+while read -r path; do
+  assert_status 200 "http://127.0.0.1:$edge_port$path" -H 'Cookie: test=1' -H 'Authorization: Bearer test'
+  if [[ "$path" == /clips/*/* ]]; then
+    grep -Fq "Landing page $path" "$tmp_dir/body" || fail "$path did not reach the API"
+  fi
+done < "$tmp_dir/paths"
+assert_status 404 "http://127.0.0.1:$edge_port/clips/streamer/missing"
 
 # The edge must serve the SPA shell only for declared static and dynamic routes.
 for path in \

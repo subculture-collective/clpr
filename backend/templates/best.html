@@ -1,4 +1,4 @@
-{{define "content"}}
+{{template "header" .}}
 <h1>Best Twitch Clips: {{.Period}}</h1>
 <p class="meta">{{.Total}} clips &middot; {{.StartDate.Format "Jan 2, 2006"}} &ndash; {{.EndDate.Format "Jan 2, 2006"}}</p>
 
@@ -15,4 +15,4 @@
 {{else}}
 <p class="empty">No clips found for this period.</p>
 {{end}}
-{{end}}
+{{template "footer" .}}
