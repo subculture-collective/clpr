@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"git.subcult.tv/subculture-collective/clpr/internal/models"
+	"git.subcult.tv/subculture-collective/clpr/internal/utils"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"git.subcult.tv/subculture-collective/clpr/internal/models"
-	"git.subcult.tv/subculture-collective/clpr/internal/utils"
 )
 
 // DiscoveryClipRepository handles database operations for the discovery_clips staging table.
@@ -134,10 +134,11 @@ func (r *DiscoveryClipRepository) DeleteByTwitchClipID(ctx context.Context, twit
 	return err
 }
 
-// ClaimDiscoveryClip atomically moves a discovery clip into the main clips table.
-// Returns the new Clip (now in the clips table) or an error if the clip doesn't
-// exist in discovery_clips, or a race leads to a conflict.
-func (r *DiscoveryClipRepository) ClaimDiscoveryClip(ctx context.Context, twitchClipID string, userID uuid.UUID, customTitle *string, isNSFW bool, broadcasterNameOverride *string) (*models.DiscoveryClip, error) {
+// ClaimDiscoveryClip moves a discovery clip and records its submission in one transaction.
+func (r *DiscoveryClipRepository) ClaimDiscoveryClip(ctx context.Context, submission *models.ClipSubmission) (*models.DiscoveryClip, error) {
+	twitchClipID, userID := submission.TwitchClipID, submission.UserID
+	customTitle, broadcasterNameOverride := submission.CustomTitle, submission.BroadcasterNameOverride
+	isNSFW := submission.IsNSFW
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to begin transaction: %w", err)
@@ -150,7 +151,7 @@ func (r *DiscoveryClipRepository) ClaimDiscoveryClip(ctx context.Context, twitch
 	dc, err := scanDiscoveryClip(tx.QueryRow(ctx, lockQuery, twitchClipID))
 	if err != nil {
 		if strings.Contains(err.Error(), "no rows") {
-			return nil, fmt.Errorf("discovery clip not found or already claimed")
+			return nil, ErrSubmissionClipClaimed
 		}
 		return nil, fmt.Errorf("failed to lock discovery clip: %w", err)
 	}
@@ -202,6 +203,10 @@ func (r *DiscoveryClipRepository) ClaimDiscoveryClip(ctx context.Context, twitch
 		return nil, fmt.Errorf("failed to delete discovery clip after claim: %w", err)
 	}
 
+	submission.ClipID = &dc.ID
+	if err := insertSubmission(ctx, tx, submission); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("failed to commit claim transaction: %w", err)
 	}

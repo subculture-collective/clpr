@@ -200,6 +200,10 @@ func normalizeClipSourceFields(clip *models.Clip) {
 
 // Create inserts a new clip into the database
 func (r *ClipRepository) Create(ctx context.Context, clip *models.Clip) error {
+	return insertClip(ctx, r.pool, clip)
+}
+
+func insertClip(ctx context.Context, db execer, clip *models.Clip) error {
 	normalizeClipSourceFields(clip)
 	query := `
 		INSERT INTO clips (
@@ -221,7 +225,7 @@ func (r *ClipRepository) Create(ctx context.Context, clip *models.Clip) error {
 		)
 	`
 
-	_, err := r.pool.Exec(ctx, query,
+	_, err := db.Exec(ctx, query,
 		clip.ID, clip.TwitchClipID, clip.TwitchClipURL, clip.EmbedURL,
 		clip.Title, clip.CreatorName, clip.CreatorID, clip.CreatorAccountID, clip.BroadcasterName,
 		clip.BroadcasterID, clip.GameID, clip.GameName, clip.Language,

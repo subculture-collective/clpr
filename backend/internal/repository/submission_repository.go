@@ -10,12 +10,14 @@ import (
 	"git.subcult.tv/subculture-collective/clpr/internal/utils"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var (
-	ErrSubmissionNotFound   = errors.New("submission not found")
-	ErrSubmissionNotPending = errors.New("submission is not pending")
+	ErrActiveTwitchSubmission = errors.New("clip already has a pending or approved submission")
+	ErrSubmissionNotFound     = errors.New("submission not found")
+	ErrSubmissionNotPending   = errors.New("submission is not pending")
 	// ErrSubmissionClipClaimed means the submitted clip already exists and
 	// belongs to a different submitter.
 	ErrSubmissionClipClaimed = errors.New("submitted clip is already claimed by another user")
@@ -109,6 +111,22 @@ func getSubmissionBySourceIdentity(ctx context.Context, querier sourceSubmission
 
 // Create creates a new clip submission
 func (r *SubmissionRepository) Create(ctx context.Context, submission *models.ClipSubmission) error {
+	return insertSubmission(ctx, r.db, submission)
+}
+
+// CreateWithClip publishes an auto-approved clip and its audit record together.
+// If a pending submission won the race, the clip insert must roll back too.
+func (r *SubmissionRepository) CreateWithClip(ctx context.Context, submission *models.ClipSubmission, clip *models.Clip) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := insertClip(ctx, tx, clip); err != nil {
+			return err
+		}
+		submission.ClipID = &clip.ID
+		return insertSubmission(ctx, tx, submission)
+	})
+}
+
+func insertSubmission(ctx context.Context, db execer, submission *models.ClipSubmission) error {
 	if submission.SourceType == "" {
 		submission.SourceType = "twitch"
 	}
@@ -141,7 +159,7 @@ func (r *SubmissionRepository) Create(ctx context.Context, submission *models.Cl
 			$37, $38, $39, $40, $41, $42, $43
 		)`
 
-	_, err := r.db.Exec(ctx, query,
+	_, err := db.Exec(ctx, query,
 		submission.ID,
 		submission.UserID,
 		submission.ClipID,
@@ -186,7 +204,10 @@ func (r *SubmissionRepository) Create(ctx context.Context, submission *models.Cl
 		submission.Duration,
 		submission.ViewCount,
 	)
-
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "idx_submissions_active_twitch_id" {
+		return ErrActiveTwitchSubmission
+	}
 	return err
 }
 
