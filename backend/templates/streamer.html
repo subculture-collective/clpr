@@ -1,4 +1,4 @@
-{{define "content"}}
+{{template "header" .}}
 <h1>{{.BroadcasterName}} Clips</h1>
 <p class="meta">{{.TotalClips}} clips &middot; {{formatViews .TotalViews}} total views &middot; {{.FollowerCount}} followers on clpr.tv</p>
 
@@ -10,7 +10,7 @@
 <h2>Games Played</h2>
 <div class="tag-list">
   {{range .GamesPlayed}}
-  <a class="tag" href="/clips/streamer/{{$.BroadcasterName}}/{{slugify .Name}}">{{.Name}} ({{.ClipCount}})</a>
+  <a class="tag" href="/clips/streamer/{{$.BroadcasterName}}/{{.Slug}}">{{.Name}} ({{.ClipCount}})</a>
   {{end}}
 </div>
 {{end}}
@@ -25,4 +25,4 @@
 {{else}}
 <p class="empty">No clips found for this streamer.</p>
 {{end}}
-{{end}}
+{{template "footer" .}}

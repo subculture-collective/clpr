@@ -91,7 +91,7 @@ func (r *BroadcasterRepository) GetBroadcasterStats(ctx context.Context, broadca
 			COALESCE(SUM(view_count), 0) as total_views,
 			COALESCE(AVG(vote_score), 0) as avg_vote_score
 		FROM clips
-		WHERE broadcaster_id = $1 AND is_removed = false AND is_hidden = false
+		WHERE broadcaster_id = $1 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 	`
 	err = r.pool.QueryRow(ctx, query, broadcasterID).Scan(&totalClips, &totalViews, &avgVoteScore)
 	if err != nil && err != pgx.ErrNoRows {
@@ -106,7 +106,8 @@ func (r *BroadcasterRepository) GetBroadcasterByName(ctx context.Context, broadc
 	query := `
 		SELECT broadcaster_id
 		FROM clips
-		WHERE broadcaster_name = $1
+		WHERE broadcaster_name = $1 AND broadcaster_id IS NOT NULL
+		  AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false
 		LIMIT 1
 	`
 	err = r.pool.QueryRow(ctx, query, broadcasterName).Scan(&broadcasterID)
@@ -546,11 +547,12 @@ WHERE broadcaster_id = $1
 // ListBroadcasterGames returns games a broadcaster has clips in, ordered by clip count.
 func (r *BroadcasterRepository) ListBroadcasterGames(ctx context.Context, broadcasterID string) ([]models.GameWithClipCount, error) {
 	query := `
-		SELECT c.game_id, COALESCE(g.name, c.game_name, 'Unknown'), COUNT(*) as clip_count, g.box_art_url
+		SELECT c.game_id, g.name, g.slug, COUNT(*) as clip_count, g.box_art_url
 		FROM clips c
-		LEFT JOIN games g ON g.twitch_game_id = c.game_id
-		WHERE c.broadcaster_id = $1 AND c.is_removed = false AND c.game_id IS NOT NULL
-		GROUP BY c.game_id, g.name, c.game_name, g.box_art_url
+		JOIN games g ON g.twitch_game_id = c.game_id
+		WHERE c.broadcaster_id = $1 AND c.is_removed = false AND c.is_hidden = false
+		  AND COALESCE(c.dmca_removed, false) = false AND length(g.slug) BETWEEN 1 AND 100
+		GROUP BY c.game_id, g.name, g.slug, g.box_art_url
 		ORDER BY clip_count DESC
 		LIMIT 50
 	`
@@ -563,7 +565,7 @@ func (r *BroadcasterRepository) ListBroadcasterGames(ctx context.Context, broadc
 	var games []models.GameWithClipCount
 	for rows.Next() {
 		var g models.GameWithClipCount
-		if err := rows.Scan(&g.GameID, &g.Name, &g.ClipCount, &g.BoxArtURL); err != nil {
+		if err := rows.Scan(&g.GameID, &g.Name, &g.Slug, &g.ClipCount, &g.BoxArtURL); err != nil {
 			return nil, fmt.Errorf("failed to scan game: %w", err)
 		}
 		games = append(games, g)

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"git.subcult.tv/subculture-collective/clpr/internal/models"
 )
 
 // mockClipRepository is a mock implementation of ClipRepository for testing
@@ -24,6 +24,12 @@ func (m *mockClipRepository) ListForSitemap(ctx context.Context) ([]models.Clip,
 
 func (m *mockClipRepository) ListForSitemapBroadcasters(ctx context.Context) ([]models.BroadcasterWithClipCount, error) {
 	return nil, nil
+}
+
+type sitemapGames []*models.GameWithStats
+
+func (g sitemapGames) ListAllWithClipCounts(context.Context, int, int) ([]*models.GameWithStats, error) {
+	return g, nil
 }
 
 type fakeCountdownKeys []models.CountdownEditionKey
@@ -50,7 +56,7 @@ func TestGetSitemap(t *testing.T) {
 		clips: []models.Clip{clip1, clip2},
 	}
 
-	handler := NewSEOHandler(mockRepo, nil)
+	handler := NewSEOHandler(mockRepo, sitemapGames{{GameEntity: models.GameEntity{Name: "Chess", Slug: "chess-2"}}})
 	handler.SetCountdowns(fakeCountdownKeys{{EditionDate: "2026-11-07", SeriesSlug: "overall"}})
 
 	// Create router
@@ -90,6 +96,7 @@ func TestGetSitemap(t *testing.T) {
 		clip1.ID.String(),
 		clip2.ID.String(),
 		"<loc>https://test.clpr.app/countdowns</loc>",
+		"<loc>https://test.clpr.app/clips/game/chess-2</loc>",
 		"<loc>https://test.clpr.app/countdowns/2026-11-07/overall</loc>",
 		"</urlset>",
 	}

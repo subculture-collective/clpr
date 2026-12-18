@@ -1,4 +1,4 @@
-{{define "content"}}
+{{template "header" .}}
 <h1>{{.Game.Name}} Clips</h1>
 <p class="meta">{{.TotalClips}} clips on clpr.tv</p>
 
@@ -30,4 +30,4 @@
 {{else}}
 <p class="empty">No clips found for this game.</p>
 {{end}}
-{{end}}
+{{template "footer" .}}

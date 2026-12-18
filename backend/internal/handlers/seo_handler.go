@@ -9,9 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
-	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
+	"github.com/gin-gonic/gin"
 )
 
 // ClipRepositoryForSEO defines the interface for clip repository methods needed by SEO handler
@@ -122,8 +121,9 @@ func (h *SEOHandler) GetSitemap(c *gin.Context) {
 
 	// Monthly archive pages (last 12 months)
 	now := time.Now().UTC()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < 12; i++ {
-		t := now.AddDate(0, -i, 0)
+		t := monthStart.AddDate(0, -i, 0)
 		path := fmt.Sprintf("/clips/best/%d/%02d", t.Year(), t.Month())
 		builder.WriteString(fmt.Sprintf(`  <url>
     <loc>%s%s</loc>
@@ -155,8 +155,8 @@ func (h *SEOHandler) GetSitemap(c *gin.Context) {
 			log.Printf("Error fetching games for sitemap: %v", err)
 		} else {
 			for _, g := range games {
-				slug := utils.Slugify(g.Name)
-				if slug == "" {
+				slug := g.Slug
+				if slug == "" || len(slug) > 100 {
 					continue
 				}
 				builder.WriteString(fmt.Sprintf(`  <url>
@@ -164,7 +164,7 @@ func (h *SEOHandler) GetSitemap(c *gin.Context) {
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
-`, baseURL, slug))
+`, baseURL, html.EscapeString(slug)))
 			}
 		}
 	}

@@ -1,11 +1,11 @@
-{{define "content"}}
+{{template "header" .}}
 <h1>{{.BroadcasterName}} playing {{.Game.Name}}</h1>
 <p class="meta">{{.Total}} clips</p>
 
 <p style="margin-bottom:1.5rem">
   <a class="cta-btn" href="/clips/streamer/{{.BroadcasterName}}">All {{.BroadcasterName}} clips &rarr;</a>
   &nbsp;
-  <a class="cta-btn" href="/clips/game/{{slugify .Game.Name}}">All {{.Game.Name}} clips &rarr;</a>
+  <a class="cta-btn" href="/clips/game/{{.Game.Slug}}">All {{.Game.Name}} clips &rarr;</a>
 </p>
 
 {{if .Clips}}
@@ -17,4 +17,4 @@
 {{else}}
 <p class="empty">No clips found for this combination.</p>
 {{end}}
-{{end}}
+{{template "footer" .}}

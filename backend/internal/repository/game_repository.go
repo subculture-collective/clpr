@@ -296,7 +296,7 @@ func (r *GameRepository) GetBySlug(ctx context.Context, slug string) (*models.Ga
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, fmt.Errorf("game not found")
+			return nil, fmt.Errorf("game not found: %w", pgx.ErrNoRows)
 		}
 		return nil, fmt.Errorf("failed to get game by slug: %w", err)
 	}
@@ -313,7 +313,7 @@ func (r *GameRepository) ListAllWithClipCounts(ctx context.Context, limit, offse
 			0 as follower_count,
 			false as is_following
 		FROM games g
-		INNER JOIN clips c ON c.game_id = g.twitch_game_id AND c.is_removed = false AND c.is_hidden = false
+		INNER JOIN clips c ON c.game_id = g.twitch_game_id AND c.is_removed = false AND c.is_hidden = false AND COALESCE(c.dmca_removed, false) = false
 		GROUP BY g.id, g.twitch_game_id, g.name, g.slug, g.box_art_url, g.igdb_id, g.created_at, g.updated_at
 		HAVING COUNT(DISTINCT c.id) >= 10
 		ORDER BY clip_count DESC
@@ -350,7 +350,7 @@ func (r *GameRepository) ListTopBroadcastersForGame(ctx context.Context, gameID 
 	query := `
 		SELECT broadcaster_id, broadcaster_name, COUNT(*) as clip_count, COALESCE(SUM(view_count), 0) as total_views
 		FROM clips
-		WHERE game_id = $1 AND is_removed = false AND is_hidden = false AND broadcaster_id IS NOT NULL
+		WHERE game_id = $1 AND is_removed = false AND is_hidden = false AND COALESCE(dmca_removed, false) = false AND broadcaster_id IS NOT NULL
 		GROUP BY broadcaster_id, broadcaster_name
 		ORDER BY clip_count DESC
 		LIMIT $2

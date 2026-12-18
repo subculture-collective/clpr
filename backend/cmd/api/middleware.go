@@ -24,44 +24,7 @@ func applyGlobalMiddleware(r *gin.Engine, cfg *config.Config, infra *Infrastruct
 		execPath, _ := os.Executable()
 		templatesDir = filepath.Join(filepath.Dir(execPath), "templates")
 	}
-	funcMap := template.FuncMap{
-		"slugify": utils.Slugify,
-		"derefStr": func(s *string) string {
-			if s == nil {
-				return ""
-			}
-			return *s
-		},
-		"formatViews": func(v any) string {
-			var n int64
-			switch val := v.(type) {
-			case int:
-				n = int64(val)
-			case int64:
-				n = val
-			default:
-				return "0"
-			}
-			if n >= 1_000_000 {
-				return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
-			}
-			if n >= 1_000 {
-				return fmt.Sprintf("%.1fK", float64(n)/1_000)
-			}
-			return fmt.Sprintf("%d", n)
-		},
-		"safeJSON": func(v any) template.JS {
-			if s, ok := v.(string); ok {
-				return template.JS(s)
-			}
-			b, err := json.Marshal(v)
-			if err != nil {
-				return template.JS("null")
-			}
-			return template.JS(b)
-		},
-	}
-	if tmpl, err := template.New("").Funcs(funcMap).ParseGlob(filepath.Join(templatesDir, "*.html")); err != nil {
+	if tmpl, err := loadPageTemplates(templatesDir); err != nil {
 		log.Printf("Warning: could not load pSEO templates: %v", err)
 	} else {
 		r.SetHTMLTemplate(tmpl)
@@ -135,4 +98,44 @@ func applyGlobalMiddleware(r *gin.Engine, cfg *config.Config, infra *Infrastruct
 			log.Printf("Rate limit whitelist configured with %d additional IP(s) (plus localhost)", ipCount)
 		}
 	}
+}
+
+func loadPageTemplates(dir string) (*template.Template, error) {
+	funcMap := template.FuncMap{
+		"derefStr": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		},
+		"formatViews": func(v any) string {
+			var n int64
+			switch val := v.(type) {
+			case int:
+				n = int64(val)
+			case int64:
+				n = val
+			default:
+				return "0"
+			}
+			if n >= 1_000_000 {
+				return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+			}
+			if n >= 1_000 {
+				return fmt.Sprintf("%.1fK", float64(n)/1_000)
+			}
+			return fmt.Sprintf("%d", n)
+		},
+		"safeJSON": func(v any) template.JS {
+			if s, ok := v.(string); ok {
+				return template.JS(s)
+			}
+			b, err := json.Marshal(v)
+			if err != nil {
+				return template.JS("null")
+			}
+			return template.JS(b)
+		},
+	}
+	return template.New("").Funcs(funcMap).ParseGlob(filepath.Join(dir, "*.html"))
 }
