@@ -47,8 +47,10 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM
 mkdir "$work/data"
 # Only the new data directory is mounted. The archive enters through stdin.
+# Parallel pgvector builds allocate maintenance_work_mem in shared memory.
+# Leave room for PostgreSQL overhead within the existing container limit.
 cid=$(docker run -d --pull never --network none --log-driver none --cpus 1.75 \
-    --memory 3500m --shm-size 256m -e POSTGRES_USER=clpr -e POSTGRES_DB=clpr_db \
+    --memory 3500m --shm-size 768m -e POSTGRES_USER=clpr -e POSTGRES_DB=clpr_db \
     -e POSTGRES_HOST_AUTH_METHOD=trust -v "$work/data:/var/lib/postgresql/data" \
     "$image" -c listen_addresses='' -c maintenance_work_mem=384MB \
     -c max_parallel_maintenance_workers=1 -c jit=off)
@@ -60,7 +62,13 @@ for _ in {1..60}; do
 done
 restore_start=$(date +%s)
 docker exec -i "$cid" pg_restore --no-owner --no-privileges --exit-on-error -U clpr -d clpr_db \
-    < "$dump" >"$work/restore.log" 2>&1 || die "PostgreSQL rejected the archive"
+    < "$dump" >"$work/restore.log" 2>&1 || {
+    # pg_restore can include row contents in errors. Never print the raw log.
+    if grep -q 'could not resize shared memory segment' "$work/restore.log"; then
+        die "insufficient shared memory for restore"
+    fi
+    die "PostgreSQL rejected the archive"
+}
 echo "restore_seconds=$(($(date +%s) - restore_start))"
 
 # COPY text escapes embedded newlines. Count archive records without exporting
