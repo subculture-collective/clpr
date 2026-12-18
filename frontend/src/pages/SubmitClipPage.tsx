@@ -826,6 +826,12 @@ export function SubmitClipPage() {
                 }
             }
 
+            if (error.response?.status === 503) {
+                setDuplicateError(null);
+                setError('Submissions are temporarily unavailable. Your draft is still here. Please try again shortly.');
+                return;
+            }
+
             // Handle other errors
             let errorMessage = tooManyRequests
                 ? 'Too many submission requests. Try again later.'

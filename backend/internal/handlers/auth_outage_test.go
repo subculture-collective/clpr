@@ -1,0 +1,59 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"git.subcult.tv/subculture-collective/clpr/config"
+	"git.subcult.tv/subculture-collective/clpr/internal/services"
+	"github.com/gin-gonic/gin"
+	goredis "github.com/redis/go-redis/v9"
+)
+
+type unavailableStateStore struct{ err error }
+
+func (s *unavailableStateStore) Get(context.Context, string) (string, error)    { return "", s.err }
+func (s *unavailableStateStore) GetDel(context.Context, string) (string, error) { return "", s.err }
+func (s *unavailableStateStore) Set(context.Context, string, interface{}, time.Duration) error {
+	return s.err
+}
+
+func TestOAuthStateUnavailable(t *testing.T) {
+	client := &unavailableStateStore{err: goredis.Nil}
+	cfg := &config.Config{}
+	h := NewAuthHandler(services.NewAuthService(cfg, nil, nil, client, nil), cfg, nil, nil)
+	r := gin.New()
+	r.GET("/login", h.InitiateOAuth)
+	r.GET("/callback", h.HandleCallback)
+	r.POST("/callback", h.HandlePKCECallback)
+	const callback = "/callback?code=code&state=missing-state"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, callback, nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("missing state returned %d", w.Code)
+	}
+	client.err = errors.New("state store unavailable")
+	for _, req := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/login", nil),
+		httptest.NewRequest(http.MethodGet, callback, nil),
+		httptest.NewRequest(http.MethodPost, "/callback", strings.NewReader(`{"code":"code","state":"state","code_verifier":"verifier"}`)),
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "temporarily_unavailable") {
+			t.Errorf("%s %s returned %d without a retryable error", req.Method, req.URL.Path, w.Code)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, callback, nil)
+	req.Header.Set("Accept", "text/html")
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "/login?error=Sign") {
+		t.Errorf("expected login recovery page, got %d", w.Code)
+	}
+}

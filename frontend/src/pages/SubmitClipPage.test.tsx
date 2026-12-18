@@ -830,6 +830,21 @@ describe('SubmitClipPage', () => {
             });
         });
 
+        it('keeps the draft during a temporary outage', async () => {
+            const user = userEvent.setup();
+            mockSubmitClip.mockRejectedValue({
+                response: { status: 503, data: { code: 'temporarily_unavailable' } },
+            });
+            render(<SubmitClipPage />);
+            const url = 'https://clips.twitch.tv/TestClip123';
+            const input = screen.getByLabelText(/Twitch Clip URL/);
+            await user.type(input, url);
+            await user.click(screen.getByRole('button', { name: /Submit Clip/ }));
+            expect(await screen.findByText(/temporarily unavailable/i)).toBeInTheDocument();
+            expect(input).toHaveValue(url);
+            expect(screen.getByRole('button', { name: /Submit Clip/ })).toBeEnabled();
+        });
+
         it('shows generic error message when error details are unavailable', async () => {
             const user = userEvent.setup();
             mockSubmitClip.mockRejectedValue(new Error('Network error'));

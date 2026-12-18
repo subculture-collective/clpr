@@ -43,6 +43,17 @@ func (h *AuthHandler) frontendURL() string {
 	return frontendURL
 }
 
+func (h *AuthHandler) signInUnavailable(c *gin.Context) {
+	const message = "Sign-in is temporarily unavailable. Please try again shortly."
+	c.Header("Cache-Control", "no-store")
+	if c.Request.Method == http.MethodGet && strings.Contains(c.GetHeader("Accept"), "text/html") {
+		c.Redirect(http.StatusSeeOther, h.frontendURL()+"/login?error="+url.QueryEscape(message))
+		return
+	}
+	c.Header("Retry-After", "30")
+	c.JSON(http.StatusServiceUnavailable, gin.H{"code": "temporarily_unavailable", "error": message})
+}
+
 // InitiateOAuth handles GET /auth/twitch
 // Supports PKCE (code_challenge, code_challenge_method parameters)
 func (h *AuthHandler) InitiateOAuth(c *gin.Context) {
@@ -52,6 +63,10 @@ func (h *AuthHandler) InitiateOAuth(c *gin.Context) {
 	clientState := c.Query("state")
 
 	authURL, err := h.authService.GenerateAuthURL(c.Request.Context(), codeChallenge, codeChallengeMethod, clientState)
+	if errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to generate auth URL",
@@ -81,6 +96,10 @@ func (h *AuthHandler) HandleCallback(c *gin.Context) {
 	// If PKCE challenge exists in Redis, we need code_verifier from frontend
 	stateKey := fmt.Sprintf("oauth:state:%s", state)
 	stateValue, err := h.authService.GetStateValue(c.Request.Context(), stateKey)
+	if errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	}
 
 	if err != nil || stateValue == "" {
 		c.JSON(http.StatusBadRequest, gin.H{
@@ -100,6 +119,10 @@ func (h *AuthHandler) HandleCallback(c *gin.Context) {
 
 	// Non-PKCE flow: complete authentication directly
 	user, err := h.authService.AuthenticateCallback(c.Request.Context(), code, state, "")
+	if errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	}
 	if err != nil {
 		if err == services.ErrInvalidState {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -164,6 +187,10 @@ func (h *AuthHandler) HandlePKCECallback(c *gin.Context) {
 
 	// Handle OAuth callback with PKCE
 	user, err := h.authService.AuthenticateCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
+	if errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	}
 	if err != nil {
 		if err == services.ErrInvalidState {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -364,6 +391,10 @@ func (h *AuthHandler) ReauthorizeTwitch(c *gin.Context) {
 
 	// Generate new auth URL (no PKCE for reauthorize)
 	authURL, err := h.authService.GenerateAuthURL(c.Request.Context(), "", "", "")
+	if errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to generate auth URL",

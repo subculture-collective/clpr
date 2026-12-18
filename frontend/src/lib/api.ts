@@ -31,6 +31,8 @@ let failedQueue: QueuedRequest[] = [];
 
 // Store CSRF token from response headers
 let csrfToken: string | null = null;
+let needsCsrfRefresh = false;
+let csrfRefresh: Promise<AxiosResponse> | null = null;
 
 type UnauthorizedHandler = (error: AxiosError) => void;
 
@@ -53,7 +55,7 @@ const isUnauthorizedError = (error: AxiosError): boolean =>
 
 // Request interceptor to add CSRF token to state-changing requests
 apiClient.interceptors.request.use(
-  (config) => {
+  async (config) => {
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
       // Let Axios/the browser set multipart/form-data with the generated boundary.
       if (typeof config.headers.delete === 'function') {
@@ -65,6 +67,14 @@ apiClient.interceptors.request.use(
 
     // Only add CSRF token for state-changing methods
     if (config.method && ['post', 'put', 'delete', 'patch'].includes(config.method.toLowerCase())) {
+      // A page opened during an outage may never have received a token.
+      // Fetch one for the next user action without replaying the failed write.
+      if (needsCsrfRefresh) {
+        csrfRefresh ??= apiClient.get('/ping', { skipAuthRefresh: true }).finally(() => {
+          csrfRefresh = null;
+        });
+        await csrfRefresh;
+      }
       if (csrfToken) {
         config.headers['X-CSRF-Token'] = csrfToken;
       }
@@ -99,10 +109,16 @@ apiClient.interceptors.response.use(
     const token = response.headers['x-csrf-token'];
     if (token) {
       csrfToken = token;
+      needsCsrfRefresh = false;
     }
     return response;
   },
   async (error: AxiosError) => {
+    if (error.response?.status === 503 &&
+        (error.response.data as { code?: string } | undefined)?.code === 'csrf_temporarily_unavailable') {
+      needsCsrfRefresh = true;
+      csrfToken = null;
+    }
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
     };

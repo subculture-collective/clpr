@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { apiClient } from './api';
 import { generatePKCEParams } from './pkce';
 import {
@@ -103,7 +104,9 @@ export async function handleOAuthCallback(code: string, state: string): Promise<
 
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Authentication failed'
+      error: isAxiosError(error) && error.response?.status === 503
+        ? 'Sign-in is temporarily unavailable. Please try again shortly.'
+        : error instanceof Error ? error.message : 'Authentication failed'
     };
   }
 }

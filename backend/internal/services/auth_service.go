@@ -14,15 +14,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"git.subcult.tv/subculture-collective/clpr/config"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
 	jwtpkg "git.subcult.tv/subculture-collective/clpr/pkg/jwt"
-	redispkg "git.subcult.tv/subculture-collective/clpr/pkg/redis"
+	"github.com/google/uuid"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 var (
+	// ErrOAuthUnavailable indicates that the state store could not complete a request.
+	ErrOAuthUnavailable = errors.New("sign-in temporarily unavailable")
 	// ErrInvalidState is returned when OAuth state validation fails
 	ErrInvalidState = errors.New("invalid state parameter")
 	// ErrInvalidCode is returned when OAuth code is invalid
@@ -79,12 +81,19 @@ type authRefreshTokenStore interface {
 	RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error)
 }
 
+// oauthStateStore keeps the short-lived state used in the Twitch redirect.
+type oauthStateStore interface {
+	Get(context.Context, string) (string, error)
+	GetDel(context.Context, string) (string, error)
+	Set(context.Context, string, interface{}, time.Duration) error
+}
+
 // AuthService handles authentication logic
 type AuthService struct {
 	cfg              *config.Config
 	userRepo         authUserStore
 	refreshTokenRepo authRefreshTokenStore
-	redis            *redispkg.Client
+	redis            oauthStateStore
 	jwtManager       *jwtpkg.Manager
 }
 
@@ -93,7 +102,7 @@ func NewAuthService(
 	cfg *config.Config,
 	userRepo *repository.UserRepository,
 	refreshTokenRepo *repository.RefreshTokenRepository,
-	redis *redispkg.Client,
+	redis oauthStateStore,
 	jwtManager *jwtpkg.Manager,
 ) *AuthService {
 	return &AuthService{
@@ -108,7 +117,17 @@ func NewAuthService(
 // GetStateValue retrieves the state value from Redis without consuming it
 // Used by handlers to check if PKCE was used without deleting the state
 func (s *AuthService) GetStateValue(ctx context.Context, stateKey string) (string, error) {
-	return s.redis.Get(ctx, stateKey)
+	return oauthState(s.redis.Get(ctx, stateKey))
+}
+
+func oauthState(value string, err error) (string, error) {
+	if errors.Is(err, goredis.Nil) || (err == nil && value == "") {
+		return "", ErrInvalidState
+	}
+	if err != nil {
+		return "", ErrOAuthUnavailable
+	}
+	return value, nil
 }
 
 // GenerateAuthURL generates the Twitch OAuth authorization URL
@@ -139,7 +158,7 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 	}
 
 	if err := s.redis.Set(ctx, stateKey, stateValue, 5*time.Minute); err != nil {
-		return "", fmt.Errorf("failed to store state: %w", err)
+		return "", ErrOAuthUnavailable
 	}
 
 	// Build authorization URL
@@ -174,13 +193,11 @@ func (s *AuthService) HandleCallback(ctx context.Context, code, state, codeVerif
 func (s *AuthService) AuthenticateCallback(ctx context.Context, code, state, codeVerifier string) (*models.User, error) {
 	// Validate state and get PKCE challenge if exists
 	stateKey := fmt.Sprintf("oauth:state:%s", state)
-	stateValue, err := s.redis.Get(ctx, stateKey)
-	if err != nil || stateValue == "" {
-		return nil, ErrInvalidState
+	// Consume the state in one operation. A failed delete must never leave a reusable state.
+	stateValue, err := oauthState(s.redis.GetDel(ctx, stateKey))
+	if err != nil {
+		return nil, err
 	}
-
-	// Delete state to prevent reuse
-	_ = s.redis.Delete(ctx, stateKey)
 
 	// If PKCE was used, validate code verifier
 	if strings.Contains(stateValue, ":") {

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
     const client = Object.assign(vi.fn(), {
         post: vi.fn(),
+        get: vi.fn(),
         interceptors: {
             request: { use: vi.fn() },
             response: { use: vi.fn() },
@@ -30,6 +31,28 @@ describe('API authentication refresh policy', () => {
     beforeEach(() => {
         mocks.client.mockReset();
         mocks.client.post.mockReset();
+    });
+
+    it('fetches a fresh CSRF token only on the next write after an outage', async () => {
+        const error = {
+            config: { method: 'post', url: '/submissions' },
+            response: { status: 503, data: { code: 'csrf_temporarily_unavailable' } },
+        } as AxiosError;
+        await expect(getRejectionInterceptor()(error)).rejects.toBe(error);
+        expect(mocks.client).not.toHaveBeenCalled();
+        expect(mocks.client.get).not.toHaveBeenCalled();
+
+        const receive = mocks.client.interceptors.response.use.mock.calls[0][0];
+        const prepare = mocks.client.interceptors.request.use.mock.calls[0][0];
+        mocks.client.get.mockImplementationOnce(async () => receive({
+            headers: { 'x-csrf-token': 'fresh' },
+        }));
+        await prepare({ method: 'get', headers: {} });
+        expect(mocks.client.get).not.toHaveBeenCalled();
+        const next = await prepare({ method: 'post', headers: {} });
+        expect(mocks.client.get).toHaveBeenCalledWith('/ping', { skipAuthRefresh: true });
+        expect(next.headers['X-CSRF-Token']).toBe('fresh');
+        expect(mocks.client).not.toHaveBeenCalled();
     });
 
     it('does not refresh an intentional anonymous probe', async () => {

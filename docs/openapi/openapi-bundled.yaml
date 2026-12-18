@@ -361,8 +361,13 @@ paths:
       responses:
         '302':
           description: Redirect to Twitch OAuth
+        '303':
+          description: Browser returns to the login page with a temporary sign-in outage message
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
+          description: The session store is temporarily unavailable. Wait for Retry-After before trying again.
   /api/v1/auth/twitch/callback:
     get:
       tags:
@@ -389,10 +394,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+        '303':
+          description: Browser returns to the login page with a temporary sign-in outage message
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
+          description: The session store is temporarily unavailable. Wait for Retry-After before trying again.
     post:
       tags:
         - Authentication
@@ -436,6 +446,9 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
+          description: The session store is temporarily unavailable. Wait for Retry-After before trying again.
   /api/v1/auth/test-login:
     post:
       tags:
@@ -2243,6 +2256,9 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
+          description: The session store is temporarily unavailable. Wait for Retry-After before trying again.
     get:
       tags:
         - Submissions
@@ -13994,6 +14010,29 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    SessionUnavailable:
+      description: The session store could not verify the operation. Keep the draft and retry later. Restart sign-in after a failed callback.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - code
+              - error
+            properties:
+              code:
+                type: string
+                enum:
+                  - temporarily_unavailable
+                  - csrf_temporarily_unavailable
+              error:
+                type: string
     ServiceUnavailable:
       description: Service Unavailable - Service is temporarily unavailable
       content:
