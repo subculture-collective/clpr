@@ -31,14 +31,49 @@ cleanup() {
     rm -rf "$tmp_dir"
 }
 trap cleanup EXIT
-if TARGET_ENVIRONMENT=staging ALLOW_STAGING_LOAD=true \
-    STAGING_BASE_URL=https://clpr.tv CLIP_ID=fixture \
-    STAGING_AUTH_TOKEN=redacted STAGING_ADMIN_TOKEN=redacted \
-    EVIDENCE_OUTPUT_DIR="$tmp_dir" \
-    bash scripts/run-release-load-profiles.sh --execute >/dev/null 2>&1; then
-    echo "Load harness accepted the production hostname" >&2
-    exit 1
-fi
+# Keep the probes offline even if a hostname guard regresses.
+mkdir -p "$tmp_dir/scripts"
+cp scripts/{run-release-load-profiles,run-staging-rollback-evidence}.sh "$tmp_dir/scripts/"
+printf '%s\n' 'exit 99' > "$tmp_dir/scripts/blue-green-deploy.sh"
+(
+    cd "$tmp_dir"
+    # shellcheck disable=SC2329 # The child runners inherit this offline stub.
+    docker() { return 99; }
+    export -f docker
+    export TARGET_ENVIRONMENT=staging ALLOW_STAGING_LOAD=true ALLOW_STAGING_ROLLBACK_DRILL=true
+    export CLIP_ID=fixture STAGING_DEPLOY_DIR="$tmp_dir" CANARY_TOKEN=fixture
+    export STAGING_AUTH_TOKEN=fixture STAGING_ADMIN_TOKEN=fixture EVIDENCE_OUTPUT_DIR="$tmp_dir"
+    for target in https://clpr.tv https://WWW.CLPR.TV. https://clpr.tv.:443; do
+        for runner in run-release-load-profiles run-staging-rollback-evidence; do
+            result=$(STAGING_BASE_URL="$target" bash "scripts/$runner.sh" --execute 2>&1 || true)
+            grep -Fq 'production clpr.tv is forbidden' <<<"$result" || {
+                echo "$runner failed to reject $target" >&2
+                exit 1
+            }
+        done
+    done
+    # A redirect, a generic success page or a degraded API cannot certify rollback.
+    printf '%s\n' 'exit 0' > scripts/blue-green-deploy.sh
+    export STAGING_BASE_URL=https://fixture.invalid
+    # shellcheck disable=SC2329 # The rollback runner inherits this offline stub.
+    curl() { printf '%s\n%s' "$fixture_response" "$fixture_status"; }
+    export -f curl
+    export fixture_response fixture_status=200
+    for fixture_response in 'OK' '{}' '{"status":"ready"}' '{"status":"ready","degraded_dependencies":["redis"]}' '{"status":"not ready"}'; do
+        if bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null 2>&1; then
+            echo "Rollback accepted an unhealthy response" >&2
+            exit 1
+        fi
+    done
+    fixture_response='{"status":"ready","degraded_dependencies":[]}'
+    fixture_status=302
+    if bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null 2>&1; then
+        echo "Rollback accepted a redirect" >&2
+        exit 1
+    fi
+    fixture_status=200
+    bash scripts/run-staging-rollback-evidence.sh --execute >/dev/null
+)
 
 if TARGET_ENVIRONMENT=production ALLOW_DISPOSABLE_IDENTITY_MUTATION=true \
     RELEASE_RUN_ID=release-contract \
@@ -157,7 +192,10 @@ import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1])
-baseline = json.loads((root / "k6-baseline.json").read_text())["scenarios"]["release_traffic"]
+config = json.loads((root / "k6-baseline.json").read_text())
+if config["maxRedirects"] != 0 or config["thresholds"].get("checks{scenario:rate_limit}") != ["rate==1"]:
+    raise SystemExit("staging load must refuse redirects and require a successful rate-limit probe")
+baseline = config["scenarios"]["release_traffic"]
 stress = json.loads((root / "k6-stress.json").read_text())["scenarios"]["release_traffic"]
 soak = json.loads((root / "k6-soak.json").read_text())["scenarios"]["release_traffic"]
 if (baseline["vus"], baseline["duration"]) != (5, "1m0s"):

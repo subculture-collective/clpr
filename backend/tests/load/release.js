@@ -25,6 +25,8 @@ function scenario(exec) {
 
 export const options = {
   discardResponseBodies: true,
+  // A staging redirect must never send the workload on to another host.
+  maxRedirects: 0,
   scenarios: {
     release_traffic: scenario('releaseTraffic'),
     rate_limit: { executor: 'per-vu-iterations', vus: 1, iterations: 1, exec: 'rateLimit' },
@@ -45,6 +47,8 @@ export const options = {
     'http_req_failed{journey:moderation}': ['rate<0.005'],
     'http_req_duration{journey:moderation}': ['p(95)<1000'],
     checks: ['rate>0.99'],
+    // One missing 429 would otherwise disappear among thousands of successes.
+    'checks{scenario:rate_limit}': ['rate==1'],
   },
 };
 
