@@ -1,30 +1,30 @@
 package handlers
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/config"
 	"git.subcult.tv/subculture-collective/clpr/internal/services"
-	redispkg "git.subcult.tv/subculture-collective/clpr/pkg/redis"
 	"github.com/gin-gonic/gin"
+	goredis "github.com/redis/go-redis/v9"
 )
 
+type unavailableStateStore struct{ err error }
+
+func (s *unavailableStateStore) Get(context.Context, string) (string, error)    { return "", s.err }
+func (s *unavailableStateStore) GetDel(context.Context, string) (string, error) { return "", s.err }
+func (s *unavailableStateStore) Set(context.Context, string, interface{}, time.Duration) error {
+	return s.err
+}
+
 func TestOAuthStateUnavailable(t *testing.T) {
-	host, port := os.Getenv("TEST_REDIS_HOST"), os.Getenv("TEST_REDIS_PORT")
-	if host == "" {
-		host = "localhost"
-	}
-	if port == "" {
-		port = "6380"
-	}
-	client, err := redispkg.NewClient(&config.RedisConfig{Host: host, Port: port})
-	if err != nil {
-		t.Skip("requires test Redis")
-	}
+	client := &unavailableStateStore{err: goredis.Nil}
 	cfg := &config.Config{}
 	h := NewAuthHandler(services.NewAuthService(cfg, nil, nil, client, nil), cfg, nil, nil)
 	r := gin.New()
@@ -37,9 +37,7 @@ func TestOAuthStateUnavailable(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("missing state returned %d", w.Code)
 	}
-	if err := client.Close(); err != nil {
-		t.Fatal(err)
-	}
+	client.err = errors.New("state store unavailable")
 	for _, req := range []*http.Request{
 		httptest.NewRequest(http.MethodGet, "/login", nil),
 		httptest.NewRequest(http.MethodGet, callback, nil),
