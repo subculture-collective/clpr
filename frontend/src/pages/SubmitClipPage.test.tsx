@@ -1,3 +1,4 @@
+import { act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../context/AuthContext';
@@ -533,6 +534,131 @@ describe('SubmitClipPage', () => {
                 isModeratorOrAdmin: false,
                 refreshUser: vi.fn(),
             });
+        });
+
+        it('retries successfully at the deadline from a submission 429', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-12-18T12:00:00.250Z'));
+            const retryAfter = Date.parse('2026-12-18T12:00:02Z') / 1000;
+            mockSubmitClip
+                .mockRejectedValueOnce({
+                    response: {
+                        status: 429,
+                        data: {
+                            error: 'rate_limit_exceeded',
+                            limit: 20,
+                            window: 86400,
+                            retry_after: retryAfter,
+                        },
+                    },
+                })
+                .mockResolvedValueOnce({
+                    success: true,
+                    message: 'Clip submitted successfully',
+                    submission: {
+                        id: 'submission-123',
+                        user_id: 'user-123',
+                        twitch_clip_id: 'TestClip123',
+                        twitch_clip_url: 'https://clips.twitch.tv/TestClip123',
+                        title: 'Test Clip',
+                        is_nsfw: false,
+                        status: 'pending',
+                        created_at: new Date().toISOString(),
+                        updated_at: new Date().toISOString(),
+                        broadcaster_name: 'TestStreamer',
+                        creator_name: 'TestCreator',
+                        view_count: 0,
+                    },
+                });
+
+            try {
+                localStorage.setItem(
+                    'submission_rate_limit',
+                    JSON.stringify({
+                        error: 'rate_limit_exceeded',
+                        limit: 20,
+                        window: 86400,
+                        retry_after: retryAfter + 86400,
+                    }),
+                );
+                render(<SubmitClipPage />);
+                fireEvent.change(screen.getByLabelText(/Twitch Clip URL/), {
+                    target: { value: 'https://clips.twitch.tv/TestClip123' },
+                });
+                const submitButton = screen.getByRole('button', {
+                    name: /Submit Clip/,
+                });
+                expect(submitButton).toBeEnabled();
+                await act(async () => {
+                    fireEvent.click(submitButton);
+                });
+
+                expect(
+                    screen.getByLabelText('Time remaining: 2 seconds')
+                ).toBeInTheDocument();
+                expect(submitButton).toBeDisabled();
+                expect(mockSubmitClip).toHaveBeenCalledTimes(1);
+                expect(localStorage.getItem('submission_rate_limit:user-123')).toContain(String(retryAfter));
+
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1749);
+                });
+                expect(
+                    screen.getByLabelText('Time remaining: 1 second')
+                ).toBeInTheDocument();
+                expect(submitButton).toBeDisabled();
+
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1);
+                });
+                expect(submitButton).toBeEnabled();
+                expect(
+                    screen.queryByLabelText(/Time remaining:/)
+                ).not.toBeInTheDocument();
+
+                await act(async () => {
+                    fireEvent.click(submitButton);
+                });
+                expect(mockSubmitClip).toHaveBeenCalledTimes(2);
+                expect(
+                    screen.getByText('Submission Successful!')
+                ).toBeInTheDocument();
+            } finally {
+                localStorage.removeItem('submission_rate_limit');
+                localStorage.removeItem('submission_rate_limit:user-123');
+                vi.useRealTimers();
+            }
+        });
+
+        it('shows a separate message for request throttling', async () => {
+            mockSubmitClip.mockRejectedValueOnce({
+                response: {
+                    status: 429,
+                    data: {
+                        error: 'Rate limit exceeded. Please try again later.',
+                        retry_after: 300,
+                    },
+                },
+            });
+
+            render(<SubmitClipPage />);
+            fireEvent.change(screen.getByLabelText(/Twitch Clip URL/), {
+                target: { value: 'https://clips.twitch.tv/TestClip123' },
+            });
+            const submitButton = screen.getByRole('button', {
+                name: /Submit Clip/,
+            });
+            await act(async () => {
+                fireEvent.click(submitButton);
+            });
+
+            expect(
+                screen.getByText('Too many submission requests. Try again later.')
+            ).toBeInTheDocument();
+            expect(
+                screen.queryByLabelText(/Time remaining:/)
+            ).not.toBeInTheDocument();
+            expect(submitButton).toBeEnabled();
         });
 
         it('submits form with valid data', async () => {

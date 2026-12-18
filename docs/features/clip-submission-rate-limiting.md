@@ -14,6 +14,10 @@ Users are limited in how many clips they can submit to prevent spam and abuse:
 - **Daily Limit**: 20 submissions per 24 hours
 - **Admin Bypass**: Administrators are not subject to rate limits
 
+Both limits use rolling windows. A slot opens when enough earlier submissions
+leave the window to bring the count below the limit. If both limits apply, the
+user can submit once both have a free slot.
+
 #### User Experience
 
 When a user hits the rate limit:
@@ -27,17 +31,25 @@ When a user hits the rate limit:
      "retry_after": 1738352400
    }
    ```
+   `retry_after` is the reopening time in Unix seconds, rounded up when needed.
+   In this response the hourly window determines the reopening time.
 
 2. **Frontend Display**: 
    - Warning alert with countdown timer
    - Submit button disabled
    - Human-readable time remaining (e.g., "5 minutes 23 seconds")
-   - Link to help documentation
+   - Inline explanation of how the hourly and daily limits affect the countdown
 
 3. **State Persistence**:
    - Rate limit state stored in localStorage
    - Persists across page reloads
    - Automatically cleared when timer expires
+
+The API also limits the number of submission requests per route, including
+failed requests. That request limit can trigger first. Its 429 shows a
+“Too many submission requests” message on the form. The countdown shows when
+the submission quota reopens. A retry must also pass the request limit and
+other submission checks.
 
 ### 2. Duplicate Detection
 
@@ -86,9 +98,8 @@ When a duplicate is detected:
    ```
 
 2. **Rate Limit Check**:
-   - Queries submission count from database
-   - Compares against limits
-   - Returns RateLimitError if exceeded
+   - Reads the most recent submission timestamps for both windows in one query
+   - Returns `RateLimitError` with the latest reopening time across the windows
 
 3. **Handler Response**:
    - Detects RateLimitError
@@ -124,19 +135,7 @@ When a duplicate is detected:
 
 ### Rate Limits
 
-Configured in `submission_service.go`:
-
-```go
-// Hourly limit
-if hourlyCount >= 10 {
-    // Return rate limit error
-}
-
-// Daily limit
-if dailyCount >= 20 {
-    // Return rate limit error
-}
-```
+The limits are defined in `submission_service.go`.
 
 ### Test Bypass
 
@@ -216,12 +215,7 @@ Potential improvements:
    - Premium users get higher limits
    - Graduated limits for new users
 
-2. **Better Retry After**:
-   - Calculate based on oldest submission in window
-   - More accurate countdown
-   - Sliding window implementation
-
-3. **Duplicate Claiming**:
+2. **Duplicate Claiming**:
    - Allow users to claim scraped clips
    - Transfer ownership of unclaimed clips
    - Karma rewards for claiming

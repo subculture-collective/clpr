@@ -214,6 +214,8 @@ function validateSourceUrl(sourceType: ClipSourceType, value: string): string | 
 
 export function SubmitClipPage() {
     const { user, isAuthenticated } = useAuth();
+    // A shared browser can have multiple submitters. Ignore old browser-wide deadlines.
+    const rateLimitKey = `submission_rate_limit:${user?.id}`;
     const navigate = useNavigate();
     const location = useLocation();
     const queryClient = useQueryClient();
@@ -338,27 +340,24 @@ export function SubmitClipPage() {
         };
     }, [location.state, location.search, draft.loadDraft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Load rate limit from localStorage on mount
+    // A browser may disable storage. The server still enforces the quota.
     useEffect(() => {
-        const storedRateLimit = localStorage.getItem('submission_rate_limit');
-        if (storedRateLimit) {
-            try {
-                const rateLimitData: RateLimitErrorResponse =
-                    JSON.parse(storedRateLimit);
-                const now = Math.floor(Date.now() / 1000);
-                // Only restore if still active
-                if (rateLimitData.retry_after > now) {
-                    setRateLimitError(rateLimitData);
+        let active: RateLimitErrorResponse | null = null;
+        try {
+            const stored = localStorage.getItem(rateLimitKey);
+            if (stored) {
+                const limit: RateLimitErrorResponse = JSON.parse(stored);
+                if (limit.retry_after > Date.now() / 1000) {
+                    active = limit;
                 } else {
-                    // Clear expired rate limit
-                    localStorage.removeItem('submission_rate_limit');
+                    localStorage.removeItem(rateLimitKey);
                 }
-            } catch (err) {
-                console.error('Failed to parse stored rate limit:', err);
-                localStorage.removeItem('submission_rate_limit');
             }
+        } catch {
+            // Ignore unavailable storage and malformed entries.
         }
-    }, []);
+        setRateLimitError(active);
+    }, [rateLimitKey]);
 
     // Load recent submissions
     useEffect(() => {
@@ -779,9 +778,9 @@ export function SubmitClipPage() {
                 };
             };
 
-            // Check for rate limit error (429)
-            if (error.response?.status === 429) {
-                const data = error.response.data;
+            const tooManyRequests = error.response?.status === 429;
+            const data = error.response?.data;
+            if (tooManyRequests) {
                 // Type guard to verify rate limit error structure
                 if (
                     data &&
@@ -807,7 +806,7 @@ export function SubmitClipPage() {
                     // Store in localStorage for persistence
                     try {
                         localStorage.setItem(
-                            'submission_rate_limit',
+                            rateLimitKey,
                             JSON.stringify(rateLimitData),
                         );
                     } catch (storageError) {
@@ -828,9 +827,11 @@ export function SubmitClipPage() {
             }
 
             // Handle other errors
-            const data = error.response?.data;
-            let errorMessage = 'Failed to submit clip';
+            let errorMessage = tooManyRequests
+                ? 'Too many submission requests. Try again later.'
+                : 'Failed to submit clip';
             if (
+                !tooManyRequests &&
                 data &&
                 typeof data === 'object' &&
                 'error' in data &&
@@ -876,7 +877,7 @@ export function SubmitClipPage() {
         let metadata: { limit?: number; window?: number } = {};
         try {
             const storedRateLimit = localStorage.getItem(
-                'submission_rate_limit',
+                rateLimitKey,
             );
             if (storedRateLimit) {
                 const parsed = JSON.parse(
@@ -897,7 +898,7 @@ export function SubmitClipPage() {
 
         // Clear from localStorage
         try {
-            localStorage.removeItem('submission_rate_limit');
+            localStorage.removeItem(rateLimitKey);
         } catch (error) {
             // Ignore localStorage errors
             console.warn(
@@ -913,7 +914,7 @@ export function SubmitClipPage() {
     const handleRateLimitDismiss = () => {
         setRateLimitError(null);
         try {
-            localStorage.removeItem('submission_rate_limit');
+            localStorage.removeItem(rateLimitKey);
         } catch (error) {
             // Ignore localStorage errors
             console.warn(

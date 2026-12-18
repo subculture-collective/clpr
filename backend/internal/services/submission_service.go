@@ -559,7 +559,7 @@ func (s *SubmissionService) SubmitClip(ctx context.Context, userID uuid.UUID, re
 		}
 	}
 
-	// Check rate limits (5 per hour, 20 per day) — admins are bypassed inside checkRateLimits
+	// Check the hourly and daily limits. Admins are exempt.
 	if s.bypassRateLimits {
 		log.Printf("SubmissionService: bypassing rate limits for test fixtures")
 	} else if err := s.checkRateLimits(ctx, userID); err != nil {
@@ -1486,42 +1486,48 @@ func (s *SubmissionService) checkRateLimits(ctx context.Context, userID uuid.UUI
 		}
 	}
 
-	// Check hourly limit (10 per hour) - using E2E test expectations
-	hourlyCount, err := s.submissionRepo.CountUserSubmissions(ctx, userID, time.Now().Add(-1*time.Hour))
+	now := time.Now()
+	submittedAt, err := s.submissionRepo.ListRecentSubmissionTimes(ctx, userID, now.Add(-24*time.Hour), dailySubmissionLimit)
 	if err != nil {
-		return fmt.Errorf("failed to check hourly rate limit: %w", err)
+		return fmt.Errorf("failed to check submission rate limits: %w", err)
 	}
-	if hourlyCount >= 10 {
-		// TODO: Calculate retry_after based on oldest submission timestamp + window
-		// For now, using a conservative 1-hour wait from current time
-		// This matches E2E test expectations (simple cooldown period)
-		retryAfter := time.Now().Add(1 * time.Hour).Unix()
-		return &RateLimitError{
-			Message:    "rate_limit_exceeded",
-			Limit:      10,
-			Window:     3600, // 1 hour in seconds
-			RetryAfter: retryAfter,
-		}
+	if limit := submissionRateLimit(now, submittedAt); limit != nil {
+		return limit
 	}
-
-	// Check daily limit (20 per day)
-	dailyCount, err := s.submissionRepo.CountUserSubmissions(ctx, userID, time.Now().Add(-24*time.Hour))
-	if err != nil {
-		return fmt.Errorf("failed to check daily rate limit: %w", err)
-	}
-	if dailyCount >= 20 {
-		// TODO: Calculate retry_after based on oldest submission timestamp + window
-		// For now, using a conservative 24-hour wait from current time
-		retryAfter := time.Now().Add(24 * time.Hour).Unix()
-		return &RateLimitError{
-			Message:    "rate_limit_exceeded",
-			Limit:      20,
-			Window:     86400, // 24 hours in seconds
-			RetryAfter: retryAfter,
-		}
-	}
-
 	return nil
+}
+
+const dailySubmissionLimit = 20
+
+// submissionRateLimit expects submittedAt in newest-first order.
+func submissionRateLimit(now time.Time, submittedAt []time.Time) *RateLimitError {
+	var blockingLimit *RateLimitError
+	var retryAt time.Time
+	for _, rule := range []struct {
+		limit  int
+		window time.Duration
+	}{
+		{10, time.Hour},
+		{dailySubmissionLimit, 24 * time.Hour},
+	} {
+		if len(submittedAt) < rule.limit {
+			continue
+		}
+		// Enough older submissions must expire to leave room for a new one.
+		expires := submittedAt[rule.limit-1].Add(rule.window)
+		if !expires.After(now) || !expires.After(retryAt) {
+			continue
+		}
+		retryAt = expires
+		blockingLimit = &RateLimitError{
+			Message: "rate_limit_exceeded",
+			Limit:   rule.limit,
+			Window:  int(rule.window / time.Second),
+			// Round up to the next whole second so the client never retries early.
+			RetryAfter: expires.Add(time.Second - 1).Unix(),
+		}
+	}
+	return blockingLimit
 }
 
 // ClipExistenceResult represents the result of checking if a clip exists
