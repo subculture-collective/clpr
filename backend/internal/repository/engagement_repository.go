@@ -115,7 +115,10 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO engagement_rankings(generation_id,period,clip_id,score)
+	// Compute all windows once. Keep the aggregation and each period's
+	// foreign-key checks in separate statements under the same snapshot
+	// and deadline. Readers still see either the entire generation or none.
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE pending_engagement_rankings ON COMMIT DROP AS
  WITH periods(period,duration) AS (VALUES ('hour',interval '1 hour'),('day',interval '1 day'),('week',interval '7 days'),('month',interval '30 days'),('year',interval '365 days')),
  windows AS (SELECT period,now()-duration AS start_at,
  date_trunc('hour',now()-duration,'UTC')+interval '1 hour' AS interior_start,
@@ -155,10 +158,17 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
  weighted AS (
  SELECT period,clip_id,sum(score) AS score FROM contributions GROUP BY period,clip_id
  UNION ALL SELECT 'all',clip_id,view_gain+2*vote_gain+3*comment_gain+2*favorite_gain FROM clip_engagement_state)
- SELECT $1,w.period,w.clip_id,w.score FROM weighted w JOIN clips c ON c.id=w.clip_id
- WHERE w.score>0 AND NOT c.is_removed AND NOT c.is_hidden`, id)
+ SELECT w.period,w.clip_id,w.score FROM weighted w JOIN clips c ON c.id=w.clip_id
+ WHERE w.score>0 AND NOT c.is_removed AND NOT c.is_hidden`)
 	if err != nil {
 		return err
+	}
+	for _, period := range []string{"hour", "day", "week", "month", "year", "all"} {
+		_, err = tx.Exec(ctx, `INSERT INTO engagement_rankings(generation_id,period,clip_id,score)
+ SELECT $1,period,clip_id,score FROM pg_temp.pending_engagement_rankings WHERE period=$2`, id, period)
+		if err != nil {
+			return fmt.Errorf("insert %s rankings: %w", period, err)
+		}
 	}
 	_, err = tx.Exec(ctx, `DELETE FROM engagement_generations WHERE published_at<=now()-interval '1 hour';
  DELETE FROM clip_engagement_hourly WHERE bucket_start<now()-interval '400 days';

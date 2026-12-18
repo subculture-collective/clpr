@@ -201,3 +201,42 @@ func TestEngagementContract(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestRankingPublicationIsAtomicAcrossPeriods(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	exec := func(sql string) {
+		t.Helper()
+		_, err := pool.Exec(ctx, sql)
+		require.NoError(t, err)
+	}
+	exec("TRUNCATE clips, engagement_generations CASCADE")
+	exec(`INSERT INTO clips(twitch_clip_id,twitch_clip_url,embed_url,title,creator_name,broadcaster_name,created_at)
+ VALUES('batch','https://clips.twitch.tv/batch','https://clips.twitch.tv/embed','Batch','Maker','Channel',now());
+ UPDATE clip_engagement_state SET observed_at=now()-interval '30 minutes', raw_view_count=0;
+ SELECT record_twitch_observation(id,10,now()) FROM clips;
+ CREATE FUNCTION check_ranking_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   IF (SELECT count(DISTINCT period) FROM new_rankings)>1 THEN
+     RAISE EXCEPTION 'mixed ranking periods';
+   END IF;
+   IF EXISTS (SELECT 1 FROM new_rankings WHERE period='all') THEN
+     RAISE EXCEPTION 'last batch failed';
+   END IF;
+   RETURN NULL;
+ END $$;
+ CREATE TRIGGER check_ranking_batch AFTER INSERT ON engagement_rankings
+ REFERENCING NEW TABLE AS new_rankings FOR EACH STATEMENT EXECUTE FUNCTION check_ranking_batch();`)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DROP FUNCTION IF EXISTS check_ranking_batch() CASCADE")
+	})
+	repo := NewEngagementRepository(pool)
+	require.ErrorContains(t, repo.Publish(ctx), "last batch failed")
+	var count int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM engagement_generations").Scan(&count))
+	require.Zero(t, count)
+	exec("DROP TRIGGER check_ranking_batch ON engagement_rankings")
+	require.NoError(t, repo.Publish(ctx))
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(DISTINCT period) FROM engagement_rankings").Scan(&count))
+	require.Equal(t, 6, count)
+}
