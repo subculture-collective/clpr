@@ -46,6 +46,12 @@ export function ClipCard({
     const toast = useToast();
     const isDesktop = useMediaQuery('(min-width: 768px)');
     const { ref: visibilityRef, inView } = useInView({ threshold: 0.6 });
+    // Fetch tags just before the row scrolls into view, independently of playback.
+    const { ref: tagRowRef, inView: loadTags } = useInView({
+        rootMargin: '300px 0px',
+        triggerOnce: true,
+        fallbackInView: true,
+    });
 
     useEffect(() => {
         onVisibilityChange?.(clip.id, inView);
@@ -168,8 +174,8 @@ export function ClipCard({
                             {clip.title}
                         </h2>
                     </Link>
-                    {/* Metadata */}
-                    <div className='text-muted-foreground flex flex-wrap items-center gap-1.5 md:gap-2 mb-3 px-4 md:px-0 font-mono text-[11px] uppercase tracking-[0.04em] leading-tight'>
+                    {/* Reserve two mobile lines so late font swaps do not move the player. */}
+                    <div className='text-muted-foreground flex flex-wrap content-start items-center min-h-[calc(2lh+0.375rem)] md:min-h-0 gap-1.5 md:gap-2 mb-3 px-4 md:px-0 font-mono text-[11px] uppercase tracking-[0.04em] leading-tight'>
                         {!isDesktop && rank !== undefined && (
                             <span className={cn('font-semibold', rank === 1 ? 'text-link' : 'text-text-secondary')}>
                                 #{String(rank).padStart(2, '0')}
@@ -325,8 +331,12 @@ export function ClipCard({
                     </div>
 
                     {/* Tags */}
-                    <div className='mb-2 px-4 md:px-0'>
-                        <TagList clipId={clip.id} maxVisible={2} />
+                    <div ref={tagRowRef} className='mb-2 px-4 md:px-0'>
+                        {loadTags ? (
+                            <TagList clipId={clip.id} maxVisible={2} />
+                        ) : (
+                            <div aria-hidden='true' className='h-6' />
+                        )}
                     </div>
 
                     {/* Action bar */}

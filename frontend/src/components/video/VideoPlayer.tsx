@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useId } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Play } from 'lucide-react';
 import { useVolumePreference } from '@/hooks';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { useTwitchEmbedFits } from '@/hooks/useTwitchEmbedFits';
@@ -25,6 +25,8 @@ export interface VideoPlayerProps {
     thumbnailUrl?: string;
     fit?: 'width' | 'height';
     className?: string;
+    startOnClick?: boolean;
+    onPlayRequest?: () => void;
     onEnded?: () => void;
     onPlay?: () => void;
     onPause?: () => void;
@@ -67,6 +69,8 @@ export function VideoPlayer({
     thumbnailUrl,
     fit = 'width',
     className,
+    startOnClick = false,
+    onPlayRequest,
     onEnded,
     onPlay,
     onPause,
@@ -81,7 +85,10 @@ export function VideoPlayer({
     // Twitch requires at least 400×300 and forbids covering the player, so a
     // smaller box links out and the sound control sits below the player.
     const fits = useTwitchEmbedFits(containerRef);
-    useRegisterTwitchPlayer(containerRef, fits === true);
+    const [requestedClip, setRequestedClip] = useState<string>();
+    const showPoster = startOnClick && requestedClip !== clipId;
+    const showPlayer = fits === true && !showPoster;
+    useRegisterTwitchPlayer(containerRef, showPlayer);
 
     // Global playback control — only one video plays at a time
     const playerId = useId();
@@ -109,16 +116,16 @@ export function VideoPlayer({
 
     // Small screens only need the poster and a link to Twitch.
     useEffect(() => {
-        if (!fits || !twitchClipId) return;
+        if (!showPlayer || !twitchClipId) return;
 
         loadTwitchEmbedScript()
             .then(() => setUseJsEmbed(true))
             .catch(() => setUseJsEmbed(false)); // Fall back to iframe
-    }, [fits, twitchClipId]);
+    }, [showPlayer, twitchClipId]);
 
     // Initialize Twitch JS embed
     useEffect(() => {
-        if (!fits || !useJsEmbed || !twitchClipId || !window.Twitch?.Embed) return;
+        if (!showPlayer || !useJsEmbed || !twitchClipId || !window.Twitch?.Embed) return;
 
         let active = true;
         // Clear container
@@ -174,7 +181,7 @@ export function VideoPlayer({
             const el = document.getElementById(embedId);
             if (el) el.remove();
         };
-    }, [embedId, fits, useJsEmbed, twitchClipId, embedMuted, requestPlayback]);
+    }, [embedId, showPlayer, useJsEmbed, twitchClipId, embedMuted, requestPlayback]);
 
     const parentDomain =
         typeof window !== 'undefined' ? window.location.hostname : 'localhost';
@@ -183,7 +190,7 @@ export function VideoPlayer({
     const twitchUrl = twitchClipId ?
             `https://clips.twitch.tv/${encodeURIComponent(twitchClipId)}`
         :   twitchClipUrlFromEmbed(embedUrl);
-    const showSoundHint = fits && embedMuted && !hasSetPreference;
+    const showSoundHint = showPlayer && embedMuted && !hasSetPreference;
 
     return (
         <div
@@ -204,9 +211,29 @@ export function VideoPlayer({
                     :   'w-full max-sm:aspect-[4/3]',
                 )}
             >
+                {fits && showPoster && (
+                    <button
+                        type='button'
+                        className='absolute inset-0 grid w-full cursor-pointer place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring'
+                        aria-label={`Play clip ${title} with Twitch`}
+                        onClick={() => {
+                            setRequestedClip(clipId);
+                            onPlayRequest?.();
+                        }}
+                    >
+                        {thumbnailUrl && (
+                            <img src={thumbnailUrl} alt='' className='absolute inset-0 size-full object-cover opacity-80' />
+                        )}
+                        <span className='relative inline-flex min-h-12 items-center gap-2 rounded bg-primary-400 px-5 font-semibold text-background hover:bg-primary-300'>
+                            <Play size={20} fill='currentColor' aria-hidden='true' />
+                            Play clip
+                        </span>
+                    </button>
+                )}
+
                 {/* Use JS embed when available (provides play/pause/ended events),
                     fall back to raw iframe otherwise */}
-                {fits && !useJsEmbed && (
+                {showPlayer && !useJsEmbed && (
                     <iframe
                         src={twitchEmbedUrl}
                         className='absolute inset-0 w-full h-full'

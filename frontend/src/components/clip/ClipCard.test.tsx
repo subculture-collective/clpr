@@ -1,7 +1,12 @@
+import { mockAllIsIntersecting } from 'react-intersection-observer/test-utils';
 import { render, screen } from '@/test/test-utils';
 import type { Clip } from '@/types/clip';
 import { describe, expect, it, vi } from 'vitest';
 import { ClipCard } from './ClipCard';
+
+vi.mock('@/components/tag/TagList', () => ({
+    TagList: ({ clipId }: { clipId: string }) => <span>Tags for {clipId}</span>,
+}));
 
 // Mock the hooks
 vi.mock('@/hooks/useClips', () => ({
@@ -40,6 +45,17 @@ const mockClip: Clip = {
 };
 
 describe('ClipCard', () => {
+    it('mounts the tag query only when the row approaches the viewport and keeps it mounted', () => {
+        render(<ClipCard clip={mockClip} />);
+        const tags = 'Tags for ' + mockClip.id;
+        expect(screen.queryByText(tags)).toBeNull();
+
+        mockAllIsIntersecting(true);
+        expect(screen.getByText(tags)).toBeInTheDocument();
+        mockAllIsIntersecting(false);
+        expect(screen.getByText(tags)).toBeInTheDocument();
+    });
+
     it('renders clip information correctly', () => {
         render(<ClipCard clip={mockClip} />);
 

@@ -24,6 +24,18 @@ function stubBoxSize(width: number, height: number) {
 }
 
 describe('video playback boundary', () => {
+    it('waits for a play request on each standalone clip before mounting Twitch', () => {
+        const onPlayRequest = vi.fn();
+        const { rerender } = render(<VideoPlayer {...props} startOnClick onPlayRequest={onPlayRequest} />);
+        expect(screen.queryByTitle(props.title)).toBeNull();
+        expect(onPlayRequest).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Play clip Clip video with Twitch' }));
+        expect(screen.getByTitle(props.title)).toBeVisible();
+        expect(onPlayRequest).toHaveBeenCalledOnce();
+        rerender(<VideoPlayer {...props} clipId='next' startOnClick onPlayRequest={onPlayRequest} />);
+        expect(screen.queryByTitle(props.title)).toBeNull();
+    });
+
     it('keeps the iframe playable with parent and mute preferences when no SDK clip is available', () => {
         const { rerender } = render(<VideoPlayer {...props} />);
         const frame = screen.getByTitle('Clip video') as HTMLIFrameElement;
