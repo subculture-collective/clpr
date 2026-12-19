@@ -358,6 +358,7 @@ type VisionConfig struct {
 	TimeoutSeconds int       // Request timeout in seconds (default: 30)
 	BatchSize      int       // Maximum sequential requests per scheduler run (default: 1)
 	CreatedAfter   time.Time // Process only clips created at or after this rollout cutoff
+	SubQAPIKey     string    // Optional: tag visible content with SubQ Snap instead of Model
 }
 
 // Defaults for known providers when api_url is not explicitly set.
@@ -661,6 +662,7 @@ func Load() (*Config, error) {
 			TimeoutSeconds: getEnvInt("VISION_TIMEOUT_SECONDS", 30),
 			BatchSize:      getEnvInt("VISION_BATCH_SIZE", 1),
 			CreatedAfter:   visionCreatedAfter,
+			SubQAPIKey:     getEnv("VISION_SUBQ_API_KEY", ""),
 		},
 		Whisper: WhisperConfig{
 			Enabled:    getEnvBool("WHISPER_ENABLED", false),

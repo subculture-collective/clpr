@@ -1,6 +1,6 @@
 ---
 title: "Privacy Policy"
-summary: "**Last Updated:** December 11, 2025"
+summary: "**Last Updated:** December 19, 2026"
 tags: ["legal"]
 area: "legal"
 status: "stable"
@@ -11,7 +11,7 @@ last_reviewed: 2026-01-29
 
 # Privacy Policy
 
-**Last Updated:** December 11, 2025
+**Last Updated:** December 19, 2026
 **Effective Date:** December 11, 2025
 
 <!--
@@ -375,6 +375,12 @@ We share information with trusted third-party service providers who process data
   - Purpose: Provide search functionality, index content
   - Location: United States (self-hosted on AWS)
   - Note: OpenSearch is deployed on our infrastructure
+
+**Content Tagging:**
+- **SubQ** (automatic clip tags)
+  - Data shared: Public Twitch clip thumbnails, clip titles, and clip categories
+  - Purpose: Suggest content tags such as "gameplay" or "podcast"
+  - Note: We do not send account information
 
 These service providers are contractually obligated to protect your data and use it only for the purposes we specify. We conduct due diligence to ensure they maintain adequate security measures.
 

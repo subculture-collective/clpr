@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
+	"git.subcult.tv/subculture-collective/clpr/internal/tagtaxonomy"
+	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 )
 
 // ErrVisionAPIUnavailable is returned when the vision API is not configured.
@@ -33,6 +35,10 @@ var ErrVisionProviderPaused = errors.New("vision provider is paused")
 
 const defaultVisionProviderBackoff = 15 * time.Minute
 const maxThumbnailBytes = 512 << 10
+
+// ollamaRepeatAbort is the message Ollama sends with a 500 when it stops a
+// generation that keeps repeating one token.
+const ollamaRepeatAbort = "token repeat limit reached"
 
 type visionProviderFailure struct {
 	statusCode int
@@ -130,6 +136,8 @@ type ThumbnailService struct {
 
 	pauseMu sync.Mutex
 	pause   *visionProviderPause
+
+	visibleTagger *VisibleTagger
 }
 
 // NewThumbnailService creates a new ThumbnailService.
@@ -164,9 +172,21 @@ func NewThumbnailService(
 	}
 }
 
-// Operational reports whether the vision API is configured and ready.
+// SetVisibleTagger hands visible tags to a decision model. The configured
+// vision model then runs only for weak titles and authorized transcripts.
+func (ts *ThumbnailService) SetVisibleTagger(tagger *VisibleTagger) {
+	ts.visibleTagger = tagger
+}
+
+// Operational reports whether the provider that tags clips is ready.
 func (ts *ThumbnailService) Operational() bool {
-	return ts != nil && ts.availabilityError() == nil
+	if ts == nil {
+		return false
+	}
+	if ts.enabled && ts.visibleTagger != nil {
+		return ts.visibleTagger.availabilityError() == nil
+	}
+	return ts.availabilityError() == nil
 }
 
 // Enabled reports the configured feature flag.
@@ -365,7 +385,13 @@ func (ts *ThumbnailService) AnalyzeClipWithTranscript(ctx context.Context, clip 
 }
 
 func (ts *ThumbnailService) analyzeClip(ctx context.Context, clip *models.Clip, transcript string) (*ClipThumbnailEnrichment, error) {
-	if err := ts.availabilityError(); err != nil {
+	tagger := ts.visibleTagger
+	if tagger == nil || !ts.enabled {
+		tagger = nil
+		if err := ts.availabilityError(); err != nil {
+			return nil, err
+		}
+	} else if err := tagger.availabilityError(); err != nil {
 		return nil, err
 	}
 	if clip == nil || clip.ThumbnailURL == nil || strings.TrimSpace(*clip.ThumbnailURL) == "" {
@@ -376,6 +402,50 @@ func (ts *ThumbnailService) analyzeClip(ctx context.Context, clip *models.Clip, 
 		return nil, err
 	}
 
+	if tagger == nil {
+		return ts.enrichWithVisionModel(ctx, clip, transcript, thumbnailDataURL)
+	}
+
+	visible, err := tagger.Tags(ctx, clip, thumbnailDataURL)
+	if err != nil {
+		return nil, err
+	}
+	result := &ClipThumbnailEnrichment{SuggestedTitle: clip.Title, Basis: "insufficient"}
+	for _, tag := range visible {
+		result.Tags = append(result.Tags, tag.slug)
+		result.Evidence = append(result.Evidence, fmt.Sprintf("%s: %s %.2f", visibleTaggerModel, tag.slug, tag.probability))
+	}
+	if transcript != "" || (clip.SubmittedByUserID == nil && isWeakSourceTitle(clip.Title)) {
+		// The visible tags stand on their own, so a vision model that is
+		// paused or fails on this clip costs only its title and transcript
+		// tags.
+		enrichment, enrichErr := ts.enrichWithVisionModel(ctx, clip, transcript, thumbnailDataURL)
+		if enrichErr != nil {
+			utils.Warn("Vision model enrichment skipped", map[string]interface{}{
+				"clip_id": clip.ID.String(),
+				"error":   enrichErr.Error(),
+			})
+		} else {
+			result.SuggestedTitle = enrichment.SuggestedTitle
+			result.Confidence = enrichment.Confidence
+			result.Basis = enrichment.Basis
+			result.Evidence = append(result.Evidence, enrichment.Evidence...)
+			for _, slug := range enrichment.Tags {
+				if tag, ok := tagtaxonomy.LookupContent(slug); ok && tag.Evidence != visibleTag {
+					result.Tags = append(result.Tags, slug)
+				}
+			}
+		}
+	}
+	result.Tags = filterContentTags(result.Tags)
+	return result, nil
+}
+
+// enrichWithVisionModel asks the configured vision model for a title and tags.
+func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *models.Clip, transcript, thumbnailDataURL string) (*ClipThumbnailEnrichment, error) {
+	if err := ts.availabilityError(); err != nil {
+		return nil, err
+	}
 	metadata := map[string]interface{}{
 		"source_title":     clip.Title,
 		"broadcaster_name": clip.BroadcasterName,
@@ -552,6 +622,12 @@ func (ts *ThumbnailService) handleProviderResponseFailure(resp *http.Response, b
 		statusCode: resp.StatusCode,
 		retryable:  retryable,
 		message:    message,
+	}
+	if strings.Contains(message, ollamaRepeatAbort) {
+		// The provider is healthy; this clip's prompt made the model loop.
+		// Pausing would put the same clip back at the head of the queue after
+		// every pause, so let it use up its own attempts instead.
+		return failure
 	}
 	retryAfter := time.Duration(0)
 	if retryable {

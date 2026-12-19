@@ -219,7 +219,10 @@ func insertClip(ctx context.Context, db execer, clip *models.Clip) error {
 			stream_source, status, video_url, processed_at, quality, start_time, end_time,
 			twitch_video_id, twitch_vod_offset
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+			-- Twitch sends only the category ID with a clip; the name is in games.
+			COALESCE(NULLIF($12::varchar, ''), (SELECT LEFT(g.name, 100) FROM games g WHERE g.twitch_game_id = $11::varchar)),
+			$13, $14, $15, $16, $17, $18,
 			$19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32,
 			$33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49
 		)
@@ -260,7 +263,10 @@ func (r *ClipRepository) PublishAutomatedClip(ctx context.Context, clip *models.
 			is_featured, is_nsfw, is_removed, is_hidden,
 			submitted_by_user_id, submitted_at, twitch_video_id, twitch_vod_offset
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+			-- Twitch sends only the category ID with a clip; the name is in games.
+			COALESCE(NULLIF($11::varchar, ''), (SELECT LEFT(g.name, 100) FROM games g WHERE g.twitch_game_id = $10::varchar)),
+			$12, $13,
 			$14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
 		)
 		ON CONFLICT (twitch_clip_id) DO UPDATE SET
@@ -1803,7 +1809,9 @@ func (r *ClipRepository) getClipsForProcessing(ctx context.Context, condition st
 		SELECT
 			id, twitch_clip_id, twitch_clip_url, embed_url, title,
 			creator_name, creator_id, broadcaster_name, broadcaster_id,
-			game_id, game_name, language, thumbnail_url, duration,
+			game_id,
+			COALESCE(NULLIF(game_name, ''), (SELECT LEFT(g.name, 100) FROM games g WHERE g.twitch_game_id = c.game_id)),
+			language, thumbnail_url, duration,
 			view_count, created_at, imported_at, vote_score, comment_count,
 			favorite_count, is_featured, is_nsfw, is_removed, removed_reason,
 			submitted_by_user_id, submitted_at

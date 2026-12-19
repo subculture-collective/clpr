@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Container, Card, CardBody, SEO } from '../components';
 
 export function PrivacyPage() {
-  const lastUpdated = 'August 11, 2026';
+  const lastUpdated = 'December 19, 2026';
 
   return (
     <>
@@ -150,7 +150,7 @@ export function PrivacyPage() {
             </p>
             <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
               <li><strong className="text-foreground">Public Content:</strong> Clips, comments, and votes you submit are publicly visible</li>
-              <li><strong className="text-foreground">Service Providers:</strong> With third-party vendors who help us operate the platform (hosting, analytics, error tracking)</li>
+              <li><strong className="text-foreground">Service Providers:</strong> With third-party vendors who help us operate the platform (hosting, analytics, error tracking, and automatic clip tagging, which receives public clip thumbnails, titles and categories)</li>
               <li><strong className="text-foreground">Legal Requirements:</strong> When required by law or to protect our rights and safety</li>
               <li><strong className="text-foreground">Business Transfers:</strong> In connection with any merger, sale, or acquisition of our assets</li>
               <li><strong className="text-foreground">With Your Consent:</strong> When you explicitly agree to share information</li>
