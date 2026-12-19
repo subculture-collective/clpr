@@ -1,13 +1,16 @@
 ---
 title: "Alert Testing Staging"
-summary: "This document describes procedures for testing alert rules in the staging environment to ensure they fire correctly before deploying to production."
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations","testing"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # Alert Testing in Staging
 

@@ -1,13 +1,16 @@
 ---
 title: "On Call Rotation"
-summary: "This document describes the on-call rotation procedures, responsibilities, and escalation policies for the Clipper platform."
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # On-Call Rotation Guide
 

@@ -1,13 +1,16 @@
 ---
 title: "HPA Scaling"
-summary: "This runbook covers Horizontal Pod Autoscaler (HPA) operations, troubleshooting, and best practices for the Clipper backend and frontend services."
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](../runbook.md).
 
 # HPA Scaling Operations Runbook
 

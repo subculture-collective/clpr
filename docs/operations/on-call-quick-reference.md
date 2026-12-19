@@ -1,13 +1,16 @@
 ---
 title: "On Call Quick Reference"
-summary: "> **Print this card and keep it handy during your on-call rotation**"
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations","quick-reference"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # On-Call Quick Reference Card
 

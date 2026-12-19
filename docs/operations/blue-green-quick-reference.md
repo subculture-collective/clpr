@@ -1,13 +1,16 @@
 ---
 title: "Blue Green Quick Reference"
-summary: "Quick reference card for blue/green deployment operations."
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations","quick-reference"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # Blue/Green Deployment Quick Reference
 
