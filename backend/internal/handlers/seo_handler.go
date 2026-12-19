@@ -80,9 +80,6 @@ func (h *SEOHandler) GetSitemap(c *gin.Context) {
 	}{
 		{"/", "1.0", "daily"},
 		{"/discover", "0.9", "daily"},
-		{"/new", "0.9", "daily"},
-		{"/top", "0.9", "daily"},
-		{"/rising", "0.9", "daily"},
 		{"/countdowns", "0.8", "daily"},
 		{"/search", "0.8", "weekly"},
 		{"/leaderboards", "0.7", "weekly"},
