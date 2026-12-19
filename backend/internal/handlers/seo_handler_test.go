@@ -4,6 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +198,55 @@ func TestGetRobotsTxtDevelopment(t *testing.T) {
 	for _, expected := range expectedStrings {
 		if !strings.Contains(body, expected) {
 			t.Errorf("Expected robots.txt to contain '%s'", expected)
+		}
+	}
+}
+
+// The sitemap is written here while the edge answers 404 for any path the app
+// does not declare. Compare the two, so a removed page cannot stay listed.
+func TestSitemapListsOnlyPathsTheEdgeServes(t *testing.T) {
+	conf, err := os.ReadFile("../../../frontend/edge-routes.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := []*regexp.Regexp{
+		regexp.MustCompile(`^/$`),
+		regexp.MustCompile(`^/clips/(streamer|game|best)/`), // rendered by the API
+	}
+	for _, rule := range regexp.MustCompile(`(?m)^\s*"?~(\^\S+?)"?\s+1;`).FindAllStringSubmatch(string(conf), -1) {
+		served = append(served, regexp.MustCompile(rule[1]))
+	}
+	if len(served) < 10 {
+		t.Fatalf("read only %d routes from edge-routes.conf", len(served))
+	}
+
+	gin.SetMode(gin.TestMode)
+	handler := NewSEOHandler(&mockClipRepository{clips: []models.Clip{{ID: uuid.New()}}}, sitemapGames{{GameEntity: models.GameEntity{Name: "Chess", Slug: "chess"}}})
+	handler.SetCountdowns(fakeCountdownKeys{{EditionDate: "2026-11-07", SeriesSlug: "overall"}})
+	r := gin.New()
+	r.GET("/sitemap.xml", handler.GetSitemap)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
+
+	locations := regexp.MustCompile(`<loc>([^<]+)</loc>`).FindAllStringSubmatch(w.Body.String(), -1)
+	if len(locations) == 0 {
+		t.Fatal("sitemap lists no pages")
+	}
+	for _, location := range locations {
+		page, err := url.Parse(location[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := page.Path
+		if path == "" {
+			path = "/"
+		}
+		found := false
+		for _, route := range served {
+			found = found || route.MatchString(path)
+		}
+		if !found {
+			t.Errorf("sitemap lists %s, which the edge answers with 404", path)
 		}
 	}
 }
