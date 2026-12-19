@@ -1,314 +1,144 @@
 ---
-title: "Operations Runbook"
-summary: "Operational procedures and commands for managing Clipper in production."
+title: "Production operations"
+summary: "Check the public site, isolate a dependency failure, restart one service and recover a release."
 tags: ["operations", "runbook", "ops"]
-area: "deployment"
+area: "operations"
 status: "stable"
 owner: "team-ops"
-version: "1.0"
-last_reviewed: 2025-12-01
+version: "2.0"
+last_reviewed: 2026-12-19
 aliases: ["runbook", "ops procedures"]
 ---
 
-# Operations: Runbook
+# Production operations
 
-Operational procedures and commands for managing Clipper in production.
+Start with the public checks. Record the UTC incident window, affected route,
+HTTP status, request ID and last known good revision. Pause any active rollout
+while you identify the failure. Keep logs, customer data, access details and
+release receipts in the private incident record.
 
-## Monitoring Dashboards
+## Check what visitors see
 
-Access comprehensive monitoring through Grafana dashboards (default: <http://localhost:3000>):
+Run these from outside the application host. A good result includes a full
+commit ID, a nonempty feed and a worker served with `no-cache`. Check an
+affected page separately. A healthy homepage can mask a failed API.
 
-- **System Health** - CPU, memory, disk, network metrics
-- **API Performance** - Request rates, latency, errors
-- **Database** - PostgreSQL performance and connections
-- **Redis Cache** - Cache hit rates, memory usage
-- **Kubernetes Cluster** - Pod, node, and workload health
-- **Resource Quotas** - Namespace quotas and limits
-- **Application Overview** - High-level SLO compliance
-- **Background Jobs** - Job execution and queue health
-- **Webhook Monitoring** - Webhook delivery status
-
-See Dashboard README for full documentation.
-
-## Common Tasks
-
-### Check Service Health
-
-```bash
-# All services
-kubectl get pods -n clpr
-
-# Specific service
-kubectl describe pod backend-xyz -n clpr
-
-# Logs
-kubectl logs -f deployment/backend -n clpr
+```sh
+curl -fsS --max-time 15 -A 'Mozilla/5.0 CLPR-Release/1.0' "https://clpr.tv/build-info.json?t=$(date +%s)" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["source_commit"])'
+curl -fsS --max-time 15 -A 'Mozilla/5.0 CLPR-Release/1.0' 'https://clpr.tv/api/v1/clips?limit=1' |
+  python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]))'
+curl -fsSI --max-time 15 -A 'Mozilla/5.0 CLPR-Release/1.0' https://clpr.tv/sw.js |
+  grep -iE '^HTTP/|^cache-control:|^cf-cache-status:'
 ```
 
-### Database Operations
+## Check the host
 
-```bash
-# Connect to database
-psql $POSTGRES_URL
+Use the application host from the private inventory. The web image can advance
+independently of the API, crawler and countdown worker. Compare the web revision
+with the public marker and the native images with the signed release receipt.
 
-# Check connection count
-psql -c "SELECT count(*) FROM pg_stat_activity;"
-
-# Kill long-running query
-psql -c "SELECT pg_terminate_backend(PID);"
-
-# Run migrations
-kubectl exec -it backend-pod -- make migrate-up
+```sh
+date -u
+df -h
+for service in clpr-frontend clpr-backend clpr-crawler clpr-countdown-media; do
+  docker inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} restarts={{.RestartCount}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$service"
+done
+docker exec clpr-backend wget -qO- http://127.0.0.1:8080/health/live
+docker exec clpr-backend wget -qO- http://127.0.0.1:8080/health/ready
+systemctl is-active clpr-release-alerts.timer
+systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestamp clpr-release-alerts.service
 ```
 
-### Search Operations
+Expect `alive`, then `ready` with an empty `degraded_dependencies` array.
+The crawler has no container health probe. Check its latest completed cycle
+and the count of missed broadcasters against its previous cycle. For the
+[countdown worker](runbooks/countdowns.md), check the last run and edition
+deadline. A running container alone proves neither job has finished.
 
-```bash
-# Cluster health
-curl https://opensearch.clpr.app/_cluster/health
+The [alert checker](../../monitoring/release-alerts/README.md) runs every minute.
+Check the last service completion even if the timer is active. A stale or failed
+evaluation needs investigation. Check the private outbox and confirm delivery
+at the configured receiver. Local events alone cannot page anyone.
 
-# Reindex from PostgreSQL
-kubectl exec -it backend-pod -- go run cmd/backfill-search/main.go
+## Read logs and check data freshness
 
-# Force refresh
-curl -X POST https://opensearch.clpr.app/_refresh
+Set `CLPR_POSTGRES_CONTAINER` from the private inventory before running these
+checks. Use bounded counts before opening individual records in a private console.
+Avoid copying raw logs or a full container inspection into an issue.
+
+```sh
+docker logs --since 15m clpr-backend 2>&1 | grep -cE '57014|context deadline exceeded'
+docker exec "${CLPR_POSTGRES_CONTAINER:?select the CLPR database container}" pg_isready -U clpr -d clpr_db
+docker exec "${CLPR_POSTGRES_CONTAINER:?select the CLPR database container}" psql -X -v ON_ERROR_STOP=1 -U clpr -d clpr_db \
+  -c 'SELECT version, dirty FROM schema_migrations' \
+  -c 'SELECT max(published_at), now() - max(published_at) AS age FROM engagement_generations'
 ```
 
-### Cache Operations
+A zero grep count exits with status 1. Check that Docker can read the logs
+before interpreting a zero. Compare the schema to the admitted release.
+A dirty ledger requires migration review. Check publication age alongside
+`job_execution_total` and `job_last_success_timestamp_seconds` for
+`engagement_publish`. A scheduler check can succeed without publishing a new
+generation. Investigate growing age, repeated failures or SQLSTATE 57014.
 
-```bash
-# Connect to Redis
-kubectl exec -it redis-pod -- redis-cli
+## Isolate the failure
 
-# Clear cache
-redis-cli FLUSHDB
+| Symptom | Next action | Recovery check |
+| --- | --- | --- |
+| Public marker differs from the local web image | Check delivery and edge cache headers. Compare the served HTML and asset hashes with the accepted image. | Repeat with uncached marker queries and an existing browser profile. |
+| Redis appears in the degraded list | Check the shared cache service, private network, memory pressure and credential binding. Public reads can continue. Expect temporary failures on sign-in and protected writes. Avoid flushing shared keys or disabling limiters. | The degraded entry clears. Test a new session and a protected action with an authorized test account. |
+| Search degrades | Check OpenSearch connectivity and resource pressure. The API can fall back to PostgreSQL when search is unavailable at startup. | Confirm a known query returns the expected clip and check database load. |
+| Readiness returns 503 or PostgreSQL rejects connections | Check disk, connection pressure and PostgreSQL health with the database operator. Stop writes before data recovery. Keep the shared database running while diagnosing the CLPR client. | Readiness passes, the ledger is clean and representative reads succeed. |
 
-# Check memory usage
-redis-cli INFO memory
+## Capacity and disk pressure
+
+Check the filesystem that holds the affected volume as well as the root
+filesystem. Compare current CPU and memory use with the container limits.
+
+```sh
+docker stats --no-stream clpr-backend clpr-frontend clpr-crawler clpr-countdown-media
+docker system df
 ```
 
-### Scaling
+Pause optional imports or renders if the host is saturated. Confirm available
+space with the storage operator before another build or restore. Keep signed
+rollback images, database files and backups intact. Recheck the affected
+journey and latency after pressure falls.
 
-```bash
-# Scale backend pods
-kubectl scale deployment backend --replicas=5 -n clpr
+## Restart one service
 
-# Horizontal Pod Autoscaler
-kubectl autoscale deployment backend --cpu-percent=70 --min=3 --max=10 -n clpr
+After capturing evidence, restart only the affected application container if
+its dependencies and configuration are healthy. For an unresponsive API, allow
+a graceful drain and then repeat the host and public checks.
+
+```sh
+docker restart --time 30 clpr-backend
 ```
 
-### Deployments
+For a web-only fault, use `clpr-frontend` instead. Check for in-flight work
+before restarting either worker. Repeated crashes after a release call for
+rollback review. A restart reuses the same image and configuration.
 
-```bash
-# Deploy new version
-kubectl set image deployment/backend backend=clpr:v1.2.3 -n clpr
+## Roll back or restore
 
-# Check rollout status
-kubectl rollout status deployment/backend -n clpr
-
-# Rollback
-kubectl rollout undo deployment/backend -n clpr
-```
-
-## Deployment Testing & Validation
-
-### Rollback Drills
-
-Periodic rollback drills ensure deployment reversibility and validate disaster recovery procedures.
-
-#### Running a Rollback Drill
-
-**DRY_RUN Mode (Safe):**
-
-```bash
-# Test rollback process without actual containers
-cd scripts
-DRY_RUN=true ./rollback-drill.sh
-```
-
-**LIVE Mode (Creates Real Containers):**
-
-```bash
-# Full drill with actual Docker containers
-DRY_RUN=false ./rollback-drill.sh
-
-# With automatic cleanup
-DRY_RUN=false CLEANUP=true ./rollback-drill.sh
-```
-
-**Environment Variables:**
-
-- `DRY_RUN` (default: `true`) - Safe simulation mode
-- `DRILL_DIR` (default: `/tmp/rollback-drill`) - Drill workspace
-- `ENVIRONMENT` (default: `drill`) - Environment identifier
-- `CLEANUP` (default: `false`) - Auto-cleanup after drill
-
-#### Drill Phases
-
-The rollback drill executes these phases:
-
-1. **Setup** - Create drill environment with docker-compose files
-2. **Initial State Capture** - Snapshot current state (containers, images, config)
-3. **Deployment Simulation** - Deploy "v2" with backup creation
-4. **Deployment Verification** - Verify v2 is running and healthy
-5. **Rollback Execution** - Rollback to v1 using backup
-6. **Rollback Verification** - Verify v1 restored and healthy
-7. **Clean State Verification** - Compare final state with initial state
-8. **Data Integrity Check** - Verify no data loss or corruption
-
-#### Interpreting Drill Results
-
-The drill generates a detailed report at `$DRILL_DIR/state/drill-report.txt`:
-
-**Successful Drill:**
-
-```
-=== Rollback Drill Report ===
-Date: 2026-01-29 02:00:00
-Environment: drill
-DRY_RUN: true
-
-Overall Result: PASSED
-
-✓ All verification checks passed
-✓ Rollback mechanism working correctly
-✓ Clean state achieved post-rollback
-✓ Data integrity maintained
-
-Recommendation: Deployment rollback procedures are operational.
-```
-
-**Failed Drill:**
-
-```
-Overall Result: FAILED
-
-✗ Some verification checks failed
-✗ Review logs for details
-
-Recommendation: Investigate failures before production rollback.
-```
-
-#### Drill Schedule
-
-**Automated Schedule:**
-- **Frequency:** Weekly (every Monday at 2 AM UTC)
-- **Execution:** GitHub Actions workflow `.github/workflows/deployment-tests.yml`
-- **Mode:** Both DRY_RUN and LIVE modes
-
-**Manual Execution:**
-- Run before major deployments
-- After infrastructure changes
-- When validating disaster recovery plans
-- Include in commit message: `[rollback-drill]`
-
-#### Troubleshooting Drill Failures
-
-| Phase Failure | Possible Cause | Action |
-|---------------|----------------|--------|
-| Setup | Docker not available | Verify Docker installation |
-| Deployment Simulation | Compose file errors | Check docker-compose.drill.yml syntax |
-| Deployment Verification | Health checks fail | Increase health check timeout |
-| Rollback Execution | Backup tag missing | Verify backup creation in deployment phase |
-| Clean State Verification | Orphaned containers | Check for container cleanup logic |
-| Data Integrity | Config files missing | Verify state file preservation |
-
-### Best Practices
-
-#### Before Production Deployment
-
-1. **Run Drill (DRY_RUN):** Validate rollback procedures
-   ```bash
-   DRY_RUN=true ./rollback-drill.sh
-   ```
-
-2. **Review Artifacts:** Check logs and reports for warnings
-
-3. **Staging Rehearsal:** Use `staging-rehearsal.sh` for full end-to-end test
-   ```bash
-   ./staging-rehearsal.sh
-   ```
-
-#### Regular Maintenance
-
-- **Weekly:** Rollback drills
-- **Monthly:** Manual full drill in staging environment
-- **Quarterly:** Review and update test scenarios
-- **After Changes:** Re-run rollback drills when modifying deployment automation
-
-#### Emergency Rollback
-
-If production deployment fails:
-
-1. **Don't Panic:** Rollback procedures are tested weekly
-2. **Identify Last Healthy Version:** Check deployment logs and release history
-3. **Execute Rollback:** Use platform rollback tooling
-   ```bash
-   kubectl rollout undo deployment/backend -n clipper
-   ```
-4. **Verify Health:** Check all services are healthy
-5. **Post-Mortem:** Analyze what went wrong and update tests
-
-### Database Backups
-
-```bash
-# Manual backup
-pg_dump $POSTGRES_URL > backup_$(date +%Y%m%d).sql
-
-# Restore
-psql $POSTGRES_URL < backup_20251130.sql
-```
-
-## Incident Scenarios
-
-### High Error Rate
-
-1. Check logs: `kubectl logs -f deployment/backend`
-2. Check metrics: Grafana dashboard
-3. Recent deploy? Rollback: `kubectl rollout undo`
-4. Database issue? Check connections, slow queries
-5. External API down? Enable circuit breaker
-
-### High Latency
-
-1. Check p95/p99 metrics
-2. Database slow? Check `pg_stat_statements`
-3. Cache cold? Warm up or increase TTL
-4. Scale up: `kubectl scale deployment backend --replicas=N`
-
-### Database Connection Exhaustion
-
-1. Check active connections
-2. Kill idle/long-running queries
-3. Increase connection pool size (restart required)
-4. Add read replicas if read-heavy
-
-### OpenSearch Cluster Red
-
-1. Check cluster health
-2. Identify problematic indices
-3. Delete/recreate if needed
-4. Reindex from PostgreSQL
-
-### Out of Disk Space
-
-1. Check disk usage: `df -h`
-2. Clear old logs, backups
-3. Increase volume size (cloud provider)
-4. Add log rotation policy
-
-## Maintenance Windows
-
-Planned maintenance:
-1. Announce in advance (status page, email)
-2. Enable maintenance mode (static page)
-3. Run migrations, upgrades
-4. Test thoroughly
-5. Re-enable traffic
-6. Monitor for 30 minutes
-
----
-
-Related: [[monitoring|Monitoring]] · [[infra|Infrastructure]] · [[deployment|Deployment]]
-
-[[../index|← Back to Index]]
+1. Identify the last healthy signed image and its private admission receipt.
+   Check compatibility with the current database before changing traffic.
+2. For web-only failure, check the receiver's automatic rollback result.
+   If recovery is still needed, use the host's restricted release procedure
+   with the retained image and matching admission files. Compare the marker,
+   assets, service worker and unchanged native container start times.
+3. For a paired failure, use the approved host driver's `rollback` and
+   `verify-rollback` phases in the [paired release procedure](../../release-evidence/README.md).
+   The repository probe is read-only. If the driver is unavailable, the
+   release operator must use the previous private manifests and admission
+   files. Leave compatible additive migrations in place.
+4. If data is damaged, preserve the failed database and check the last good
+   snapshot time against the incident. Follow the [isolated restore drill](nightly-restore.md)
+   on the recovery host. Compare counts, indexes and ledger. Reapply any
+   verified account closures since the snapshot before opening access.
+   Confirm the loss window and obtain recovery approval before switching the
+   application to the recovered database. The drill never changes production.
+5. Repeat the checks above, verify the affected user journey, and confirm
+   alert recovery. Record the restored revision, elapsed time, data loss
+   window and remaining gaps against the [service objectives](slos.md).

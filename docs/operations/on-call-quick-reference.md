@@ -1,13 +1,16 @@
 ---
 title: "On Call Quick Reference"
-summary: "> **Print this card and keep it handy during your on-call rotation**"
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations","quick-reference"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # On-Call Quick Reference Card
 
@@ -143,7 +146,7 @@ redis-cli FLUSHDB
 - **Meaning:** Service not responding to health checks
 - **Check:** Pod status, container logs, crashes
 - **Actions:** Check logs for panic, restart pods, rollback
-- **Runbook:** [Operations Runbook](../../docs/operations/runbook.md#high-error-rate)
+- **Runbook:** [Operations Runbook](../../docs/operations/playbooks/slo-breach-response.md#error-rate-slo-breach)
 
 ### ⚠️ ErrorBudgetFastBurn
 
@@ -157,14 +160,14 @@ redis-cli FLUSHDB
 - **Meaning:** Error rate elevated but below SLO breach
 - **Check:** Error logs, specific endpoints, error types
 - **Actions:** Monitor, investigate, prepare mitigation
-- **Runbook:** [High Error Rate](../../docs/operations/runbook.md#high-error-rate)
+- **Runbook:** [High Error Rate](../../docs/operations/playbooks/slo-breach-response.md#error-rate-slo-breach)
 
 ### ⚠️ HighResponseTime
 
 - **Meaning:** Response times elevated
 - **Check:** Slow queries, high load, resource usage
 - **Actions:** Optimize queries, scale if needed
-- **Runbook:** [High Latency](../../docs/operations/runbook.md#high-latency)
+- **Runbook:** [High Latency](../../docs/operations/playbooks/slo-breach-response.md#latency-slo-breach)
 
 ### 🛡️ Security Alerts
 

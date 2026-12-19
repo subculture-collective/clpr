@@ -12,25 +12,10 @@ aliases: ["runbooks"]
 
 # Operational Runbooks
 
-Comprehensive operational runbooks for managing Clipper in production. These runbooks provide step-by-step procedures for common operational tasks, troubleshooting, and incident response.
-
-## Quick Reference
-
-### Emergency Contacts
-
-- **On-Call Engineer**: PagerDuty alert (< 5 min response)
-- **Operations Team**: ops@clpr.tv, Slack #ops-team
-- **Security Team**: security@clpr.tv (< 30 min response)
-- **Engineering Manager**: (555) 123-4567
-
-### Critical Procedures
-
-- [Emergency Ban User](./moderation-operations.md#emergency-ban-user)
-- [Emergency Revoke Moderator](./moderation-operations.md#emergency-revoke-moderator)
-- [Emergency System Shutdown](./moderation-rollback.md#complete-moderation-system-shutdown)
-- [Rollback Deployment](./moderation-rollback.md#application-rollback)
-
----
+For an incident, start with [production operations](../runbook.md).
+Use the private operator directory for escalation. Older service guides
+describe historical deployments. Check the current release and affected
+service before using a procedure.
 
 ## Moderation System Runbooks
 
@@ -189,11 +174,6 @@ Troubleshooting background job processing and queue management.
 #### [Countdowns](./countdowns.md)
 Daily countdown series, the render-host worker, YouTube publishing, and their alerts.
 
-#### [HPA Scaling](./hpa-scaling.md)
-Horizontal Pod Autoscaling configuration and troubleshooting.
-
----
-
 ## Runbook Structure
 
 All runbooks follow a consistent structure:
@@ -283,7 +263,7 @@ Found an issue or have a suggestion?
 
 1. **Create an issue**: [GitHub Issues](https://git.subcult.tv/subculture-collective/clpr/issues)
 2. **Submit a PR**: Update the runbook and submit for review
-3. **Contact ops team**: ops@clpr.tv or Slack #ops-team
+3. Use the private directory for escalation.
 
 All contributions should:
 - Follow existing runbook structure
@@ -327,11 +307,10 @@ All contributions should:
 | [Moderation Incidents](./moderation-incidents.md) | ✅ Complete | Incident response, common issues | 2026-02-03 |
 | [Alert Validation](./alert-validation.md) | ✅ Complete | Alert testing | 2025-12-24 |
 | [Background Jobs](./background-jobs.md) | ✅ Complete | Job troubleshooting | 2025-12-24 |
-| [HPA Scaling](./hpa-scaling.md) | ✅ Complete | Autoscaling | 2025-12-24 |
 
 ---
 
 **Document Owner**: Operations Team  
-**Last Updated**: 2026-02-03  
+**Last Updated**: 2026-12-19
 **Review Frequency**: Quarterly  
-**Contact**: ops@clpr.tv
+**Contact** — See the private operator directory.

@@ -1,13 +1,16 @@
 ---
 title: "Resource Quotas"
-summary: "**Status**: Implemented (Roadmap 5.0 Phase 5.2)"
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # Resource Quotas & Limits
 

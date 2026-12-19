@@ -83,9 +83,9 @@ This directory contains incident response playbooks and operational procedures f
 
 ### Infrastructure
 
-- **Database Problems** → [Operations Runbook - Database](../runbook.md#database-operations)
-- **Redis Issues** → [Operations Runbook - Cache](../runbook.md#cache-operations)
-- **Deployment Issues** → [Operations Runbook - Deployments](../runbook.md#deployments)
+- **Database Problems** → [Operations Runbook - Database](../runbook.md#read-logs-and-check-data-freshness)
+- **Redis Issues** → [Operations Runbook - Cache](../runbook.md#isolate-the-failure)
+- **Deployment Issues** → [Operations Runbook - Deployments](../runbook.md#roll-back-or-restore)
 
 ### Security
 

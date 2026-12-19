@@ -5,7 +5,7 @@ symptoms also page the security owner.
 
 ## Immediate response
 
-1. Acknowledge within 15 minutes and identify the affected `journey` label.
+1. Acknowledge within 15 minutes and match the affected `path` to a [journey](../slos.md).
 2. Check deployment time, `http_requests_total`, latency histograms, dependency
    health, queue lag, and the current error-budget burn.
 3. Stop an active rollout. Roll back when the breach began with the candidate

@@ -1,13 +1,16 @@
 ---
 title: "Global Redundancy Runbook"
-summary: "This runbook provides operational procedures for managing global redundancy, failover scenarios, and multi-region infrastructure."
+summary: "Historical design. See the production runbook for current procedures."
 tags: ["operations","runbook"]
 area: "operations"
-status: "stable"
+status: "archived"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-01-29
 ---
+
+> **Archived.** For current host commands and incident response, use the
+> [production runbook](runbook.md).
 
 # Global Redundancy & Failover Runbook
 
