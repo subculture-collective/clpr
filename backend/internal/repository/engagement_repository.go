@@ -115,6 +115,11 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Only the publisher holding the advisory lock needs the larger hash
+	// aggregates. Keep the request pool's memory settings unchanged.
+	if _, err = tx.Exec(ctx, "SET LOCAL work_mem = '48MB'"); err != nil {
+		return err
+	}
 	// Compute all windows once. Keep the aggregation and each period's
 	// foreign-key checks in separate statements under the same snapshot
 	// and deadline. Readers still see either the entire generation or none.
@@ -126,18 +131,18 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
  interior AS (SELECT (SELECT interior_start FROM windows WHERE period='hour') AS hour_start,
  (SELECT interior_start FROM windows WHERE period='day') AS day_start,
  (SELECT interior_start FROM windows WHERE period='week') AS week_start,
- (SELECT interior_start FROM windows WHERE period='month') AS month_start,
- (SELECT interior_start FROM windows WHERE period='year') AS year_start,
- date_trunc('hour',now(),'UTC') AS end_at),
+ (SELECT interior_start FROM windows WHERE period='month') AS month_start),
  hourly AS (
- -- One pass over complete hours: every window's interior total per clip.
+ -- Keep the year bound visible to the planner. An initplan parameter made
+ -- it estimate a small range and sort millions of rows from an index scan.
  SELECT h.clip_id,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.hour_start) AS hour_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.day_start) AS day_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.week_start) AS week_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.month_start) AS month_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) AS year_score
- FROM interior i JOIN clip_engagement_hourly h ON h.bucket_start>=i.year_start AND h.bucket_start<i.end_at
+ FROM interior i JOIN clip_engagement_hourly h ON h.bucket_start>=date_trunc('hour',now()-interval '365 days','UTC')+interval '1 hour'
+ AND h.bucket_start<date_trunc('hour',now(),'UTC')
  GROUP BY h.clip_id),
  contributions AS (
  SELECT p.period,h.clip_id,p.score FROM hourly h

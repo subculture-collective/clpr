@@ -240,3 +240,42 @@ func TestRankingPublicationIsAtomicAcrossPeriods(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(DISTINCT period) FROM engagement_rankings").Scan(&count))
 	require.Equal(t, 6, count)
 }
+
+// Compare the partial-hour scores with direct interval overlap. Use the
+// generation's own timestamp so this also works when the clock crosses an hour.
+func TestRankingEdgesMatchRawIntervals(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	defer pool.Close()
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `
+ TRUNCATE clips, engagement_generations CASCADE;
+ INSERT INTO clips(twitch_clip_id,twitch_clip_url,embed_url,title,creator_name,broadcaster_name,created_at)
+ SELECT slug,'https://clips.twitch.tv/'||slug,'https://clips.twitch.tv/embed',slug,'Maker','Channel',now()-interval '2 years'
+ FROM (VALUES ('long'),('edges')) AS x(slug);
+ DELETE FROM clip_view_observations;
+ DELETE FROM clip_engagement_state;
+ SELECT record_twitch_observation(id,0,now()-interval '366 days') FROM clips;
+ SELECT record_twitch_observation(id,1200,now()) FROM clips WHERE twitch_clip_id='long';
+ SELECT record_twitch_observation(id,20,date_trunc('hour',now(),'UTC')-interval '1 hour') FROM clips WHERE twitch_clip_id='edges';
+ SELECT record_twitch_observation(id,50,date_trunc('hour',now(),'UTC')-interval '5 minutes') FROM clips WHERE twitch_clip_id='edges';
+ SELECT record_twitch_observation(id,90,date_trunc('hour',now(),'UTC')) FROM clips WHERE twitch_clip_id='edges';
+ SELECT record_twitch_observation(id,100,now()) FROM clips WHERE twitch_clip_id='edges';`)
+	require.NoError(t, err)
+	require.NoError(t, NewEngagementRepository(pool).Publish(ctx))
+
+	var matched int
+	err = pool.QueryRow(ctx, `
+ WITH periods(period,duration) AS (VALUES ('hour',interval '1 hour'),('day',interval '1 day'),
+ ('week',interval '7 days'),('month',interval '30 days'),('year',interval '365 days')),
+ expected AS (
+ SELECT p.period,o.clip_id,sum(o.view_gain *
+ EXTRACT(EPOCH FROM o.observed_at-GREATEST(o.interval_start,g.published_at-p.duration)) /
+ EXTRACT(EPOCH FROM o.observed_at-o.interval_start)) AS score
+ FROM clip_view_observations o CROSS JOIN periods p CROSS JOIN engagement_generations g
+ WHERE o.view_gain>0 AND o.observed_at>g.published_at-p.duration
+ GROUP BY p.period,o.clip_id)
+ SELECT count(*) FROM expected e JOIN engagement_rankings r USING(period,clip_id)
+ WHERE abs(e.score-r.score)<1e-7`).Scan(&matched)
+	require.NoError(t, err)
+	require.Equal(t, 10, matched)
+}
