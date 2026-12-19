@@ -124,7 +124,8 @@ def evaluate(current, previous, now, api_ok, countdown_ok):
         successful_at = metric(
             current, "job_last_success_timestamp_seconds", job_name=job
         )
-        if not fresh(now, successful_at, limit):
+        # A restart clears the gauge, so give each job its usual window again.
+        if not fresh(now, max(successful_at, started), limit):
             alerts.add(f"stale_{job}")
         failures = metric(current, "job_execution_total", job_name=job, status="failed")
         old_failures = previous.get("failures", {}).get(job, failures)
