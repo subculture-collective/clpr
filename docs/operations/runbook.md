@@ -91,6 +91,21 @@ generation. Investigate growing age, repeated failures or SQLSTATE 57014.
 | Search degrades | Check OpenSearch connectivity and resource pressure. The API can fall back to PostgreSQL when search is unavailable at startup. | Confirm a known query returns the expected clip and check database load. |
 | Readiness returns 503 or PostgreSQL rejects connections | Check disk, connection pressure and PostgreSQL health with the database operator. Stop writes before data recovery. Keep the shared database running while diagnosing the CLPR client. | Readiness passes, the ledger is clean and representative reads succeed. |
 
+## Capacity and disk pressure
+
+Check the filesystem that holds the affected volume as well as the root
+filesystem. Compare current CPU and memory use with the container limits.
+
+```sh
+docker stats --no-stream clpr-backend clpr-frontend clpr-crawler clpr-countdown-media
+docker system df
+```
+
+Pause optional imports or renders if the host is saturated. Confirm available
+space with the storage operator before another build or restore. Keep signed
+rollback images, database files and backups intact. Recheck the affected
+journey and latency after pressure falls.
+
 ## Restart one service
 
 After capturing evidence, restart only the affected application container if
@@ -114,7 +129,7 @@ rollback review. A restart reuses the same image and configuration.
    with the retained image and matching admission files. Compare the marker,
    assets, service worker and unchanged native container start times.
 3. For a paired failure, use the approved host driver's `rollback` and
-   `verify-rollback` phases in the [paired release procedure](../../release-evidence/README.md#paired-native-release-receipt).
+   `verify-rollback` phases in the [paired release procedure](../../release-evidence/README.md).
    The repository probe is read-only. If the driver is unavailable, the
    release operator must use the previous private manifests and admission
    files. Leave compatible additive migrations in place.

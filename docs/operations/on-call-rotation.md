@@ -337,39 +337,39 @@ Platform Team: platform@clpr.app
 **ServiceDown:**
 - **Meaning:** Service not responding
 - **Response:** Check pod status, restart or rollback
-- **Runbook:** [High error rate](runbook.md#high-error-rate)
+- **Runbook:** [High error rate](playbooks/slo-breach-response.md#error-rate-slo-breach)
 
 **DatabaseDown:**
 - **Meaning:** Database not responding
 - **Response:** Check DB status, connections, restart if needed
-- **Runbook:** [Database connection exhaustion](runbook.md#database-connection-exhaustion)
+- **Runbook:** [Database connection exhaustion](runbook.md#isolate-the-failure)
 
 **RedisDown:**
 - **Meaning:** Redis cache not responding
 - **Response:** Check Redis status, restart if needed
-- **Runbook:** [Cache operations](runbook.md#cache-operations)
+- **Runbook:** [Cache operations](runbook.md#isolate-the-failure)
 
 ### Warning Alerts (P2)
 
 **HighErrorRate:**
 - **Meaning:** Elevated error rate (not yet SLO breach)
 - **Response:** Monitor, investigate error patterns
-- **Runbook:** [High Error Rate](runbook.md#high-error-rate)
+- **Runbook:** [High Error Rate](playbooks/slo-breach-response.md#error-rate-slo-breach)
 
 **HighResponseTime:**
 - **Meaning:** Elevated latency
 - **Response:** Check slow queries, optimize or scale
-- **Runbook:** [High Latency](runbook.md#high-latency)
+- **Runbook:** [High Latency](playbooks/slo-breach-response.md#latency-slo-breach)
 
 **HighMemoryUsage:**
 - **Meaning:** Memory usage > 80%
 - **Response:** Check for memory leaks, scale if needed
-- **Runbook:** [Scaling](runbook.md#scaling)
+- **Runbook:** [Scaling](runbook.md#capacity-and-disk-pressure)
 
 **LowDiskSpace:**
 - **Meaning:** Disk space < 20%
 - **Response:** Clean up logs, expand volume if needed
-- **Runbook:** [Out of disk space](runbook.md#out-of-disk-space)
+- **Runbook:** [Out of disk space](runbook.md#capacity-and-disk-pressure)
 
 ### Security Alerts
 

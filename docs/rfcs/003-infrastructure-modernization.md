@@ -761,7 +761,7 @@ spec:
    - Resource quotas and limits
    - PersistentVolume usage
 
-See: [Monitoring dashboards](../operations/runbook.md#monitoring-dashboards)
+See: [Monitoring dashboards](../operations/runbook.md#check-the-host)
 
 ### Logging (Loki)
 
@@ -1467,7 +1467,7 @@ All documentation complete and linked in this RFC:
 - ✅ Operations Runbook
 - ✅ Disaster Recovery
 - ✅ Secrets Management
-- ✅ [Operations monitoring](../operations/runbook.md#monitoring-dashboards)
+- ✅ [Operations monitoring](../operations/runbook.md#check-the-host)
 - ✅ [SLOs](../operations/slos.md)
 - ✅ WAF Protection
 - ✅ DDoS Protection
