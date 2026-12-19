@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"html/template"
 	"net/mail"
 	"sort"
 	"strings"
@@ -221,6 +222,12 @@ func (s *EmailService) SendNotificationEmail(
 
 // sendViaSendGrid sends an email using SendGrid API
 func (s *EmailService) sendViaSendGrid(to, subject, htmlContent, textContent string, categories ...string) (string, error) {
+	for _, header := range []string{to, subject, s.fromName, s.fromEmail} {
+		if strings.ContainsAny(header, "\r\n\x00") {
+			return "", errors.New("email headers must be single lines")
+		}
+	}
+
 	// Sandbox mode: log the email but don't actually send it
 	if s.sandboxMode {
 		s.logger.Info("SANDBOX MODE: Email would be sent", map[string]interface{}{
@@ -433,15 +440,27 @@ func (s *EmailService) prepareEmailContent(
 	return subject, htmlBody, textBody, nil
 }
 
-// prepareReplyEmail prepares reply notification email
-func (s *EmailService) prepareReplyEmail(data map[string]interface{}) (html, text string) {
-	authorName := data["AuthorName"]
-	clipTitle := data["ClipTitle"]
-	clipURL := data["ClipURL"]
-	commentPreview := data["CommentPreview"]
-	unsubURL := data["UnsubscribeURL"]
+// Keep user-provided strings as data. html/template escapes text, quoted
+// attributes and links according to where each value appears in the email.
+func (s *EmailService) renderNotificationHTML(t *template.Template, data map[string]any) string {
+	var out strings.Builder
+	view := struct {
+		BaseURL string
+		Data    map[string]any
+	}{s.baseURL, data}
+	if err := t.Execute(&out, view); err != nil {
+		// SendGrid can still deliver the separately rendered plain-text body.
+		return ""
+	}
+	return out.String()
+}
 
-	html = fmt.Sprintf(`
+// Keep a comment or display name on its own line in the plain-text variant.
+func notificationLine(value any) string {
+	return strings.Join(strings.Fields(fmt.Sprint(value)), " ")
+}
+
+var htmlReplyEmail = template.Must(template.New("ReplyEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -450,34 +469,44 @@ func (s *EmailService) prepareReplyEmail(data map[string]interface{}) (html, tex
     <title>New Reply</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">New reply on clpr</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            <strong>%s</strong> replied to your comment on <strong>%s</strong>
+            <strong>{{.Data.AuthorName}}</strong> replied to your comment on <strong>{{.Data.ClipTitle}}</strong>
         </p>
         
         <div style="background: white; padding: 20px; border-left: 4px solid #667eea; margin: 20px 0; border-radius: 5px;">
-            <p style="margin: 0; color: #666; font-style: italic;">"%s"</p>
+            <p style="margin: 0; color: #666; font-style: italic;">"{{.Data.CommentPreview}}"</p>
         </div>
         
         <p style="text-align: center; margin-top: 30px;">
-            <a href="%s" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Reply</a>
+            <a href="{{.Data.ClipURL}}" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Reply</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
             You're receiving this because you have email notifications enabled for replies.<br>
-            <a href="%s" style="color: #667eea; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #667eea; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, authorName, clipTitle, commentPreview, clipURL, unsubURL, s.baseURL)
+`))
+
+// prepareReplyEmail prepares reply notification email
+func (s *EmailService) prepareReplyEmail(data map[string]interface{}) (html, text string) {
+	authorName := notificationLine(data["AuthorName"])
+	clipTitle := notificationLine(data["ClipTitle"])
+	clipURL := data["ClipURL"]
+	commentPreview := notificationLine(data["CommentPreview"])
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlReplyEmail, data)
 
 	text = fmt.Sprintf(`New reply on clpr
 
@@ -495,15 +524,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareMentionEmail prepares mention notification email
-func (s *EmailService) prepareMentionEmail(data map[string]interface{}) (html, text string) {
-	authorName := data["AuthorName"]
-	clipTitle := data["ClipTitle"]
-	clipURL := data["ClipURL"]
-	commentPreview := data["CommentPreview"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlMentionEmail = template.Must(template.New("MentionEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -512,34 +533,44 @@ func (s *EmailService) prepareMentionEmail(data map[string]interface{}) (html, t
     <title>You were mentioned</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #f093fb 0%%, #f5576c 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">You were mentioned</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            <strong>%s</strong> mentioned you in a comment on <strong>%s</strong>
+            <strong>{{.Data.AuthorName}}</strong> mentioned you in a comment on <strong>{{.Data.ClipTitle}}</strong>
         </p>
         
         <div style="background: white; padding: 20px; border-left: 4px solid #f5576c; margin: 20px 0; border-radius: 5px;">
-            <p style="margin: 0; color: #666; font-style: italic;">"%s"</p>
+            <p style="margin: 0; color: #666; font-style: italic;">"{{.Data.CommentPreview}}"</p>
         </div>
         
         <p style="text-align: center; margin-top: 30px;">
-            <a href="%s" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Comment</a>
+            <a href="{{.Data.ClipURL}}" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Comment</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
             You're receiving this because you have email notifications enabled for mentions.<br>
-            <a href="%s" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, authorName, clipTitle, commentPreview, clipURL, unsubURL, s.baseURL)
+`))
+
+// prepareMentionEmail prepares mention notification email
+func (s *EmailService) prepareMentionEmail(data map[string]interface{}) (html, text string) {
+	authorName := notificationLine(data["AuthorName"])
+	clipTitle := notificationLine(data["ClipTitle"])
+	clipURL := data["ClipURL"]
+	commentPreview := notificationLine(data["CommentPreview"])
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlMentionEmail, data)
 
 	text = fmt.Sprintf(`You were mentioned on clpr
 
@@ -808,12 +839,7 @@ func (s *EmailService) SendNotificationEmailAsync(
 	}()
 }
 
-// prepareWelcomeEmail prepares welcome email for new users
-func (s *EmailService) prepareWelcomeEmail(data map[string]interface{}) (html, text string) {
-	username := data["Username"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlWelcomeEmail = template.Must(template.New("WelcomeEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -822,13 +848,13 @@ func (s *EmailService) prepareWelcomeEmail(data map[string]interface{}) (html, t
     <title>Welcome to clpr</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 28px;">Welcome to clpr</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 18px; margin-bottom: 20px;">
-            Hi <strong>%s</strong>,
+            Hi <strong>{{.Data.Username}}</strong>,
         </p>
         
         <p style="font-size: 16px; margin-bottom: 20px;">
@@ -846,23 +872,30 @@ func (s *EmailService) prepareWelcomeEmail(data map[string]interface{}) (html, t
         </div>
         
         <p style="text-align: center; margin-top: 30px;">
-            <a href="%s" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Explore Clips</a>
+            <a href="{{.BaseURL}}" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Explore Clips</a>
         </p>
         
         <p style="font-size: 14px; color: #666; margin-top: 30px;">
-            Questions? Read the <a href="%s/community-rules" style="color: #667eea;">community rules</a> or <a href="%s/contact" style="color: #667eea;">contact us</a>.
+            Questions? Read the <a href="{{.BaseURL}}/community-rules" style="color: #667eea;">community rules</a> or <a href="{{.BaseURL}}/contact" style="color: #667eea;">contact us</a>.
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #667eea; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #667eea; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, username, s.baseURL, s.baseURL, s.baseURL, unsubURL, s.baseURL)
+`))
+
+// prepareWelcomeEmail prepares welcome email for new users
+func (s *EmailService) prepareWelcomeEmail(data map[string]interface{}) (html, text string) {
+	username := notificationLine(data["Username"])
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlWelcomeEmail, data)
 
 	text = fmt.Sprintf(`Welcome to clpr
 
@@ -888,13 +921,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// preparePasswordResetEmail prepares password reset email
-func (s *EmailService) preparePasswordResetEmail(data map[string]interface{}) (html, text string) {
-	resetURL := data["ResetURL"]
-	expiryHours := data["ExpiryHours"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlPasswordResetEmail = template.Must(template.New("PasswordResetEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -903,7 +930,7 @@ func (s *EmailService) preparePasswordResetEmail(data map[string]interface{}) (h
     <title>Reset Your Password</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #f5576c 0%%, #f093fb 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">🔐 Reset Your Password</h1>
     </div>
     
@@ -913,18 +940,18 @@ func (s *EmailService) preparePasswordResetEmail(data map[string]interface{}) (h
         </p>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Reset Password</a>
+            <a href="{{.Data.ResetURL}}" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Reset Password</a>
         </p>
         
         <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; border-radius: 5px;">
             <p style="margin: 0; color: #856404;">
-                <strong>Security Notice:</strong> This link will expire in <strong>%v hours</strong>. If you didn't request this reset, you can safely ignore this email.
+                <strong>Security Notice:</strong> This link will expire in <strong>{{.Data.ExpiryHours}} hours</strong>. If you didn't request this reset, you can safely ignore this email.
             </p>
         </div>
         
         <p style="font-size: 14px; color: #666;">
             If the button doesn't work, copy and paste this link into your browser:<br>
-            <a href="%s" style="color: #f5576c; word-break: break-all;">%s</a>
+            <a href="{{.Data.ResetURL}}" style="color: #f5576c; word-break: break-all;">{{.Data.ResetURL}}</a>
         </p>
         
         <p style="font-size: 14px; color: #666; margin-top: 30px;">
@@ -934,13 +961,21 @@ func (s *EmailService) preparePasswordResetEmail(data map[string]interface{}) (h
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, resetURL, expiryHours, resetURL, resetURL, unsubURL, s.baseURL)
+`))
+
+// preparePasswordResetEmail prepares password reset email
+func (s *EmailService) preparePasswordResetEmail(data map[string]interface{}) (html, text string) {
+	resetURL := data["ResetURL"]
+	expiryHours := data["ExpiryHours"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlPasswordResetEmail, data)
 
 	text = fmt.Sprintf(`Reset Your Password
 
@@ -960,13 +995,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareEmailVerificationEmail prepares email verification email
-func (s *EmailService) prepareEmailVerificationEmail(data map[string]interface{}) (html, text string) {
-	verifyURL := data["VerifyURL"]
-	resendURL := data["ResendURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlEmailVerificationEmail = template.Must(template.New("EmailVerificationEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -975,7 +1004,7 @@ func (s *EmailService) prepareEmailVerificationEmail(data map[string]interface{}
     <title>Verify Your Email</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">✉️ Verify Your Email</h1>
     </div>
     
@@ -985,7 +1014,7 @@ func (s *EmailService) prepareEmailVerificationEmail(data map[string]interface{}
         </p>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Verify Email Address</a>
+            <a href="{{.Data.VerifyURL}}" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Verify Email Address</a>
         </p>
         
         <div style="background: #d1ecf1; border-left: 4px solid #0c5460; padding: 15px; margin: 20px 0; border-radius: 5px;">
@@ -996,23 +1025,31 @@ func (s *EmailService) prepareEmailVerificationEmail(data map[string]interface{}
         
         <p style="font-size: 14px; color: #666;">
             If the button doesn't work, copy and paste this link into your browser:<br>
-            <a href="%s" style="color: #667eea; word-break: break-all;">%s</a>
+            <a href="{{.Data.VerifyURL}}" style="color: #667eea; word-break: break-all;">{{.Data.VerifyURL}}</a>
         </p>
         
         <p style="font-size: 14px; color: #666; margin-top: 30px;">
-            Didn't receive the email? <a href="%s" style="color: #667eea;">Resend verification link</a>
+            Didn't receive the email? <a href="{{.Data.ResendURL}}" style="color: #667eea;">Resend verification link</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #667eea; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #667eea; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, verifyURL, verifyURL, verifyURL, resendURL, unsubURL, s.baseURL)
+`))
+
+// prepareEmailVerificationEmail prepares email verification email
+func (s *EmailService) prepareEmailVerificationEmail(data map[string]interface{}) (html, text string) {
+	verifyURL := data["VerifyURL"]
+	resendURL := data["ResendURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlEmailVerificationEmail, data)
 
 	text = fmt.Sprintf(`Verify Your Email
 
@@ -1032,15 +1069,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareSubmissionApprovedEmail prepares submission approved email
-func (s *EmailService) prepareSubmissionApprovedEmail(data map[string]interface{}) (html, text string) {
-	clipTitle := data["ClipTitle"]
-	clipURL := data["ClipURL"]
-	viewCount := data["ViewCount"]
-	voteScore := data["VoteScore"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlSubmissionApprovedEmail = template.Must(template.New("SubmissionApprovedEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1049,23 +1078,23 @@ func (s *EmailService) prepareSubmissionApprovedEmail(data map[string]interface{
     <title>Submission Approved</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #4ade80 0%%, #22c55e 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">Your clip is live</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            Your submission <strong>"%s"</strong> was approved and is live on clpr.
+            Your submission <strong>"{{.Data.ClipTitle}}"</strong> was approved and is live on clpr.
         </p>
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px; border: 2px solid #4ade80;">
             <h3 style="margin-top: 0; color: #22c55e;">Stats so far</h3>
-            <p style="margin: 10px 0;"><strong>Views:</strong> %v</p>
-            <p style="margin: 10px 0;"><strong>Vote Score:</strong> %v</p>
+            <p style="margin: 10px 0;"><strong>Views:</strong> {{.Data.ViewCount}}</p>
+            <p style="margin: 10px 0;"><strong>Vote Score:</strong> {{.Data.VoteScore}}</p>
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #22c55e; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Your Clip</a>
+            <a href="{{.Data.ClipURL}}" style="display: inline-block; background: #22c55e; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Your Clip</a>
         </p>
         
         <div style="background: #d1ecf1; border-left: 4px solid #0c5460; padding: 15px; margin: 20px 0; border-radius: 5px;">
@@ -1077,13 +1106,23 @@ func (s *EmailService) prepareSubmissionApprovedEmail(data map[string]interface{
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #22c55e; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #22c55e; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #22c55e; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #22c55e; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, clipTitle, viewCount, voteScore, clipURL, unsubURL, s.baseURL)
+`))
+
+// prepareSubmissionApprovedEmail prepares submission approved email
+func (s *EmailService) prepareSubmissionApprovedEmail(data map[string]interface{}) (html, text string) {
+	clipTitle := notificationLine(data["ClipTitle"])
+	clipURL := data["ClipURL"]
+	viewCount := data["ViewCount"]
+	voteScore := data["VoteScore"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlSubmissionApprovedEmail, data)
 
 	text = fmt.Sprintf(`Your clip is live
 
@@ -1105,15 +1144,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareSubmissionRejectedEmail prepares submission rejected email
-func (s *EmailService) prepareSubmissionRejectedEmail(data map[string]interface{}) (html, text string) {
-	clipTitle := data["ClipTitle"]
-	reason := data["Reason"]
-	appealURL := data["AppealURL"]
-	guidelinesURL := data["GuidelinesURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlSubmissionRejectedEmail = template.Must(template.New("SubmissionRejectedEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1122,25 +1153,25 @@ func (s *EmailService) prepareSubmissionRejectedEmail(data map[string]interface{
     <title>Submission Status Update</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #f59e0b 0%%, #d97706 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">📋 Submission Status Update</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            Thanks for submitting <strong>"%s"</strong> to clpr. After review, it was not approved.
+            Thanks for submitting <strong>"{{.Data.ClipTitle}}"</strong> to clpr. After review, it was not approved.
         </p>
         
         <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; border-radius: 5px;">
             <p style="margin: 0; color: #856404;">
-                <strong>Reason:</strong> %s
+                <strong>Reason:</strong> {{.Data.Reason}}
             </p>
         </div>
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px;">
             <h3 style="margin-top: 0; color: #d97706;">Before you resubmit</h3>
             <ul style="margin: 0; padding-left: 20px;">
-                <li style="margin-bottom: 10px;">Review our <a href="%s" style="color: #d97706;">community guidelines</a></li>
+                <li style="margin-bottom: 10px;">Review our <a href="{{.Data.GuidelinesURL}}" style="color: #d97706;">community guidelines</a></li>
                 <li style="margin-bottom: 10px;">Ensure your clip meets quality standards</li>
                 <li style="margin-bottom: 10px;">Check that it hasn't been submitted recently</li>
                 <li style="margin-bottom: 10px;">Make sure it fits within our content policy</li>
@@ -1148,20 +1179,30 @@ func (s *EmailService) prepareSubmissionRejectedEmail(data map[string]interface{
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #d97706; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 5px;">Submit an Appeal</a>
-            <a href="%s/submit" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 5px;">Submit Another Clip</a>
+            <a href="{{.Data.AppealURL}}" style="display: inline-block; background: #d97706; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 5px;">Submit an Appeal</a>
+            <a href="{{.BaseURL}}/submit" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 5px;">Submit Another Clip</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #d97706; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #d97706; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #d97706; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #d97706; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, clipTitle, reason, guidelinesURL, appealURL, s.baseURL, unsubURL, s.baseURL)
+`))
+
+// prepareSubmissionRejectedEmail prepares submission rejected email
+func (s *EmailService) prepareSubmissionRejectedEmail(data map[string]interface{}) (html, text string) {
+	clipTitle := notificationLine(data["ClipTitle"])
+	reason := data["Reason"]
+	appealURL := data["AppealURL"]
+	guidelinesURL := data["GuidelinesURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlSubmissionRejectedEmail, data)
 
 	text = fmt.Sprintf(`Submission Status Update
 
@@ -1186,16 +1227,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareClipTrendingEmail prepares clip trending notification email
-func (s *EmailService) prepareClipTrendingEmail(data map[string]interface{}) (html, text string) {
-	clipTitle := data["ClipTitle"]
-	clipURL := data["ClipURL"]
-	viewCount := data["ViewCount"]
-	voteScore := data["VoteScore"]
-	commentCount := data["CommentCount"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlClipTrendingEmail = template.Must(template.New("ClipTrendingEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1204,35 +1236,35 @@ func (s *EmailService) prepareClipTrendingEmail(data map[string]interface{}) (ht
     <title>Your Clip is Trending</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #fc4a1a 0%%, #f7b733 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #fc4a1a 0%, #f7b733 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">Your clip is trending</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            Your clip <strong>"%s"</strong> is trending on clpr. Good eye.
+            Your clip <strong>"{{.Data.ClipTitle}}"</strong> is trending on clpr. Good eye.
         </p>
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px; border: 2px solid #fc4a1a;">
             <h3 style="margin-top: 0; color: #fc4a1a;">Current stats</h3>
-            <table style="width: 100%%;">
+            <table style="width: 100%;">
                 <tr>
                     <td style="padding: 5px;"><strong>Views:</strong></td>
-                    <td style="padding: 5px; text-align: right;">%v</td>
+                    <td style="padding: 5px; text-align: right;">{{.Data.ViewCount}}</td>
                 </tr>
                 <tr>
                     <td style="padding: 5px;"><strong>Vote score:</strong></td>
-                    <td style="padding: 5px; text-align: right;">%v</td>
+                    <td style="padding: 5px; text-align: right;">{{.Data.VoteScore}}</td>
                 </tr>
                 <tr>
                     <td style="padding: 5px;"><strong>Comments:</strong></td>
-                    <td style="padding: 5px; text-align: right;">%v</td>
+                    <td style="padding: 5px; text-align: right;">{{.Data.CommentCount}}</td>
                 </tr>
             </table>
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #fc4a1a; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Your Trending Clip</a>
+            <a href="{{.Data.ClipURL}}" style="display: inline-block; background: #fc4a1a; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">View Your Trending Clip</a>
         </p>
         
         <div style="background: #d4edda; border-left: 4px solid #28a745; padding: 15px; margin: 20px 0; border-radius: 5px;">
@@ -1244,13 +1276,24 @@ func (s *EmailService) prepareClipTrendingEmail(data map[string]interface{}) (ht
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #fc4a1a; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #fc4a1a; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #fc4a1a; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #fc4a1a; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, clipTitle, viewCount, voteScore, commentCount, clipURL, unsubURL, s.baseURL)
+`))
+
+// prepareClipTrendingEmail prepares clip trending notification email
+func (s *EmailService) prepareClipTrendingEmail(data map[string]interface{}) (html, text string) {
+	clipTitle := notificationLine(data["ClipTitle"])
+	clipURL := data["ClipURL"]
+	viewCount := data["ViewCount"]
+	voteScore := data["VoteScore"]
+	commentCount := data["CommentCount"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlClipTrendingEmail, data)
 
 	text = fmt.Sprintf(`Your clip is trending
 
@@ -1273,16 +1316,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareContentFlaggedEmail prepares content flagged notification email
-func (s *EmailService) prepareContentFlaggedEmail(data map[string]interface{}) (html, text string) {
-	contentType := data["ContentType"]
-	contentTitle := data["ContentTitle"]
-	flagReason := data["FlagReason"]
-	appealURL := data["AppealURL"]
-	guidelinesURL := data["GuidelinesURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlContentFlaggedEmail = template.Must(template.New("ContentFlaggedEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1291,18 +1325,18 @@ func (s *EmailService) prepareContentFlaggedEmail(data map[string]interface{}) (
     <title>Content Flagged for Review</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #f5576c 0%%, #f093fb 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">⚠️ Content Flagged for Review</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            Your %s <strong>"%s"</strong> has been flagged by the community for review.
+            Your {{.Data.ContentType}} <strong>"{{.Data.ContentTitle}}"</strong> has been flagged by the community for review.
         </p>
         
         <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; border-radius: 5px;">
             <p style="margin: 0; color: #856404;">
-                <strong>Reason for Flag:</strong> %s
+                <strong>Reason for Flag:</strong> {{.Data.FlagReason}}
             </p>
         </div>
         
@@ -1312,24 +1346,35 @@ func (s *EmailService) prepareContentFlaggedEmail(data map[string]interface{}) (
                 <li style="margin-bottom: 10px;">Our moderation team will review the content</li>
                 <li style="margin-bottom: 10px;">You'll be notified of the decision within 24-48 hours</li>
                 <li style="margin-bottom: 10px;">If removed, you can appeal the decision</li>
-                <li style="margin-bottom: 10px;">Review our <a href="%s" style="color: #f5576c;">community guidelines</a></li>
+                <li style="margin-bottom: 10px;">Review our <a href="{{.Data.GuidelinesURL}}" style="color: #f5576c;">community guidelines</a></li>
             </ul>
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Submit an Appeal</a>
+            <a href="{{.Data.AppealURL}}" style="display: inline-block; background: #f5576c; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Submit an Appeal</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #f5576c; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #f5576c; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, contentType, contentTitle, flagReason, guidelinesURL, appealURL, unsubURL, s.baseURL)
+`))
+
+// prepareContentFlaggedEmail prepares content flagged notification email
+func (s *EmailService) prepareContentFlaggedEmail(data map[string]interface{}) (html, text string) {
+	contentType := data["ContentType"]
+	contentTitle := notificationLine(data["ContentTitle"])
+	flagReason := data["FlagReason"]
+	appealURL := data["AppealURL"]
+	guidelinesURL := data["GuidelinesURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlContentFlaggedEmail, data)
 
 	text = fmt.Sprintf(`Content Flagged for Review
 
@@ -1353,20 +1398,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareBanSuspensionEmail prepares ban/suspension notification email
-func (s *EmailService) prepareBanSuspensionEmail(data map[string]interface{}) (html, text string) {
-	actionType := data["ActionType"] // "ban" or "suspension"
-	reason := data["Reason"]
-	duration := data["Duration"]
-	appealURL := data["AppealURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	actionTitle := "Account Suspended"
-	if actionType == "ban" {
-		actionTitle = "Account Banned"
-	}
-
-	html = fmt.Sprintf(`
+var htmlBanSuspensionEmail = template.Must(template.New("BanSuspensionEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1375,18 +1407,18 @@ func (s *EmailService) prepareBanSuspensionEmail(data map[string]interface{}) (h
     <title>Account Status Update</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #434343 0%%, #000000 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
-        <h1 style="color: white; margin: 0; font-size: 24px;">🚫 %s</h1>
+    <div style="background: linear-gradient(135deg, #434343 0%, #000000 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+        <h1 style="color: white; margin: 0; font-size: 24px;">🚫 {{if eq .Data.ActionType "ban"}}Account Banned{{else}}Account Suspended{{end}}</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            Your clpr account has been %s due to a violation of our community guidelines.
+            Your clpr account has been {{.Data.ActionType}} due to a violation of our community guidelines.
         </p>
         
         <div style="background: #f8d7da; border-left: 4px solid #dc3545; padding: 15px; margin: 20px 0; border-radius: 5px;">
-            <p style="margin: 0 0 10px 0; color: #721c24;"><strong>Reason:</strong> %s</p>
-            <p style="margin: 0; color: #721c24;"><strong>Duration:</strong> %s</p>
+            <p style="margin: 0 0 10px 0; color: #721c24;"><strong>Reason:</strong> {{.Data.Reason}}</p>
+            <p style="margin: 0; color: #721c24;"><strong>Duration:</strong> {{.Data.Duration}}</p>
         </div>
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px;">
@@ -1400,19 +1432,34 @@ func (s *EmailService) prepareBanSuspensionEmail(data map[string]interface{}) (h
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #dc3545; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Submit an Appeal</a>
+            <a href="{{.Data.AppealURL}}" style="display: inline-block; background: #dc3545; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Submit an Appeal</a>
         </p>
         
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #dc3545; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #dc3545; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #dc3545; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #dc3545; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, actionTitle, actionType, reason, duration, appealURL, unsubURL, s.baseURL)
+`))
+
+// prepareBanSuspensionEmail prepares ban/suspension notification email
+func (s *EmailService) prepareBanSuspensionEmail(data map[string]interface{}) (html, text string) {
+	actionType := data["ActionType"] // "ban" or "suspension"
+	reason := data["Reason"]
+	duration := data["Duration"]
+	appealURL := data["AppealURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	actionTitle := "Account Suspended"
+	if actionType == "ban" {
+		actionTitle = "Account Banned"
+	}
+
+	html = s.renderNotificationHTML(htmlBanSuspensionEmail, data)
 
 	text = fmt.Sprintf(`Account Status Update - %s
 
@@ -1437,16 +1484,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// prepareSecurityAlertEmail prepares security alert email
-func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (html, text string) {
-	deviceName := data["DeviceName"]
-	location := data["Location"]
-	ipAddress := data["IPAddress"]
-	timestamp := data["Timestamp"]
-	secureAccountURL := data["SecureAccountURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlSecurityAlertEmail = template.Must(template.New("SecurityAlertEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1455,7 +1493,7 @@ func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (h
     <title>Security Alert</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #dc3545 0%%, #c82333 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">⚠️ New Login Detected</h1>
     </div>
     
@@ -1466,10 +1504,10 @@ func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (h
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px; border-left: 4px solid #dc3545;">
             <h3 style="margin-top: 0; color: #dc3545;">Login Details</h3>
-            <p style="margin: 5px 0;"><strong>Device:</strong> %s</p>
-            <p style="margin: 5px 0;"><strong>Location:</strong> %s</p>
-            <p style="margin: 5px 0;"><strong>IP Address:</strong> %s</p>
-            <p style="margin: 5px 0;"><strong>Time:</strong> %s</p>
+            <p style="margin: 5px 0;"><strong>Device:</strong> {{.Data.DeviceName}}</p>
+            <p style="margin: 5px 0;"><strong>Location:</strong> {{.Data.Location}}</p>
+            <p style="margin: 5px 0;"><strong>IP Address:</strong> {{.Data.IPAddress}}</p>
+            <p style="margin: 5px 0;"><strong>Time:</strong> {{.Data.Timestamp}}</p>
         </div>
         
         <div style="background: #f8d7da; border-left: 4px solid #dc3545; padding: 15px; margin: 20px 0; border-radius: 5px;">
@@ -1479,7 +1517,7 @@ func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (h
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #dc3545; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Secure My Account</a>
+            <a href="{{.Data.SecureAccountURL}}" style="display: inline-block; background: #dc3545; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Secure My Account</a>
         </p>
         
         <p style="font-size: 14px; color: #666; margin-top: 30px;">
@@ -1489,13 +1527,24 @@ func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (h
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #dc3545; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #dc3545; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #dc3545; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #dc3545; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, deviceName, location, ipAddress, timestamp, secureAccountURL, unsubURL, s.baseURL)
+`))
+
+// prepareSecurityAlertEmail prepares security alert email
+func (s *EmailService) prepareSecurityAlertEmail(data map[string]interface{}) (html, text string) {
+	deviceName := notificationLine(data["DeviceName"])
+	location := data["Location"]
+	ipAddress := data["IPAddress"]
+	timestamp := data["Timestamp"]
+	secureAccountURL := data["SecureAccountURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlSecurityAlertEmail, data)
 
 	text = fmt.Sprintf(`New Login Detected - Security Alert
 
@@ -1521,15 +1570,7 @@ Manage preferences: %s/settings
 	return html, text
 }
 
-// preparePolicyUpdateEmail prepares policy update notification email
-func (s *EmailService) preparePolicyUpdateEmail(data map[string]interface{}) (html, text string) {
-	policyName := data["PolicyName"]
-	changesSummary := data["ChangesSummary"]
-	effectiveDate := data["EffectiveDate"]
-	fullPolicyURL := data["FullPolicyURL"]
-	unsubURL := data["UnsubscribeURL"]
-
-	html = fmt.Sprintf(`
+var htmlPolicyUpdateEmail = template.Must(template.New("PolicyUpdateEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -1538,29 +1579,29 @@ func (s *EmailService) preparePolicyUpdateEmail(data map[string]interface{}) (ht
     <title>Policy Update</title>
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
         <h1 style="color: white; margin: 0; font-size: 24px;">📋 Important Policy Update</h1>
     </div>
     
     <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-            We've made some updates to our <strong>%s</strong> that we want you to know about.
+            We've made some updates to our <strong>{{.Data.PolicyName}}</strong> that we want you to know about.
         </p>
         
         <div style="background: white; padding: 20px; margin: 20px 0; border-radius: 5px; border-left: 4px solid #667eea;">
             <h3 style="margin-top: 0; color: #667eea;">What Changed</h3>
-            <p style="margin: 0; white-space: pre-line;">%s</p>
+            <p style="margin: 0; white-space: pre-line;">{{.Data.ChangesSummary}}</p>
         </div>
         
         <div style="background: #d1ecf1; border-left: 4px solid #0c5460; padding: 15px; margin: 20px 0; border-radius: 5px;">
             <p style="margin: 0; color: #0c5460;">
-                <strong>Effective Date:</strong> %s<br>
+                <strong>Effective Date:</strong> {{.Data.EffectiveDate}}<br>
                 These changes will take effect on the date shown above. By continuing to use clpr, you agree to these updated terms.
             </p>
         </div>
         
         <p style="text-align: center; margin: 30px 0;">
-            <a href="%s" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Read Full Policy</a>
+            <a href="{{.Data.FullPolicyURL}}" style="display: inline-block; background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">Read Full Policy</a>
         </p>
         
         <p style="font-size: 14px; color: #666; margin-top: 30px;">
@@ -1570,13 +1611,23 @@ func (s *EmailService) preparePolicyUpdateEmail(data map[string]interface{}) (ht
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         
         <p style="font-size: 12px; color: #999; text-align: center;">
-            <a href="%s" style="color: #667eea; text-decoration: none;">Unsubscribe</a> | 
-            <a href="%s/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
+            <a href="{{.Data.UnsubscribeURL}}" style="color: #667eea; text-decoration: none;">Unsubscribe</a> |
+            <a href="{{.BaseURL}}/settings" style="color: #667eea; text-decoration: none;">Manage Preferences</a>
         </p>
     </div>
 </body>
 </html>
-`, policyName, changesSummary, effectiveDate, fullPolicyURL, unsubURL, s.baseURL)
+`))
+
+// preparePolicyUpdateEmail prepares policy update notification email
+func (s *EmailService) preparePolicyUpdateEmail(data map[string]interface{}) (html, text string) {
+	policyName := data["PolicyName"]
+	changesSummary := data["ChangesSummary"]
+	effectiveDate := data["EffectiveDate"]
+	fullPolicyURL := data["FullPolicyURL"]
+	unsubURL := data["UnsubscribeURL"]
+
+	html = s.renderNotificationHTML(htmlPolicyUpdateEmail, data)
 
 	text = fmt.Sprintf(`Important Policy Update
 

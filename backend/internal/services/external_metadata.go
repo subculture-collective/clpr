@@ -41,10 +41,22 @@ func NewExternalMetadataFetcher(client *http.Client) ExternalMetadataFetcher {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	return &httpExternalMetadataFetcher{client: client}
+	// Provider redirects are outside the canonical URL selected by the detector.
+	// Copy the client so this policy doesn't affect other users of its transport.
+	bounded := *client
+	bounded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &httpExternalMetadataFetcher{client: &bounded}
 }
 
 func (f *httpExternalMetadataFetcher) Fetch(ctx context.Context, source DetectedSource) (ExternalMetadata, error) {
+	// Rebuild the destination from known provider origins even when callers
+	// supply a DetectedSource directly. Only the path and clip ID vary.
+	pageURL := firstNonEmpty(source.NormalizedURL, source.RawURL)
+	canonical, err := DetectClipSource(pageURL)
+	if err != nil || canonical.Platform != source.Platform {
+		return ExternalMetadata{}, fmt.Errorf("invalid metadata provider URL")
+	}
+	source = canonical
 	switch source.Platform {
 	case SourcePlatformYouTube, SourcePlatformYouTubeShorts:
 		return f.fetchYouTube(ctx, source)
@@ -65,18 +77,7 @@ func (f *httpExternalMetadataFetcher) fetchYouTube(ctx context.Context, source D
 
 func (f *httpExternalMetadataFetcher) fetchYouTubeOEmbed(ctx context.Context, source DetectedSource) (ExternalMetadata, error) {
 	pageURL := source.NormalizedURL
-	if pageURL == "" {
-		pageURL = source.RawURL
-	}
-	if pageURL == "" {
-		return ExternalMetadata{}, fmt.Errorf("missing source url")
-	}
-
-	requestURL, err := buildOEmbedURL(pageURL)
-	if err != nil {
-		return ExternalMetadata{}, err
-	}
-
+	requestURL := "https://www.youtube.com/oembed?format=json&url=" + url.QueryEscape(pageURL)
 	body, err := f.fetchBody(ctx, requestURL)
 	if err != nil {
 		return ExternalMetadata{}, err
@@ -104,13 +105,6 @@ func (f *httpExternalMetadataFetcher) fetchYouTubeOEmbed(ctx context.Context, so
 
 func (f *httpExternalMetadataFetcher) fetchOpenGraph(ctx context.Context, source DetectedSource) (ExternalMetadata, error) {
 	pageURL := source.NormalizedURL
-	if pageURL == "" {
-		pageURL = source.RawURL
-	}
-	if pageURL == "" {
-		return ExternalMetadata{}, fmt.Errorf("missing source url")
-	}
-
 	body, err := f.fetchBody(ctx, pageURL)
 	if err != nil {
 		return ExternalMetadata{
@@ -176,20 +170,6 @@ func (f *httpExternalMetadataFetcher) fetchBody(ctx context.Context, rawURL stri
 	}
 
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-}
-
-func buildOEmbedURL(pageURL string) (string, error) {
-	parsed, err := url.Parse(pageURL)
-	if err != nil {
-		return "", err
-	}
-
-	oembedURL := &url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: "/oembed"}
-	query := oembedURL.Query()
-	query.Set("url", pageURL)
-	query.Set("format", "json")
-	oembedURL.RawQuery = query.Encode()
-	return oembedURL.String(), nil
 }
 
 func extractOEmbedEmbedURL(htmlSnippet string) string {

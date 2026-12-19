@@ -158,6 +158,32 @@ func TestLoginSessionRejectsBannedUsers(t *testing.T) {
 	}
 }
 
+func TestLogoutClearsLoginCookies(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, mode := range []string{gin.ReleaseMode, gin.DebugMode} {
+		t.Run(mode, func(t *testing.T) {
+			cfg := &config.Config{}
+			cfg.Server.GinMode = mode
+			handler := &AuthHandler{cfg: cfg}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+			handler.Logout(c)
+			if w.Code != http.StatusOK {
+				t.Fatalf("logout status = %d, want %d", w.Code, http.StatusOK)
+			}
+
+			cookies := responseCookies(w)
+			for _, name := range []string{"access_token", "refresh_token", mfaChallengeCookie} {
+				cookie := cookies[name]
+				if cookie == nil || cookie.Value != "" || cookie.MaxAge >= 0 || cookie.Path != "/" || cookie.Domain != "" || !cookie.HttpOnly || cookie.Secure != (mode == gin.ReleaseMode) {
+					t.Errorf("logout cookie %s = %+v, want expired HttpOnly cookie with Secure=%t", name, cookie, mode == gin.ReleaseMode)
+				}
+			}
+		})
+	}
+}
+
 type fakeLoginVerifier struct {
 	totp          string
 	backup        string

@@ -4,9 +4,24 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
+
+// Route genuine provider URLs to a local test server at the transport layer.
+type metadataTestTransport struct{ target *url.URL }
+
+func (tr metadataTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	req := r.Clone(r.Context())
+	req.URL.Scheme, req.URL.Host = tr.target.Scheme, tr.target.Host
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func metadataClient(server *httptest.Server) *http.Client {
+	target, _ := url.Parse(server.URL)
+	return &http.Client{Transport: metadataTestTransport{target}}
+}
 
 func TestExternalMetadataFetcher_YouTubeOEmbed(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -23,10 +38,10 @@ func TestExternalMetadataFetcher_YouTubeOEmbed(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewExternalMetadataFetcher(server.Client())
+	fetcher := NewExternalMetadataFetcher(metadataClient(server))
 	metadata, err := fetcher.Fetch(context.Background(), DetectedSource{
-		RawURL:        server.URL + "/watch?v=abc123",
-		NormalizedURL: server.URL + "/watch?v=abc123",
+		RawURL:        "https://www.youtube.com/watch?v=abc123",
+		NormalizedURL: "https://www.youtube.com/watch?v=abc123",
 		Platform:      SourcePlatformYouTube,
 		SourceType:    SourceTypeExternal,
 		SourceID:      "abc123",
@@ -78,10 +93,10 @@ func TestExternalMetadataFetcher_YouTubeShortsFallsBackToOpenGraph(t *testing.T)
 	}))
 	defer server.Close()
 
-	fetcher := NewExternalMetadataFetcher(server.Client())
+	fetcher := NewExternalMetadataFetcher(metadataClient(server))
 	metadata, err := fetcher.Fetch(t.Context(), DetectedSource{
-		RawURL:        server.URL + "/shorts/abc123",
-		NormalizedURL: server.URL + "/shorts/abc123",
+		RawURL:        "https://www.youtube.com/shorts/abc123",
+		NormalizedURL: "https://www.youtube.com/shorts/abc123",
 		Platform:      SourcePlatformYouTubeShorts,
 		SourceType:    SourceTypeExternal,
 		SourceID:      "abc123",
@@ -99,7 +114,7 @@ func TestExternalMetadataFetcher_YouTubeShortsFallsBackToOpenGraph(t *testing.T)
 	if !strings.HasSuffix(metadata.ThumbnailURL, "/thumb.jpg") {
 		t.Fatalf("ThumbnailURL = %q, want thumbnail path", metadata.ThumbnailURL)
 	}
-	if metadata.EmbedURL != server.URL+"/shorts/abc123" {
+	if metadata.EmbedURL != "https://www.youtube.com/shorts/abc123" {
 		t.Fatalf("EmbedURL = %q, want canonical shorts URL", metadata.EmbedURL)
 	}
 	if metadata.DurationVerified {
@@ -113,8 +128,8 @@ func TestExternalMetadataFetcher_KickAndTikTokOpenGraphFallback(t *testing.T) {
 		path     string
 		platform SourcePlatform
 	}{
-		{name: "kick", path: "/creator?clip=123", platform: SourcePlatformKick},
-		{name: "tiktok", path: "/@creator/video/123456789", platform: SourcePlatformTikTok},
+		{name: "kick", path: "https://kick.com/creator?clip=123", platform: SourcePlatformKick},
+		{name: "tiktok", path: "https://www.tiktok.com/@creator/video/123456789", platform: SourcePlatformTikTok},
 	}
 
 	for _, tt := range tests {
@@ -131,10 +146,10 @@ func TestExternalMetadataFetcher_KickAndTikTokOpenGraphFallback(t *testing.T) {
 			}))
 			defer server.Close()
 
-			fetcher := NewExternalMetadataFetcher(server.Client())
+			fetcher := NewExternalMetadataFetcher(metadataClient(server))
 			metadata, err := fetcher.Fetch(context.Background(), DetectedSource{
-				RawURL:        server.URL + tt.path,
-				NormalizedURL: server.URL + tt.path,
+				RawURL:        tt.path,
+				NormalizedURL: tt.path,
 				Platform:      tt.platform,
 				SourceType:    SourceTypeExternal,
 				SourceID:      "123",
@@ -162,5 +177,35 @@ func TestExternalMetadataFetcher_KickAndTikTokOpenGraphFallback(t *testing.T) {
 				t.Fatalf("Raw missing open_graph payload: %#v", metadata.Raw)
 			}
 		})
+	}
+}
+
+func TestExternalMetadataProviderBoundary(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/creator" {
+			t.Errorf("unexpected metadata request to %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, "https://other.example/redirect", http.StatusFound)
+	}))
+	defer server.Close()
+
+	client := metadataClient(server)
+	fetcher := NewExternalMetadataFetcher(client)
+	if client.CheckRedirect != nil {
+		t.Fatal("fetcher changed the shared client")
+	}
+	_, err := fetcher.Fetch(t.Context(), DetectedSource{Platform: SourcePlatformKick, NormalizedURL: "https://other.example/item"})
+	if err == nil {
+		t.Fatal("expected a provider mismatch to be rejected")
+	}
+	source, err := DetectClipSource("https://kick.com/creator?clip=123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := fetcher.Fetch(t.Context(), source)
+	if err != nil || meta.Raw["error"] == nil {
+		t.Fatal("expected the provider redirect to use the existing metadata fallback")
 	}
 }
