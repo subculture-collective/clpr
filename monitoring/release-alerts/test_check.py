@@ -49,6 +49,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_POST(self):
+        assert self.headers["User-Agent"] == "clpr-release-alerts/1"
         self.notices.append(
             (
                 self.headers["Title"],

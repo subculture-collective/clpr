@@ -59,6 +59,9 @@ def fresh(now, timestamp, seconds):
     return timestamp > 0 and now - timestamp <= seconds
 
 
+# Cloudflare refuses urllib's default agent with error 1010.
+USER_AGENT = "clpr-release-alerts/1"
+
 API_ALERTS = {
     "sustained_5xx",
     "repeated_restart",
@@ -205,7 +208,11 @@ def read_metrics(url: str, token_file: Path | None):
 
 
 def notify(url: str, token_file: Path | None, event):
-    headers = {"Content-Type": "text/plain", "Title": f"CLPR {event['status']}"}
+    headers = {
+        "Content-Type": "text/plain",
+        "Title": f"CLPR {event['status']}",
+        "User-Agent": USER_AGENT,
+    }
     if token_file:
         token = token_file.read_text(encoding="utf-8").strip()
         if not token:
@@ -224,7 +231,8 @@ def heartbeat(url_file: Path):
     if not url:
         raise SystemExit("Kuma heartbeat URL file is empty")
     with urllib.request.build_opener(NoRedirect).open(
-        urllib.request.Request(url, method="GET"), timeout=10
+        urllib.request.Request(url, method="GET", headers={"User-Agent": USER_AGENT}),
+        timeout=10,
     ) as response:
         if response.status // 100 != 2:
             raise SystemExit(f"Kuma heartbeat returned HTTP {response.status}")
