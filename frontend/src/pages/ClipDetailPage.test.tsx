@@ -20,7 +20,9 @@ vi.mock('../components', async () => {
         Spinner: () => <div role='progressbar' />,
         CommentSection: () => null,
         SEO: () => null,
-        VideoPlayer: () => <div data-testid='player' />,
+        VideoPlayer: ({ onPlayRequest }: { onPlayRequest?: () => void }) => (
+            <button data-testid='player' onClick={onPlayRequest}>Play clip</button>
+        ),
         TheatreMode: ({ captionsUrl, captionsLanguage }: { captionsUrl?: string; captionsLanguage?: string }) => (
             <div data-testid='theatre' data-captions={captionsUrl ?? ''} data-captions-lang={captionsLanguage ?? ''} />
         ),
@@ -168,8 +170,9 @@ describe('ClipDetailPage', () => {
         expect(views).toHaveAttribute('title', expect.stringContaining('The player shows the live count'));
     });
 
-    it('records an embed view for each clip when moving between clips', async () => {
+    it('records Twitch play requests without counting page visits or claiming completion', async () => {
         isAuthenticatedMock.mockReturnValue(true);
+        const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { has_progress: false, completed: false } });
         const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
         useClipByIdMock.mockImplementation((id: string) => ({ data: { ...clip, id }, isLoading: false, error: null, refetch: vi.fn() }));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -183,10 +186,29 @@ describe('ClipDetailPage', () => {
             </QueryClientProvider>,
         );
 
+        expect(post).not.toHaveBeenCalledWith('/watch-history', expect.anything());
+        await userEvent.click(screen.getByRole('button', { name: 'Play clip' }));
         await userEvent.click(screen.getByRole('link', { name: 'Next clip' }));
+        expect(post).toHaveBeenCalledTimes(1);
+        await userEvent.click(screen.getByRole('button', { name: 'Play clip' }));
+        expect(post).toHaveBeenLastCalledWith('/watch-history', expect.objectContaining({ progress_seconds: 0 }));
 
         const viewed = post.mock.calls.filter(([url]) => url === '/watch-history').map(([, body]) => (body as { clip_id: string }).clip_id);
         expect(viewed).toEqual(['clip-1', 'clip-2']);
+        get.mockRestore();
+        post.mockRestore();
+    });
+
+    it('keeps the existing resume position when playing a Twitch clip again', async () => {
+        isAuthenticatedMock.mockReturnValue(true);
+        const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { has_progress: true, progress_seconds: 17 } });
+        const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+        useClipByIdMock.mockReturnValue({ data: clip, isLoading: false, error: null, refetch: vi.fn() });
+        renderClip(clip.id);
+        await userEvent.click(screen.getByRole('button', { name: 'Play clip' }));
+        expect(get).toHaveBeenCalledWith('/clips/clip-1/progress');
+        expect(post).not.toHaveBeenCalled();
+        get.mockRestore();
         post.mockRestore();
     });
 

@@ -6,7 +6,7 @@ const clipTitle = process.env.PLAYWRIGHT_CANDIDATE_CLIP_TITLE!;
 const searchQuery = process.env.PLAYWRIGHT_CANDIDATE_SEARCH_QUERY!;
 
 async function expectNoSeriousAxeViolations(page: Page) {
-    await page.addScriptTag({ content: axe.source });
+    await page.evaluate(axe.source);
     const violations = await page.evaluate(async () => {
         const result = await window.axe.run(document, {
             runOnly: {

@@ -153,7 +153,7 @@ export function ConsentBanner({ className }: ConsentBannerProps) {
               <h2 id="consent-banner-title" className="text-base md:text-lg font-semibold mb-1">
                 Privacy & Cookie Preferences
               </h2>
-              <p id="consent-banner-description" className="text-xs md:text-sm text-muted-foreground">
+              <p id="consent-banner-description" className="text-xs md:min-h-10 md:text-sm text-muted-foreground">
                 Choose whether clpr may use optional cookies to remember your preferences and measure site usage.{' '}
                 <Link to="/privacy" className="font-semibold text-violet-300 underline underline-offset-2">
                   Privacy Policy

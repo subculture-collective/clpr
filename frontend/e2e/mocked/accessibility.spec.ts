@@ -218,6 +218,10 @@ test('clip details use the full phone width when it fits the player', async ({ p
     await expect(page.locator('iframe[src*="twitch.tv/embed"]')).toHaveCount(0);
     await page.setViewportSize({ width: 400, height: 844 });
     const frame = page.locator('iframe[src*="twitch.tv/embed"]');
+    const play = page.getByRole('button', { name: /play .* with twitch/i });
+    await expect(play).toBeVisible();
+    await expect(frame).toHaveCount(0);
+    await play.click();
     await expect(frame).toBeVisible();
     const box = await frame.boundingBox();
     expect(box?.width).toBe(400);

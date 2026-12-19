@@ -22,7 +22,6 @@ import { apiClient } from '@/lib/api';
 import { ShareButton } from '@/components/clip/ShareButton';
 import { CountdownFeatures } from '@/components/countdown/CountdownFeatures';
 import { TagList } from '@/components/tag/TagList';
-import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { topicApi } from '@/lib/topic-api';
 import { getErrorMessage, isNotFoundError } from '@/lib/error-utils';
@@ -62,24 +61,23 @@ export function ClipDetailPage() {
         enabled: isAuthenticated && !!clip?.video_url,
     });
 
-    // For iframe-only clips (no video_url), record a basic "viewed" entry
-    // since Twitch embeds don't expose playback events per TOS
-    // Keyed by clip id: the route component stays mounted when moving
-    // between clips, so a boolean would skip every clip after the first.
-    const viewRecordedFor = useRef<string | null>(null);
-    useEffect(() => {
-        if (!isAuthenticated || !clip || clip.video_url || viewRecordedFor.current === clip.id)
-            return;
-        viewRecordedFor.current = clip.id;
-        apiClient.post('/watch-history', {
-            clip_id: clip.id,
-            progress_seconds: Math.floor(clip.duration || 0),
-            duration_seconds: Math.floor(clip.duration || 30),
-            session_id: `embed_${Date.now()}`,
-        }).catch(() => {
-            /* ignore */
-        });
-    }, [isAuthenticated, clip]);
+    // The iframe cannot report progress. Record the request without marking
+    // the entire clip watched just because someone opened a shared link.
+    const recordPlayRequest = async () => {
+        if (!isAuthenticated || !clip) return;
+        try {
+            const { data } = await apiClient.get(`/clips/${clip.id}/progress`);
+            if (data.has_progress || data.completed) return;
+            await apiClient.post('/watch-history', {
+                clip_id: clip.id,
+                progress_seconds: 0,
+                duration_seconds: Math.max(1, Math.floor(clip.duration || 30)),
+                session_id: `embed_${Date.now()}`,
+            });
+        } catch {
+            // History is optional. Keep playback available when it is offline.
+        }
+    };
 
     const clipUrl = clip ? `${window.location.origin}/clip/${clip.id}` : '';
     // Show ban message if user is banned (before clip loading checks)
@@ -255,6 +253,9 @@ export function ClipDetailPage() {
                             onEnded={recordProgressOnPause}
                         />
                     :   <VideoPlayer
+                            key={clip.id}
+                            startOnClick
+                            onPlayRequest={recordPlayRequest}
                             clipId={clip.id}
                             title={clip.title}
                             embedUrl={clip.embed_url}
