@@ -115,6 +115,11 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Only the publisher holding the advisory lock needs the larger hash
+	// aggregates. Keep the request pool's memory settings unchanged.
+	if _, err = tx.Exec(ctx, "SET LOCAL work_mem = '48MB'"); err != nil {
+		return err
+	}
 	// Compute all windows once. Keep the aggregation and each period's
 	// foreign-key checks in separate statements under the same snapshot
 	// and deadline. Readers still see either the entire generation or none.
@@ -126,31 +131,50 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
  interior AS (SELECT (SELECT interior_start FROM windows WHERE period='hour') AS hour_start,
  (SELECT interior_start FROM windows WHERE period='day') AS day_start,
  (SELECT interior_start FROM windows WHERE period='week') AS week_start,
- (SELECT interior_start FROM windows WHERE period='month') AS month_start,
- (SELECT interior_start FROM windows WHERE period='year') AS year_start,
- date_trunc('hour',now(),'UTC') AS end_at),
+ (SELECT interior_start FROM windows WHERE period='month') AS month_start),
  hourly AS (
- -- One pass over complete hours: every window's interior total per clip.
+ -- Keep the year bound visible to the planner. An initplan parameter made
+ -- it estimate a small range and sort millions of rows from an index scan.
  SELECT h.clip_id,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.hour_start) AS hour_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.day_start) AS day_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.week_start) AS week_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) FILTER (WHERE h.bucket_start>=i.month_start) AS month_score,
  sum(h.view_gain+2*h.vote_gain+3*h.comment_gain+2*h.favorite_gain) AS year_score
- FROM interior i JOIN clip_engagement_hourly h ON h.bucket_start>=i.year_start AND h.bucket_start<i.end_at
+ FROM interior i JOIN clip_engagement_hourly h ON h.bucket_start>=date_trunc('hour',now()-interval '365 days','UTC')+interval '1 hour'
+ AND h.bucket_start<date_trunc('hour',now(),'UTC')
  GROUP BY h.clip_id),
  contributions AS (
  SELECT p.period,h.clip_id,p.score FROM hourly h
  CROSS JOIN LATERAL (VALUES ('hour',h.hour_score),('day',h.day_score),('week',h.week_score),('month',h.month_score),('year',h.year_score)) AS p(period,score)
  WHERE p.score IS NOT NULL
  UNION ALL
- -- Observations only matter where they overlap a window's partial first or last hour.
- SELECT w.period,o.clip_id,o.view_gain * (
- GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,w.interior_start)-GREATEST(o.interval_start,w.start_at))))+
- GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,now())-GREATEST(o.interval_start,w.interior_end)))))
+ -- Current hour. Only observations ending this hour or later can contribute.
+ SELECT w.period,o.clip_id,o.view_gain *
+ GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,now())-GREATEST(o.interval_start,w.interior_end))))
  /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
- FROM windows w JOIN clip_view_observations o ON o.observed_at>w.start_at AND o.interval_start<now() AND o.view_gain>0
- AND (o.interval_start<w.interior_start OR o.observed_at>w.interior_end)
+ FROM windows w JOIN clip_view_observations o ON o.observed_at>date_trunc('hour',now(),'UTC')
+ WHERE o.interval_start<now() AND o.view_gain>0
+ UNION ALL
+ -- First partial hour, including observations ending exactly on the hour.
+ SELECT w.period,o.clip_id,o.view_gain *
+ EXTRACT(EPOCH FROM (o.observed_at-GREATEST(o.interval_start,w.start_at)))
+ /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
+ FROM windows w JOIN clip_view_observations o
+ ON o.observed_at>w.start_at AND o.observed_at<=w.interior_start
+ WHERE o.view_gain>0
+ UNION ALL
+ -- A clip has at most one observation spanning the end of that first hour.
+ -- Every positive overlap produced an hourly row. Seek only those clips.
+ SELECT w.period,h.clip_id,o.view_gain *
+ EXTRACT(EPOCH FROM (w.interior_start-GREATEST(o.interval_start,w.start_at)))
+ /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
+ FROM windows w JOIN clip_engagement_hourly h
+ ON h.bucket_start=w.interior_start-interval '1 hour' AND h.view_gain>0
+ CROSS JOIN LATERAL (
+ SELECT interval_start,observed_at,view_gain FROM clip_view_observations
+ WHERE clip_id=h.clip_id AND observed_at>w.interior_start ORDER BY observed_at LIMIT 1
+ ) o WHERE o.view_gain>0 AND o.interval_start<w.interior_start
  UNION ALL
  SELECT w.period,e.clip_id,e.score_delta FROM windows w JOIN clip_local_engagement e
  ON e.occurred_at>=w.start_at AND e.occurred_at<now()
