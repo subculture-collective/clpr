@@ -224,6 +224,22 @@ func TestAnalyzeClipThumbnail_DefersProviderAfterTransientOutage(t *testing.T) {
 	assert.True(t, svc.Operational(), "an expired transient pause must reopen automatically")
 }
 
+func TestAnalyzeClipThumbnail_RepeatAbortDoesNotPauseProvider(t *testing.T) {
+	thumbnailURL := testThumbnailDataURL
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":{"message":"prediction aborted, token repeat limit reached","type":"api_error"}}`, http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	svc := newTestThumbnailService("ffmpeg", t.TempDir(), "test-api-key", server.URL, "vision-model", true)
+	clip := &models.Clip{Title: "clip", ThumbnailURL: &thumbnailURL}
+
+	_, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "status 500")
+	assert.True(t, svc.Operational(), "one looping clip must not pause tagging for the rest of the queue")
+}
+
 func TestThumbnailDataURLRejectsNonTwitchRemoteHost(t *testing.T) {
 	svc := newTestThumbnailService("ffmpeg", t.TempDir(), "test-api-key", "https://vision.invalid", "vision-model", true)
 	_, err := svc.fetchThumbnailDataURL(context.Background(), "https://example.com/image.jpg")

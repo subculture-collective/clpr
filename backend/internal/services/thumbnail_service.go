@@ -34,6 +34,10 @@ var ErrVisionProviderPaused = errors.New("vision provider is paused")
 const defaultVisionProviderBackoff = 15 * time.Minute
 const maxThumbnailBytes = 512 << 10
 
+// ollamaRepeatAbort is the message Ollama sends with a 500 when it stops a
+// generation that keeps repeating one token.
+const ollamaRepeatAbort = "token repeat limit reached"
+
 type visionProviderFailure struct {
 	statusCode int
 	retryable  bool
@@ -552,6 +556,12 @@ func (ts *ThumbnailService) handleProviderResponseFailure(resp *http.Response, b
 		statusCode: resp.StatusCode,
 		retryable:  retryable,
 		message:    message,
+	}
+	if strings.Contains(message, ollamaRepeatAbort) {
+		// The provider is healthy; this clip's prompt made the model loop.
+		// Pausing would put the same clip back at the head of the queue after
+		// every pause, so let it use up its own attempts instead.
+		return failure
 	}
 	retryAfter := time.Duration(0)
 	if retryable {
