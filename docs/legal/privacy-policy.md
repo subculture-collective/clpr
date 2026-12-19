@@ -1,6 +1,6 @@
 ---
 title: "Privacy Policy"
-summary: "**Last Updated:** December 11, 2025"
+summary: "**Last Updated:** December 19, 2026"
 tags: ["legal"]
 area: "legal"
 status: "stable"
@@ -11,7 +11,7 @@ last_reviewed: 2026-01-29
 
 # Privacy Policy
 
-**Last Updated:** December 11, 2025
+**Last Updated:** December 19, 2026
 **Effective Date:** December 11, 2025
 
 <!--

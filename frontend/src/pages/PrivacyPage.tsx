@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Container, Card, CardBody, SEO } from '../components';
 
 export function PrivacyPage() {
-  const lastUpdated = 'August 11, 2026';
+  const lastUpdated = 'December 19, 2026';
 
   return (
     <>
