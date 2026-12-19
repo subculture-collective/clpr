@@ -49,6 +49,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_POST(self):
+        assert self.headers["User-Agent"] == "clpr-release-alerts/1"
         self.notices.append(
             (
                 self.headers["Title"],
@@ -152,6 +153,18 @@ with tempfile.TemporaryDirectory() as directory:
         + 'clpr_countdown_edition_overdue_seconds{stage="rendered",series="a"} 6000\nclpr_countdown_edition_overdue_seconds{stage="rendered",series="b"} 6000\n'
     )
     assert not check(8002, body)
+    # Job gauges are absent after an API restart until each job runs again. Time
+    # them from the restart, and still report a job that never runs.
+    restarted = "\n".join(
+        line
+        for line in fresh(8100)
+        .replace("process_start_time_seconds 10", "process_start_time_seconds 8100")
+        .splitlines()
+        if not line.startswith("job_last_success")
+    )
+    assert not check(8110, restarted)
+    assert check(9001, restarted) == {"stale_engagement_publish"}
+    assert not check(9002, fresh(9002))
     events = [json.loads(line) for line in (root / "outbox").read_text().splitlines()]
     alerts = {
         "api_scrape_failed",

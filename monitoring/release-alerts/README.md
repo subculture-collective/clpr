@@ -11,7 +11,8 @@ repeated API starts, stale or repeatedly failing
 trending, hot-score, tag-promotion and engagement-publish jobs, countdown
 worker freshness and missed countdown editions. A failed API or countdown scrape becomes
 its own alert and retains related active alerts until that endpoint recovers.
-Repeated job failures accumulate until the next successful job run. A separate Kuma push monitor can detect when successful evaluations stop.
+Repeated job failures accumulate until the next successful job run. After an API
+restart, a job is stale only once its usual window has passed since the restart. A separate Kuma push monitor can detect when successful evaluations stop.
 
 ## Local verification
 
