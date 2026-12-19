@@ -1,11 +1,46 @@
 #!/usr/bin/env python3
 """Check the candidate's actual HTTP bytes before signing or publication."""
+from html.parser import HTMLParser
 import json
 from pathlib import PurePosixPath
 import re
 import subprocess
 import sys
 import time
+
+
+class MetadataParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.values = {}
+
+    def handle_starttag(self, tag, attrs):
+        # HTML keeps the first value when an attribute appears more than once.
+        attrs = dict(reversed(attrs))
+        if tag == 'head':
+            self.in_head = True
+        elif self.in_head and tag == 'link' and attrs.get('rel') == 'canonical':
+            self.values.setdefault(('rel', 'canonical'), []).append(attrs.get('href'))
+        elif self.in_head and tag == 'meta':
+            for attr in ('property', 'name'):
+                if attr in attrs:
+                    self.values.setdefault((attr, attrs[attr]), []).append(attrs.get('content'))
+
+    def handle_endtag(self, tag):
+        if tag == 'head':
+            self.in_head = False
+
+
+def check_public_metadata(body, path):
+    parser = MetadataParser()
+    parser.feed(body.decode('utf-8'))
+    parser.close()
+    url = 'https://clpr.tv' + path
+    expected = {('rel', 'canonical'): url, ('property', 'og:url'): url,
+                ('property', 'og:site_name'): 'clpr', ('name', 'twitter:card'): 'summary_large_image'}
+    for (attr, key), value in expected.items():
+        assert parser.values.get((attr, key)) == [value], f'{path}: expected one {key} with value {value}'
 
 
 def run(args):
@@ -75,11 +110,11 @@ def main():
                 continue
             body, _ = fetch(path)
             assert body == run(['docker', 'exec', container, 'cat', filename]), path
+            if relative in aliases:
+                check_public_metadata(body, path)
             assets += 1
 
         assert assets > 10 and internal_pages == len(aliases)
-        root, _ = fetch('/')
-        assert b'https://clpr.tv/' in root and b'og:site_name' in root and b'summary_large_image' in root
         fetch('/.clpr-ci-unrecognized', 404)
         fetch('/50x.html', 404)
         print(json.dumps({'result': 'PASS', 'source_commit': revision, 'image': info['Id'],

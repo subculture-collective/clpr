@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"git.subcult.tv/subculture-collective/clpr/internal/models"
 )
 
 // TestEmailServiceCreation tests that the email service can be created
@@ -1352,4 +1352,38 @@ func TestPrepareExportFailedEmail(t *testing.T) {
 	assert.Contains(t, textBody, "TestUser")
 	assert.Contains(t, textBody, "Failed to retrieve clips: database connection timeout")
 	assert.Contains(t, textBody, "January 15, 2024 at 2:30 PM")
+}
+
+func TestNotificationHTMLKeepsUserTextSeparateFromMarkup(t *testing.T) {
+	service := &EmailService{baseURL: "https://clpr.tv"}
+	fields := map[string]any{
+		"AuthorName":     "Tom & Amy",
+		"ClipTitle":      "A <strong>game</strong>",
+		"CommentPreview": "A <b>comment</b>",
+		"ClipURL":        "https://clpr.tv/clip/demo?a=1&b=2",
+		"UnsubscribeURL": "https://clpr.tv/preferences",
+	}
+	for _, prepare := range []func(map[string]any) (string, string){service.prepareReplyEmail, service.prepareMentionEmail} {
+		body, plain := prepare(fields)
+		assert.Contains(t, body, "Tom &amp; Amy")
+		assert.Contains(t, body, "A &lt;strong&gt;game&lt;/strong&gt;")
+		assert.Contains(t, body, "A &lt;b&gt;comment&lt;/b&gt;")
+		assert.Contains(t, body, `href="https://clpr.tv/clip/demo?a=1&amp;b=2"`)
+		assert.Contains(t, plain, "Tom & Amy")
+		assert.Contains(t, plain, "https://clpr.tv/clip/demo?a=1&b=2")
+	}
+	fields["AuthorName"] = "Tom\r\nSmith"
+	fields["CommentPreview"] = "First\nSecond"
+	_, text := service.prepareMentionEmail(fields)
+	assert.Contains(t, text, "Tom Smith")
+	assert.Contains(t, text, "First Second")
+	fields["ClipURL"] = "unknown:untrusted"
+	body, _ := service.prepareReplyEmail(fields)
+	assert.NotContains(t, body, `href="unknown:`)
+}
+
+func TestEmailRejectsMultilineHeadersBeforeSend(t *testing.T) {
+	service := NewEmailService(&EmailConfig{SandboxMode: true, FromEmail: "sender@example.com"}, nil, nil)
+	_, err := service.sendViaSendGrid("reader@example.com", "First line\r\nSecond line", "<p>hi</p>", "hi")
+	assert.Error(t, err)
 }

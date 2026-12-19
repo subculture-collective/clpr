@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { globSync } = require('glob');
+const markdown = require('markdown-it')({ html: true });
 
 const root = process.cwd();
 const files = globSync(['README.md', 'docs/**/*.md'], { cwd: root, nodir: true });
@@ -11,23 +12,31 @@ function stripFencedCode(contents) {
 }
 
 function slugHeadings(contents) {
-	contents = stripFencedCode(contents);
   const anchors = new Set();
   const occurrences = new Map();
-  for (const line of contents.split(/\r?\n/)) {
-    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
-    if (!heading) continue;
-    const base = heading[1]
+  const tokens = markdown.parse(contents, {});
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index].type !== 'heading_open') continue;
+    const headingText = tokens[index + 1].children
+      .filter(token => token.type === 'text' || token.type === 'code_inline')
+      .map(token => token.content)
+      .join('');
+    const base = headingText
       .toLowerCase()
-      .replace(/<[^>]+>/g, '')
-      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\s-]/gu, '')
       .trim()
       .replace(/\s/g, '-');
-    const count = occurrences.get(base) || 0;
-    anchors.add(count === 0 ? base : `${base}-${count}`);
+    if (!base) continue;
+    let count = occurrences.get(base) || 0;
+    let slug = count === 0 ? base : `${base}-${count}`;
+    while (anchors.has(slug)) {
+      count++;
+      slug = `${base}-${count}`;
+    }
+    anchors.add(slug);
     occurrences.set(base, count + 1);
   }
-  for (const match of contents.matchAll(/<a\s+(?:name|id)=["']([^"']+)["']/gi)) anchors.add(match[1]);
+  for (const match of stripFencedCode(contents).matchAll(/<a\s+(?:name|id)=["']([^"']+)["']/gi)) anchors.add(match[1]);
   return anchors;
 }
 

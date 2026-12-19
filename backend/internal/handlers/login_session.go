@@ -96,7 +96,7 @@ func (s *loginSession) begin(c *gin.Context, user *models.User) (loginOutcome, s
 		}
 		// Drop any earlier session in this browser, so the pending sign-in
 		// cannot ride on another account's cookies.
-		clearSessionCookies(c)
+		clearSessionCookies(c, s.cfg)
 		s.setChallengeCookie(c, token)
 		return loginMFARequired, sessionTokens{}, nil
 	}
@@ -104,7 +104,7 @@ func (s *loginSession) begin(c *gin.Context, user *models.User) (loginOutcome, s
 	if err != nil {
 		return 0, sessionTokens{}, err
 	}
-	clearChallengeCookie(c)
+	clearChallengeCookie(c, s.cfg)
 	return loginCompleted, sessionTokens{access: access, refresh: refresh}, nil
 }
 
@@ -122,8 +122,8 @@ func (s *loginSession) setChallengeCookie(c *gin.Context, token string) {
 	c.SetCookie(mfaChallengeCookie, token, int(services.MFALoginChallengeTTL.Seconds()), "/", "", isReleaseMode(s.cfg), true)
 }
 
-func clearChallengeCookie(c *gin.Context) {
-	c.SetCookie(mfaChallengeCookie, "", -1, "/", "", false, true)
+func clearChallengeCookie(c *gin.Context, cfg *config.Config) {
+	c.SetCookie(mfaChallengeCookie, "", -1, "/", "", isReleaseMode(cfg), true)
 }
 
 func isReleaseMode(cfg *config.Config) bool {
@@ -138,7 +138,8 @@ func setSessionCookies(c *gin.Context, cfg *config.Config, accessToken, refreshT
 }
 
 // clearSessionCookies removes the access and refresh token cookies.
-func clearSessionCookies(c *gin.Context) {
-	c.SetCookie("access_token", "", -1, "/", "", false, true)
-	c.SetCookie("refresh_token", "", -1, "/", "", false, true)
+func clearSessionCookies(c *gin.Context, cfg *config.Config) {
+	secure := isReleaseMode(cfg)
+	c.SetCookie("access_token", "", -1, "/", "", secure, true)
+	c.SetCookie("refresh_token", "", -1, "/", "", secure, true)
 }

@@ -355,8 +355,8 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	}
 
 	// Clear cookies, including any pending MFA sign-in
-	clearSessionCookies(c)
-	clearChallengeCookie(c)
+	clearSessionCookies(c, h.cfg)
+	clearChallengeCookie(c, h.cfg)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Logged out successfully",

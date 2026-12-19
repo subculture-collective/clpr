@@ -175,7 +175,7 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	userID, err := h.challenges.Resolve(ctx, token)
 	if err != nil {
 		if errors.Is(err, services.ErrMFAChallengeNotFound) {
-			clearChallengeCookie(c)
+			clearChallengeCookie(c, h.cfg)
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Your sign-in expired. Please sign in again.",
 				"code":  "MFA_CHALLENGE_EXPIRED",
@@ -215,7 +215,7 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 				return
 			}
 			if exhausted {
-				clearChallengeCookie(c)
+				clearChallengeCookie(c, h.cfg)
 				c.JSON(http.StatusTooManyRequests, gin.H{
 					"error": "Too many incorrect codes. Please sign in again.",
 					"code":  "MFA_CHALLENGE_EXHAUSTED",
@@ -235,7 +235,7 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 			// MFA was turned off after this sign-in started; starting over
 			// signs the user in without a code.
 			_, _ = h.challenges.Consume(ctx, token)
-			clearChallengeCookie(c)
+			clearChallengeCookie(c, h.cfg)
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Your sign-in expired. Please sign in again.",
 				"code":  "MFA_CHALLENGE_EXPIRED",
@@ -251,14 +251,14 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	// Consume atomically: a challenge completes at most one sign-in.
 	consumedID, err := h.challenges.Consume(ctx, token)
 	if err != nil || consumedID != userID {
-		clearChallengeCookie(c)
+		clearChallengeCookie(c, h.cfg)
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Your sign-in expired. Please sign in again.",
 			"code":  "MFA_CHALLENGE_EXPIRED",
 		})
 		return
 	}
-	clearChallengeCookie(c)
+	clearChallengeCookie(c, h.cfg)
 
 	user, err := h.users.GetUserByID(ctx, userID)
 	if err != nil {

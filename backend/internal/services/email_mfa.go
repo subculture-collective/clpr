@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"html/template"
 )
 
 // SendMFAEnabledEmail sends a notification when MFA is enabled
@@ -65,12 +66,7 @@ func (s *EmailService) SendMFABackupCodesRegeneratedEmail(ctx context.Context, t
 	return err
 }
 
-// prepareMFAEnabledEmail prepares the MFA enabled email content
-func (s *EmailService) prepareMFAEnabledEmail(data map[string]interface{}) (htmlContent, textContent string) {
-	username := data["username"].(string)
-	baseURL := data["base_url"].(string)
-
-	htmlContent = fmt.Sprintf(`
+var htmlMFAEnabledEmail = template.Must(template.New("MFAEnabledEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -81,7 +77,7 @@ func (s *EmailService) prepareMFAEnabledEmail(data map[string]interface{}) (html
     <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #10b981;">Multi-Factor Authentication Enabled</h1>
         
-        <p>Hi %s,</p>
+        <p>Hi {{.Data.username}},</p>
         
         <p>Multi-factor authentication has been successfully enabled on your account. Your account is now more secure!</p>
         
@@ -96,17 +92,24 @@ func (s *EmailService) prepareMFAEnabledEmail(data map[string]interface{}) (html
         
         <div style="margin: 30px 0;">
             <p><strong>Didn't enable MFA?</strong></p>
-            <p>If you didn't enable MFA on your account, please <a href="%s/settings/security" style="color: #3b82f6;">secure your account immediately</a> and contact support.</p>
+            <p>If you didn't enable MFA on your account, please <a href="{{.Data.base_url}}/settings/security" style="color: #3b82f6;">secure your account immediately</a> and contact support.</p>
         </div>
         
         <hr style="border: 1px solid #e5e7eb; margin: 30px 0;">
         
         <p style="color: #6b7280; font-size: 14px;">
-            <a href="%s/settings/security">Manage Security Settings</a>
+            <a href="{{.Data.base_url}}/settings/security">Manage Security Settings</a>
         </p>
     </div>
 </body>
-</html>`, username, baseURL, baseURL)
+</html>`))
+
+// prepareMFAEnabledEmail prepares the MFA enabled email content
+func (s *EmailService) prepareMFAEnabledEmail(data map[string]interface{}) (htmlContent, textContent string) {
+	username := data["username"].(string)
+	baseURL := data["base_url"].(string)
+
+	htmlContent = s.renderNotificationHTML(htmlMFAEnabledEmail, data)
 
 	textContent = fmt.Sprintf(`Multi-Factor Authentication Enabled
 
@@ -131,12 +134,7 @@ Manage Security Settings: %s/settings/security`, username, baseURL, baseURL)
 	return htmlContent, textContent
 }
 
-// prepareMFADisabledEmail prepares the MFA disabled email content
-func (s *EmailService) prepareMFADisabledEmail(data map[string]interface{}) (htmlContent, textContent string) {
-	username := data["username"].(string)
-	baseURL := data["base_url"].(string)
-
-	htmlContent = fmt.Sprintf(`
+var htmlMFADisabledEmail = template.Must(template.New("MFADisabledEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -147,7 +145,7 @@ func (s *EmailService) prepareMFADisabledEmail(data map[string]interface{}) (htm
     <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #ef4444;">Multi-Factor Authentication Disabled</h1>
         
-        <p>Hi %s,</p>
+        <p>Hi {{.Data.username}},</p>
         
         <p>Multi-factor authentication has been disabled on your account.</p>
         
@@ -155,23 +153,30 @@ func (s *EmailService) prepareMFADisabledEmail(data map[string]interface{}) (htm
         
         <div style="margin: 30px 0; padding: 15px; background-color: #fef2f2; border-left: 4px solid #ef4444;">
             <p style="margin: 0;"><strong>Didn't disable MFA?</strong></p>
-            <p style="margin: 10px 0 0 0;">If you didn't disable MFA on your account, your account may be compromised. Please <a href="%s/settings/security" style="color: #3b82f6;">re-enable MFA immediately</a> and contact support.</p>
+            <p style="margin: 10px 0 0 0;">If you didn't disable MFA on your account, your account may be compromised. Please <a href="{{.Data.base_url}}/settings/security" style="color: #3b82f6;">re-enable MFA immediately</a> and contact support.</p>
         </div>
         
         <p>You can re-enable MFA at any time from your security settings.</p>
         
         <div style="margin: 30px 0;">
-            <a href="%s/settings/security" style="display: inline-block; padding: 12px 24px; background-color: #10b981; color: white; text-decoration: none; border-radius: 4px;">Enable MFA</a>
+            <a href="{{.Data.base_url}}/settings/security" style="display: inline-block; padding: 12px 24px; background-color: #10b981; color: white; text-decoration: none; border-radius: 4px;">Enable MFA</a>
         </div>
         
         <hr style="border: 1px solid #e5e7eb; margin: 30px 0;">
         
         <p style="color: #6b7280; font-size: 14px;">
-            <a href="%s/settings/security">Manage Security Settings</a>
+            <a href="{{.Data.base_url}}/settings/security">Manage Security Settings</a>
         </p>
     </div>
 </body>
-</html>`, username, baseURL, baseURL, baseURL)
+</html>`))
+
+// prepareMFADisabledEmail prepares the MFA disabled email content
+func (s *EmailService) prepareMFADisabledEmail(data map[string]interface{}) (htmlContent, textContent string) {
+	username := data["username"].(string)
+	baseURL := data["base_url"].(string)
+
+	htmlContent = s.renderNotificationHTML(htmlMFADisabledEmail, data)
 
 	textContent = fmt.Sprintf(`Multi-Factor Authentication Disabled
 
@@ -194,12 +199,7 @@ Manage Security Settings: %s/settings/security`, username, baseURL, baseURL, bas
 	return htmlContent, textContent
 }
 
-// prepareMFABackupCodesRegeneratedEmail prepares the backup codes regenerated email content
-func (s *EmailService) prepareMFABackupCodesRegeneratedEmail(data map[string]interface{}) (htmlContent, textContent string) {
-	username := data["username"].(string)
-	baseURL := data["base_url"].(string)
-
-	htmlContent = fmt.Sprintf(`
+var htmlMFABackupCodesRegeneratedEmail = template.Must(template.New("MFABackupCodesRegeneratedEmail").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -210,7 +210,7 @@ func (s *EmailService) prepareMFABackupCodesRegeneratedEmail(data map[string]int
     <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #3b82f6;">MFA Backup Codes Regenerated</h1>
         
-        <p>Hi %s,</p>
+        <p>Hi {{.Data.username}},</p>
         
         <p>Your multi-factor authentication backup codes have been regenerated.</p>
         
@@ -218,17 +218,24 @@ func (s *EmailService) prepareMFABackupCodesRegeneratedEmail(data map[string]int
         
         <div style="margin: 30px 0; padding: 15px; background-color: #eff6ff; border-left: 4px solid #3b82f6;">
             <p style="margin: 0;"><strong>Didn't regenerate backup codes?</strong></p>
-            <p style="margin: 10px 0 0 0;">If you didn't request this change, please <a href="%s/settings/security" style="color: #3b82f6;">review your security settings</a> and contact support immediately.</p>
+            <p style="margin: 10px 0 0 0;">If you didn't request this change, please <a href="{{.Data.base_url}}/settings/security" style="color: #3b82f6;">review your security settings</a> and contact support immediately.</p>
         </div>
         
         <hr style="border: 1px solid #e5e7eb; margin: 30px 0;">
         
         <p style="color: #6b7280; font-size: 14px;">
-            <a href="%s/settings/security">Manage Security Settings</a>
+            <a href="{{.Data.base_url}}/settings/security">Manage Security Settings</a>
         </p>
     </div>
 </body>
-</html>`, username, baseURL, baseURL)
+</html>`))
+
+// prepareMFABackupCodesRegeneratedEmail prepares the backup codes regenerated email content
+func (s *EmailService) prepareMFABackupCodesRegeneratedEmail(data map[string]interface{}) (htmlContent, textContent string) {
+	username := data["username"].(string)
+	baseURL := data["base_url"].(string)
+
+	htmlContent = s.renderNotificationHTML(htmlMFABackupCodesRegeneratedEmail, data)
 
 	textContent = fmt.Sprintf(`MFA Backup Codes Regenerated
 
