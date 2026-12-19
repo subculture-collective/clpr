@@ -119,6 +119,17 @@ stored with the clip and used by the auto-tagging job
 enabled (`VISION_ENABLED=true`), the transcript is sent with the clip's
 metadata and public thumbnail to the configured AI provider.
 
+## Thumbnail tagging
+
+With `VISION_ENABLED=true`, the auto-tagging job reads each new clip's public
+thumbnail from Twitch's CDN and asks an AI model which content tags it shows.
+When `VISION_SUBQ_API_KEY` is set, SubQ answers that question
+(`backend/internal/services/visible_tagger.go`). SubQ receives the public
+thumbnail, the clip title and the Twitch category. It does not receive
+transcripts, streamer or viewer names, or account data, and requests ask SubQ
+not to store them. The model configured by `VISION_API_URL` then runs only for
+clips with a weak title or an authorized transcript.
+
 ## Countdown media
 
 Countdown videos and Shorts are rendered from clip files, under the media

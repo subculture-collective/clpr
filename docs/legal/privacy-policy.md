@@ -376,6 +376,12 @@ We share information with trusted third-party service providers who process data
   - Location: United States (self-hosted on AWS)
   - Note: OpenSearch is deployed on our infrastructure
 
+**Content Tagging:**
+- **SubQ** (automatic clip tags)
+  - Data shared: Public Twitch clip thumbnails, clip titles, and clip categories
+  - Purpose: Suggest content tags such as "gameplay" or "podcast"
+  - Note: We do not send account information
+
 These service providers are contractually obligated to protect your data and use it only for the purposes we specify. We conduct due diligence to ensure they maintain adequate security measures.
 
 ### 6.3 Business Transfers

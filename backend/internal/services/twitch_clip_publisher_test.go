@@ -5,6 +5,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,6 +129,64 @@ func TestAutoTagQueueUsesProcessingStateInsteadOfExistingTags(t *testing.T) {
 	}
 	if len(queued) != 0 {
 		t.Fatalf("queued clips after mark = %d, want 0", len(queued))
+	}
+}
+
+func TestClipsTakeTheirGameNameFromTheCatalog(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	defer testutil.CleanupTestDB(t, pool)
+	testutil.TruncateTables(t, pool, "clip_tags", "tags", "clips", "games")
+
+	ctx := context.Background()
+	clipRepo := repository.NewClipRepository(pool)
+	publish := func(id, gameID string) uuid.UUID {
+		t.Helper()
+		result, err := NewTwitchClipPublisher(clipRepo).Publish(ctx, &twitch.Clip{
+			ID: id, URL: "https://clips.twitch.tv/" + id, EmbedURL: "https://clips.twitch.tv/embed?clip=" + id,
+			Title: "A clip title", CreatorName: "creator", BroadcasterName: "broadcaster", GameID: gameID, CreatedAt: time.Now(),
+		})
+		if err != nil {
+			t.Fatalf("Publish(%s) error = %v", id, err)
+		}
+		return result.Clip.ID
+	}
+	addGame := func(gameID, name string) {
+		t.Helper()
+		game := &models.GameEntity{ID: uuid.New(), TwitchGameID: gameID, Name: name, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+		if err := repository.NewGameRepository(pool).Create(ctx, game); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	addGame("900001", "Known Quest")
+	known := publish("known-game", "900001")
+	late := publish("late-game", "900002")
+	missing := publish("missing-game", "900003")
+	addGame("900002", "Late Quest") // Listed only after its clip arrived.
+
+	var stored *string
+	if err := pool.QueryRow(ctx, `SELECT game_name FROM clips WHERE id = $1`, known).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored == nil || *stored != "Known Quest" {
+		t.Fatalf("stored game name = %v, want Known Quest", stored)
+	}
+
+	queued, err := clipRepo.GetUntaggedClips(ctx, 10)
+	if err != nil || len(queued) != 3 {
+		t.Fatalf("queued %d clips, error %v", len(queued), err)
+	}
+	want := map[uuid.UUID]string{known: "game/known-quest", late: "game/late-quest", missing: ""}
+	for i := range queued {
+		got := ""
+		for _, slug := range CanonicalTagSlugsForClip(&queued[i]) {
+			if strings.HasPrefix(slug, "game/") {
+				got = slug
+			}
+		}
+		if got != want[queued[i].ID] {
+			t.Errorf("%s game tag = %q, want %q", queued[i].TwitchClipID, got, want[queued[i].ID])
+		}
 	}
 }
 

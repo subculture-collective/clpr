@@ -293,6 +293,10 @@ func initServices(cfg *config.Config, repos *Repositories, infra *Infrastructure
 			cfg.Vision.TimeoutSeconds,
 		)
 		log.Printf("Thumbnail/vision service initialized (provider: %s, model: %s)", cfg.Vision.Provider, cfg.Vision.Model)
+		if tagger := services.NewVisibleTagger(cfg.Vision.SubQAPIKey); tagger != nil {
+			thumbnailService.SetVisibleTagger(tagger)
+			log.Println("Visible content tags use SubQ Snap")
+		}
 	}
 
 	// Initialize WebSocket server
