@@ -9,10 +9,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // UserSettingsService handles user settings operations
@@ -255,132 +255,11 @@ func (s *UserSettingsService) ExportUserData(ctx context.Context, userID uuid.UU
 		return nil, err
 	}
 
-	// Add comprehensive README explaining the export structure
-	readmeContent := []byte(`Clipper User Data Export
-========================
-
-This archive contains all your personal data from Clipper in accordance with 
-GDPR Article 15 (Right to Access) and Article 20 (Right to Data Portability).
-
-Export Date: ` + time.Now().Format(time.RFC3339) + `
-User ID: ` + userID.String() + `
-
-Contents
---------
-
-user_data.json - Complete export of your data in JSON format, including:
-
-1. User Profile
-   - Account information (ID, username, email, display name)
-   - Profile details (bio, avatar, social links)
-   - Account metrics (uppies, trust score, follower counts)
-   - Account type and role
-   - Timestamps (created, updated, last login)
-
-2. Settings
-   - Profile visibility preferences (public/private/followers)
-   - Uppies display preferences
-   - Other privacy and display settings
-
-3. Favorites
-   - All clips you have favorited
-   - Includes clip IDs and timestamps
-
-4. Comments
-   - All comments you have posted on clips
-   - Includes comment content, timestamps, vote scores
-   - Parent/reply relationships preserved
-
-5. Submissions
-   - All clip submissions you have made
-   - Includes submission status, metadata, timestamps
-
-6. Subscription
-   - Premium subscription details (if applicable)
-   - Subscription tier, status, and billing information
-   - Payment method information (last 4 digits only)
-
-7. Cookie Consent
-   - Your cookie consent preferences
-   - Categories: Essential, Functional, Analytics, Advertising
-   - Consent date and IP address (for verification)
-
-8. Export Metadata
-   - Export timestamp
-   - Data completeness status
-   - Warnings (if any data collection encountered errors)
-
-Data Completeness
------------------
-
-The export metadata includes information about data completeness. If any warnings
-are present, it means some data could not be retrieved due to temporary errors.
-In such cases, you may request a new export or contact privacy@clpr.gg for
-assistance.
-
-Data Not Included
------------------
-
-The following data is intentionally not included in the automated export:
-- Search history (privacy-sensitive data, not required under GDPR portability)
-- IP addresses from activity logs (privacy-sensitive, available via support if needed)
-- Moderation actions taken against your account (available via support if needed)
-- Internal system identifiers and technical metadata
-
-For any additional data requests, contact privacy@clpr.gg
-
-Your Rights
------------
-
-Under GDPR, you have the following rights regarding your data:
-
-1. Right to Access (Article 15) - This export
-2. Right to Rectification (Article 16) - Update your profile in Settings
-3. Right to Erasure (Article 17) - Request account deletion in Settings
-4. Right to Restriction (Article 18) - Contact support@clpr.gg
-5. Right to Data Portability (Article 20) - This export
-6. Right to Object (Article 21) - Manage in Cookie Settings
-
-For questions or additional data requests, contact: privacy@clpr.gg
-
-Data Format
------------
-
-The data is provided in JSON format, which is:
-- Machine-readable
-- Easily portable to other services
-- Human-readable with a text editor
-- Compatible with most data processing tools
-
-Technical Details
------------------
-
-- Character Encoding: UTF-8
-- Date Format: ISO 8601 (RFC3339)
-- File Format: JSON (JavaScript Object Notation)
-- Archive Format: ZIP
-
-Legal
------
-
-This export is provided in compliance with:
-- GDPR (General Data Protection Regulation) - EU Regulation 2016/679
-- CCPA (California Consumer Privacy Act) - California Civil Code Section 1798.100
-- Other applicable data protection laws
-
-Clipper is committed to protecting your privacy and ensuring compliance with 
-all applicable data protection regulations.
-
-For our complete Privacy Policy, visit: https://clpr.gg/privacy
-For our Terms of Service, visit: https://clpr.gg/terms
-
-© 2024 Clipper. All rights reserved.
-`)
 	readmeFile, err := zipWriter.Create("README.txt")
 	if err != nil {
 		return nil, err
 	}
-	_, err = readmeFile.Write(readmeContent)
+	_, err = readmeFile.Write(userExportReadme(userID))
 	if err != nil {
 		return nil, err
 	}
@@ -391,6 +270,36 @@ For our Terms of Service, visit: https://clpr.gg/terms
 	}
 
 	return buf.Bytes(), nil
+}
+
+func userExportReadme(userID uuid.UUID) []byte {
+	return []byte(`clpr account export
+===================
+
+Keep this archive private. It can contain your email address, account
+details and activity. Open user_data.json in a text editor to review it.
+
+Export Date: ` + time.Now().Format(time.RFC3339) + `
+User ID: ` + userID.String() + `
+
+What to check
+-------------
+
+Start with export_meta.complete. If it is false, read export_meta.warnings
+to see which records may be missing. Request another export or contact
+privacy@clpr.tv if you expected to find more data.
+
+The JSON file uses UTF-8. Its sections cover your profile (user), settings,
+favorites, comments, submissions, subscription, cookie consent (consent)
+and export details (export_meta). Some sections can be empty. The archive
+excludes search history, activity logs and moderation records.
+
+For a privacy request or a question about your data, email privacy@clpr.tv.
+For help opening this file, email support@clpr.tv. Do not attach the archive.
+
+Privacy policy  https://clpr.tv/privacy
+Terms of use    https://clpr.tv/terms
+`)
 }
 
 // RequestAccountDeletion requests account deletion with a grace period
