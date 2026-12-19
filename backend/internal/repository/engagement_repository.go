@@ -149,32 +149,13 @@ func (r *EngagementRepository) Publish(ctx context.Context) error {
  CROSS JOIN LATERAL (VALUES ('hour',h.hour_score),('day',h.day_score),('week',h.week_score),('month',h.month_score),('year',h.year_score)) AS p(period,score)
  WHERE p.score IS NOT NULL
  UNION ALL
- -- Current hour. Only observations ending this hour or later can contribute.
- SELECT w.period,o.clip_id,o.view_gain *
- GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,now())-GREATEST(o.interval_start,w.interior_end))))
+ -- Observations only matter where they overlap a window's partial first or last hour.
+ SELECT w.period,o.clip_id,o.view_gain * (
+ GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,w.interior_start)-GREATEST(o.interval_start,w.start_at))))+
+ GREATEST(0,EXTRACT(EPOCH FROM (LEAST(o.observed_at,now())-GREATEST(o.interval_start,w.interior_end)))))
  /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
- FROM windows w JOIN clip_view_observations o ON o.observed_at>date_trunc('hour',now(),'UTC')
- WHERE o.interval_start<now() AND o.view_gain>0
- UNION ALL
- -- First partial hour, including observations ending exactly on the hour.
- SELECT w.period,o.clip_id,o.view_gain *
- EXTRACT(EPOCH FROM (o.observed_at-GREATEST(o.interval_start,w.start_at)))
- /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
- FROM windows w JOIN clip_view_observations o
- ON o.observed_at>w.start_at AND o.observed_at<=w.interior_start
- WHERE o.view_gain>0
- UNION ALL
- -- A clip has at most one observation spanning the end of that first hour.
- -- Every positive overlap produced an hourly row. Seek only those clips.
- SELECT w.period,h.clip_id,o.view_gain *
- EXTRACT(EPOCH FROM (w.interior_start-GREATEST(o.interval_start,w.start_at)))
- /NULLIF(EXTRACT(EPOCH FROM (o.observed_at-o.interval_start)),0)
- FROM windows w JOIN clip_engagement_hourly h
- ON h.bucket_start=w.interior_start-interval '1 hour' AND h.view_gain>0
- CROSS JOIN LATERAL (
- SELECT interval_start,observed_at,view_gain FROM clip_view_observations
- WHERE clip_id=h.clip_id AND observed_at>w.interior_start ORDER BY observed_at LIMIT 1
- ) o WHERE o.view_gain>0 AND o.interval_start<w.interior_start
+ FROM windows w JOIN clip_view_observations o ON o.observed_at>w.start_at AND o.interval_start<now() AND o.view_gain>0
+ AND (o.interval_start<w.interior_start OR o.observed_at>w.interior_end)
  UNION ALL
  SELECT w.period,e.clip_id,e.score_delta FROM windows w JOIN clip_local_engagement e
  ON e.occurred_at>=w.start_at AND e.occurred_at<now()

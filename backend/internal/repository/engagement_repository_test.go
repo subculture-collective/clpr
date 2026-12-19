@@ -241,7 +241,7 @@ func TestRankingPublicationIsAtomicAcrossPeriods(t *testing.T) {
 	require.Equal(t, 6, count)
 }
 
-// Compare the indexed hour edges with direct interval overlap. Use the
+// Compare the partial-hour scores with direct interval overlap. Use the
 // generation's own timestamp so this also works when the clock crosses an hour.
 func TestRankingEdgesMatchRawIntervals(t *testing.T) {
 	pool := testutil.SetupTestDB(t)
