@@ -381,7 +381,7 @@ func TestAnalyzeClipWithTranscriptUsesSpokenWordsAsTitleEvidence(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(map[string]interface{}{
 			"choices": []map[string]interface{}{
 				{"message": map[string]string{"content": `{
-					"suggested_title":"I Cannot Believe That Final Save",
+					"suggested_title":"cannot believe that final save",
 					"confidence":0.97,
 					"basis":"transcript",
 					"evidence":["The speaker reacts to a final save."],
@@ -416,7 +416,7 @@ func TestShouldApplySuggestedTitle_PreservesInformativeTwitchTitle(t *testing.T)
 func TestShouldApplySuggestedTitle_RepairsWeakAutomatedTitle(t *testing.T) {
 	clip := &models.Clip{Title: "lol"}
 	result := &ClipThumbnailEnrichment{
-		SuggestedTitle: "A Surprised Reaction on Stream",
+		SuggestedTitle: "a surprised reaction on stream",
 		Confidence:     0.94,
 		Basis:          "visible",
 	}
@@ -687,4 +687,21 @@ func TestExtractThumbnails_InvalidVideo(t *testing.T) {
 	_, err := svc.ExtractThumbnails(ctx, badPath, 10.0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "extracting thumbnail")
+}
+
+func TestShouldApplySuggestedTitle_RejectsNamesNotInTheMetadata(t *testing.T) {
+	game := "Family Feud"
+	clip := &models.Clip{Title: "rdj", BroadcasterName: "KaiCenat", CreatorName: "kaitae24", GameName: &game}
+	for title, want := range map[string]bool{
+		"Ninja's Christmas Stream":           false,
+		"streamer plays Valorant":            false,
+		"KaiCenat plays Family Feud":         true,
+		"Kai Cenat by a decorated fireplace": true,
+		"two people in front of a tree":      true,
+	} {
+		got := ShouldApplySuggestedTitle(clip, &ClipThumbnailEnrichment{SuggestedTitle: title, Confidence: 0.95, Basis: "visible"})
+		assert.Equal(t, want, got, title)
+	}
+	assert.Equal(t, "Two people in front of a tree", CapitalizeTitle(clip, "two people in front of a tree"))
+	assert.Equal(t, "caseoh_ plays a quiz", CapitalizeTitle(&models.Clip{BroadcasterName: "caseoh_"}, "caseoh_ plays a quiz"))
 }
