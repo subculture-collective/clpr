@@ -163,7 +163,7 @@ for _ in {1..60}; do
             DB_HOST="${TEST_DATABASE_HOST:-$test_service_host}" DB_PORT="${TEST_DATABASE_PORT:-5437}" DB_USER=clpr \
                 DB_PASSWORD=clpr_password DB_NAME=clpr_test \
                 OPENSEARCH_URL="${TEST_OPENSEARCH_URL:-http://$test_service_host:9201}" \
-                go run ./cmd/backfill-search -batch 100
+                go run ./cmd/backfill-search
         )
         curl -fsS -X POST "${TEST_OPENSEARCH_URL:-http://$test_service_host:9201}/clips/_refresh" >/dev/null
         cd "$repo_root/frontend"

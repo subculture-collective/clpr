@@ -14,10 +14,14 @@ job_last_success_timestamp_seconds{job_name=\"trending_score_refresh\"} 100
 job_last_success_timestamp_seconds{job_name=\"hot_score_refresh\"} 100
 job_last_success_timestamp_seconds{job_name=\"tag_promotion_detection\"} 100
 job_last_success_timestamp_seconds{job_name=\"engagement_publish\"} 100
+job_last_success_timestamp_seconds{job_name=\"search_index_sync\"} 100
+job_last_success_timestamp_seconds{job_name=\"search_index_sweep\"} 100
 job_execution_total{job_name=\"trending_score_refresh\",status=\"failed\"} 0
 job_execution_total{job_name=\"hot_score_refresh\",status=\"failed\"} 0
 job_execution_total{job_name=\"tag_promotion_detection\",status=\"failed\"} 0
 job_execution_total{job_name=\"engagement_publish\",status=\"failed\"} 0
+job_execution_total{job_name=\"search_index_sync\",status=\"failed\"} 0
+job_execution_total{job_name=\"search_index_sweep\",status=\"failed\"} 0
 clpr_countdown_media_last_run_timestamp_seconds 100
 clpr_countdown_edition_overdue_seconds{stage=\"rendered\"} 0
 """
@@ -114,6 +118,8 @@ with tempfile.TemporaryDirectory() as directory:
         "hot_score_refresh",
         "tag_promotion_detection",
         "engagement_publish",
+        "search_index_sync",
+        "search_index_sweep",
     }
     check(740, FIXTURE)
     for count in [1, 2]:
@@ -135,36 +141,36 @@ with tempfile.TemporaryDirectory() as directory:
 
     assert not check(2000, fresh(2000))
     stale = check(
-        8000, FIXTURE.replace('stage="rendered"} 0', 'stage="rendered"} 11000')
+        30000, FIXTURE.replace('stage="rendered"} 0', 'stage="rendered"} 11000')
     )
     assert stale == {f"stale_{job}" for job in jobs} | {
         "countdown_missed",
         "countdown_stalled",
     }
     Handler.failed.add("/countdown")
-    assert check(8001, fresh(8001)) == {
+    assert check(30001, fresh(30001)) == {
         "countdown_scrape_failed",
         "countdown_missed",
         "countdown_stalled",
     }
     Handler.failed.clear()
     body = (
-        fresh(8002)
+        fresh(30002)
         + 'clpr_countdown_edition_overdue_seconds{stage="rendered",series="a"} 6000\nclpr_countdown_edition_overdue_seconds{stage="rendered",series="b"} 6000\n'
     )
-    assert not check(8002, body)
+    assert not check(30002, body)
     # Job gauges are absent after an API restart until each job runs again. Time
     # them from the restart, and still report a job that never runs.
     restarted = "\n".join(
         line
-        for line in fresh(8100)
-        .replace("process_start_time_seconds 10", "process_start_time_seconds 8100")
+        for line in fresh(30100)
+        .replace("process_start_time_seconds 10", "process_start_time_seconds 30100")
         .splitlines()
         if not line.startswith("job_last_success")
     )
-    assert not check(8110, restarted)
-    assert check(9001, restarted) == {"stale_engagement_publish"}
-    assert not check(9002, fresh(9002))
+    assert not check(30110, restarted)
+    assert check(31001, restarted) == {"stale_engagement_publish"}
+    assert not check(31002, fresh(31002))
     events = [json.loads(line) for line in (root / "outbox").read_text().splitlines()]
     alerts = {
         "api_scrape_failed",

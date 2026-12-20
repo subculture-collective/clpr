@@ -143,8 +143,7 @@ func (r *CountdownRepository) ClipsWithTranscripts(ctx context.Context, clipIDs 
 // RequeueTranscriptsSince marks transcripts written or changed since a full
 // index run started as not yet in the search index, so the transcript
 // scheduler copies them again. A full run reads each transcript once; one
-// written after that read would otherwise be lost (rebuild) or overwritten
-// with older text (backfill).
+// written after that read would otherwise be lost.
 func RequeueTranscriptsSince(ctx context.Context, db execer, since time.Time) error {
 	_, err := db.Exec(ctx, `UPDATE clip_transcripts SET search_indexed_at = NULL WHERE updated_at >= $1`, since)
 	return err

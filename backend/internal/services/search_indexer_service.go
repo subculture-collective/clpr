@@ -53,6 +53,33 @@ func (s *SearchIndexerService) InitializeIndices(ctx context.Context) error {
 		utils.Info("Index ready", map[string]interface{}{"index": indexName})
 	}
 
+	return s.addTranscriptField(ctx)
+}
+
+// transcriptField is the mapping of a clip's transcript. Clip indices created
+// before transcripts were searchable do not have it.
+const transcriptField = `"transcript": {
+"type": "text",
+"analyzer": "standard_multilang",
+"fields": {
+"en": {"type": "text", "analyzer": "english_analyzer"}
+}
+}`
+
+// addTranscriptField adds the transcript mapping to an existing clips index; it
+// changes nothing when the index has it.
+func (s *SearchIndexerService) addTranscriptField(ctx context.Context) error {
+	res, err := opensearchapi.IndicesPutMappingRequest{
+		Index: []string{ClipsIndex},
+		Body:  strings.NewReader(`{"properties": {` + transcriptField + `}}`),
+	}.Do(ctx, s.osClient.GetClient())
+	if err != nil {
+		return fmt.Errorf("failed to update clips mapping: %w", err)
+	}
+	defer res.Body.Close()
+	if res.IsError() {
+		return fmt.Errorf("failed to update clips mapping: %s", res.Status())
+	}
 	return nil
 }
 
@@ -96,6 +123,11 @@ func (s *SearchIndexerService) createIndexIfNotExists(ctx context.Context, index
 
 // IndexClip indexes a single clip
 func (s *SearchIndexerService) IndexClip(ctx context.Context, clip *models.Clip) error {
+	return s.indexDocument(ctx, ClipsIndex, clip.ID.String(), clipDocument(clip))
+}
+
+// clipDocument builds the search document of a clip
+func clipDocument(clip *models.Clip) map[string]interface{} {
 	// Calculate engagement score (combines votes, comments, favorites, views)
 	engagementScore := calculateEngagementScore(clip)
 
@@ -140,30 +172,27 @@ func (s *SearchIndexerService) IndexClip(ctx context.Context, clip *models.Clip)
 		doc["transcript"] = *clip.Transcript
 	}
 
-	return s.indexDocument(ctx, ClipsIndex, clip.ID.String(), doc)
+	return doc
 }
 
-// IndexUser indexes a single user
-func (s *SearchIndexerService) IndexUser(ctx context.Context, user *models.User) error {
-	doc := map[string]interface{}{
-		"id":            user.ID.String(),
-		"twitch_id":     user.TwitchID,
-		"username":      user.Username,
-		"display_name":  user.DisplayName,
-		"bio":           user.Bio,
-		"karma_points":  user.KarmaPoints,
-		"role":          user.Role,
-		"is_banned":     user.IsBanned,
-		"created_at":    user.CreatedAt,
-		"last_login_at": user.LastLoginAt,
+// userDocument builds the search document of a user from public fields only
+func userDocument(user *models.User) map[string]interface{} {
+	return map[string]interface{}{
+		"id":           user.ID.String(),
+		"twitch_id":    user.TwitchID,
+		"username":     user.Username,
+		"display_name": user.DisplayName,
+		"bio":          user.Bio,
+		"karma_points": user.KarmaPoints,
+		"role":         user.Role,
+		"is_banned":    user.IsBanned,
+		"created_at":   user.CreatedAt,
 	}
-
-	return s.indexDocument(ctx, UsersIndex, user.ID.String(), doc)
 }
 
-// IndexTag indexes a single tag
-func (s *SearchIndexerService) IndexTag(ctx context.Context, tag *models.Tag) error {
-	doc := map[string]interface{}{
+// tagDocument builds the search document of a tag
+func tagDocument(tag *models.Tag) map[string]interface{} {
+	return map[string]interface{}{
 		"id":          tag.ID.String(),
 		"name":        tag.Name,
 		"slug":        tag.Slug,
@@ -171,8 +200,6 @@ func (s *SearchIndexerService) IndexTag(ctx context.Context, tag *models.Tag) er
 		"usage_count": tag.UsageCount,
 		"created_at":  tag.CreatedAt,
 	}
-
-	return s.indexDocument(ctx, TagsIndex, tag.ID.String(), doc)
 }
 
 // IndexGame indexes a single game
@@ -293,67 +320,120 @@ func (s *SearchIndexerService) BulkIndexClips(ctx context.Context, clips []model
 		return nil
 	}
 
-	var buf bytes.Buffer
-	for _, clip := range clips {
-		// Action metadata
-		meta := map[string]interface{}{
-			"index": map[string]interface{}{
-				"_index": ClipsIndex,
-				"_id":    clip.ID.String(),
-			},
-		}
-		metaJSON, _ := json.Marshal(meta)
-		buf.Write(metaJSON)
-		buf.WriteByte('\n')
-
-		// Document data
-		engagementScore := calculateEngagementScore(&clip)
-		recencyScore := calculateRecencyScore(&clip)
-
-		doc := map[string]interface{}{
-			"id":               clip.ID.String(),
-			"twitch_clip_id":   clip.TwitchClipID,
-			"twitch_clip_url":  clip.TwitchClipURL,
-			"embed_url":        clip.EmbedURL,
-			"thumbnail_url":    clip.ThumbnailURL,
-			"duration":         clip.Duration,
-			"title":            clip.Title,
-			"creator_name":     clip.CreatorName,
-			"creator_id":       clip.CreatorID,
-			"broadcaster_name": clip.BroadcasterName,
-			"broadcaster_id":   clip.BroadcasterID,
-			"game_id":          clip.GameID,
-			"game_name":        clip.GameName,
-			"language":         clip.Language,
-			"view_count":       clip.ViewCount,
-			"vote_score":       clip.VoteScore,
-			"comment_count":    clip.CommentCount,
-			"favorite_count":   clip.FavoriteCount,
-			"is_featured":      clip.IsFeatured,
-			"is_nsfw":          clip.IsNSFW,
-			"is_removed":       clip.IsRemoved,
-			"is_hidden":        clip.IsHidden,
-			"dmca_removed":     clip.DMCARemoved,
-			"created_at":       clip.CreatedAt,
-			"imported_at":      clip.ImportedAt,
-			"engagement_score": engagementScore,
-			"recency_score":    recencyScore,
-		}
-
-		// Preserve submission provenance without making it a search eligibility rule
-		if clip.SubmittedByUserID != nil {
-			doc["submitted_by_user_id"] = clip.SubmittedByUserID.String()
-		}
-		if clip.Transcript != nil {
-			doc["transcript"] = *clip.Transcript
-		}
-
-		docJSON, _ := json.Marshal(doc)
-		buf.Write(docJSON)
-		buf.WriteByte('\n')
+	docs := make([]SearchDocument, len(clips))
+	for i := range clips {
+		docs[i] = ClipSearchDocument(&clips[i])
 	}
+	return s.bulkIndex(ctx, ClipsIndex, docs)
+}
 
+// SearchDocument is one document of a search index
+type SearchDocument struct {
+	ID   string
+	Body map[string]interface{}
+}
+
+// ClipSearchDocument returns the search document of a clip
+func ClipSearchDocument(clip *models.Clip) SearchDocument {
+	return SearchDocument{ID: clip.ID.String(), Body: clipDocument(clip)}
+}
+
+// UserSearchDocument returns the search document of a user
+func UserSearchDocument(user *models.User) SearchDocument {
+	return SearchDocument{ID: user.ID.String(), Body: userDocument(user)}
+}
+
+// TagSearchDocument returns the search document of a tag
+func TagSearchDocument(tag *models.Tag) SearchDocument {
+	return SearchDocument{ID: tag.ID.String(), Body: tagDocument(tag)}
+}
+
+// GameSearchDocument returns the search document of a Twitch category
+func GameSearchDocument(game *models.GameSearchResult) SearchDocument {
+	return SearchDocument{ID: game.ID, Body: gameDocument(game)}
+}
+
+// bulkIndex writes documents, replacing the ones the index already has
+func (s *SearchIndexerService) bulkIndex(ctx context.Context, index string, docs []SearchDocument) error {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	for _, doc := range docs {
+		meta := map[string]interface{}{"index": map[string]interface{}{"_index": index, "_id": doc.ID}}
+		if err := enc.Encode(meta); err != nil {
+			return fmt.Errorf("failed to encode bulk action: %w", err)
+		}
+		if err := enc.Encode(doc.Body); err != nil {
+			return fmt.Errorf("failed to encode document: %w", err)
+		}
+	}
 	return s.bulkRequest(ctx, &buf)
+}
+
+// ReplaceRange makes the index hold exactly these documents for the IDs after
+// "after" up to the last document, or to the end of the index when final is
+// set. Documents must be in ID order, and "" starts at the first ID.
+func (s *SearchIndexerService) ReplaceRange(ctx context.Context, index, after string, final bool, docs []SearchDocument) error {
+	ids := make([]string, len(docs))
+	for i, doc := range docs {
+		ids[i] = doc.ID
+	}
+	if len(docs) > 0 {
+		if err := s.bulkIndex(ctx, index, docs); err != nil {
+			return err
+		}
+	}
+	bounds := map[string]interface{}{"gt": after}
+	if !final {
+		if len(docs) == 0 {
+			return nil
+		}
+		bounds["lte"] = ids[len(ids)-1]
+	}
+	return s.deleteByQuery(ctx, index, map[string]interface{}{"bool": map[string]interface{}{
+		"filter":   []interface{}{map[string]interface{}{"range": map[string]interface{}{"id": bounds}}},
+		"must_not": []interface{}{map[string]interface{}{"terms": map[string]interface{}{"id": ids}}},
+	}})
+}
+
+// DeleteClips removes clips from the index; clips it does not hold are ignored
+func (s *SearchIndexerService) DeleteClips(ctx context.Context, ids []uuid.UUID) error {
+	const batch = 10000 // an OpenSearch terms query takes at most 65,536
+	for start := 0; start < len(ids); start += batch {
+		terms := map[string]interface{}{"terms": map[string]interface{}{"id": ids[start:min(start+batch, len(ids))]}}
+		if err := s.deleteByQuery(ctx, ClipsIndex, terms); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *SearchIndexerService) deleteByQuery(ctx context.Context, index string, query map[string]interface{}) error {
+	body, err := json.Marshal(map[string]interface{}{"query": query})
+	if err != nil {
+		return fmt.Errorf("failed to encode delete query: %w", err)
+	}
+	res, err := opensearchapi.DeleteByQueryRequest{
+		Index:     []string{index},
+		Body:      bytes.NewReader(body),
+		Conflicts: "proceed",
+	}.Do(ctx, s.osClient.GetClient())
+	if err != nil {
+		return fmt.Errorf("delete by query failed: %w", err)
+	}
+	defer res.Body.Close()
+	if res.IsError() {
+		return fmt.Errorf("delete by query error: %s", res.Status())
+	}
+	var result struct {
+		Failures []json.RawMessage `json:"failures"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
+		return fmt.Errorf("failed to parse delete by query response: %w", err)
+	}
+	if len(result.Failures) > 0 {
+		return fmt.Errorf("delete by query left %d documents", len(result.Failures))
+	}
+	return nil
 }
 
 // bulkRequest performs a bulk request
@@ -450,13 +530,7 @@ func getClipIndexMapping() string {
 "de": {"type": "text", "analyzer": "german_analyzer"}
 }
 },
-"transcript": {
-"type": "text",
-"analyzer": "standard_multilang",
-"fields": {
-"en": {"type": "text", "analyzer": "english_analyzer"}
-}
-},
+` + transcriptField + `,
 "creator_name": {
 "type": "text",
 "analyzer": "standard_multilang",
@@ -539,8 +613,7 @@ func getUserIndexMapping() string {
 "karma_points": {"type": "integer"},
 "role": {"type": "keyword"},
 "is_banned": {"type": "boolean"},
-"created_at": {"type": "date"},
-"last_login_at": {"type": "date"}
+"created_at": {"type": "date"}
 }
 }
 }`
@@ -614,15 +687,13 @@ func getTagIndexMapping() string {
 }`
 }
 
-// IndexGameSearchResult indexes a game search result (aggregated game data with clip count)
-func (s *SearchIndexerService) IndexGameSearchResult(ctx context.Context, game *models.GameSearchResult) error {
-	doc := map[string]interface{}{
+// gameDocument builds the search document of a Twitch category
+func gameDocument(game *models.GameSearchResult) map[string]interface{} {
+	return map[string]interface{}{
 		"id":         game.ID,
 		"name":       game.Name,
 		"clip_count": game.ClipCount,
 	}
-
-	return s.indexDocument(ctx, GamesIndex, game.ID, doc)
 }
 
 // UpdateClipTranscripts sets the transcript field of indexed clips (#87). A

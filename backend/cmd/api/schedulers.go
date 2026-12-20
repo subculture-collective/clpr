@@ -26,6 +26,7 @@ type SchedulerGroup struct {
 	TagPromotion    *scheduler.TagPromotionScheduler
 	StreamerDigest  *scheduler.StreamerDigestScheduler  // may be nil
 	TranscriptIndex *scheduler.TranscriptIndexScheduler // may be nil
+	SearchIndex     *scheduler.SearchIndexScheduler     // may be nil
 	cancel          context.CancelFunc
 	wg              sync.WaitGroup
 }
@@ -159,6 +160,13 @@ func startSchedulers(svcs *Services, repos *Repositories, infra *Infrastructure)
 	if svcs.SearchIndexer != nil {
 		sg.TranscriptIndex = scheduler.NewTranscriptIndexScheduler(repos.Clip, svcs.SearchIndexer, 5*time.Minute)
 		sg.launch(ctx, time.Minute, sg.TranscriptIndex.Start)
+	}
+
+	// Keep the search index matching the database (#1555). The delay lets the
+	// startup index check finish first.
+	if svcs.SearchIndexer != nil {
+		sg.SearchIndex = scheduler.NewSearchIndexScheduler(repos.Clip, svcs.SearchIndexer, 2*time.Minute, 3*time.Hour)
+		sg.launch(ctx, 45*time.Second, sg.SearchIndex.Start)
 	}
 
 	return sg

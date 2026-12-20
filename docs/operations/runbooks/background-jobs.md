@@ -32,6 +32,8 @@ The API starts this scheduler inventory:
 | `playlist_script_generate` | checks every 5 minutes | 4 minutes |
 | `auto_tag_processing` | 30 seconds by default | 15 seconds |
 | `tag_promotion_detection` | 15 minutes by default | 90 seconds |
+| `search_index_sync` | 2 minutes when OpenSearch is configured | 45 seconds |
+| `search_index_sweep` | 3 hours when OpenSearch is configured | after the first sync |
 
 Global jobs use PostgreSQL advisory locks so only one API replica performs a
 refresh. Startup delays intentionally stagger hot score, playlist, trending,

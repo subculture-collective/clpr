@@ -208,6 +208,7 @@ func (h *Handler) Search(c *gin.Context) {
 	// Enforce the public response contract at the HTTP boundary as a final
 	// compatibility guard for injected or rolling-deployment search providers.
 	results.SyncTwitchCategoryAliases()
+	hidePrivateUserFields(results)
 
 	// Track search analytics (optional, get user ID if authenticated)
 	totalResults := results.Counts.Clips + results.Counts.Creators + results.Counts.Games + results.Counts.Tags
@@ -226,6 +227,15 @@ func (h *Handler) Search(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, results)
+}
+
+// hidePrivateUserFields removes account details that search must not publish,
+// whichever provider returned the users.
+func hidePrivateUserFields(results *models.SearchResponse) {
+	for i := range results.Results.Creators {
+		results.Results.Creators[i].Email = nil
+		results.Results.Creators[i].LastLoginAt = nil
+	}
 }
 
 // getFailoverReason determines the reason for search failover based on the error
@@ -399,6 +409,7 @@ func (h *Handler) SearchWithScores(c *gin.Context) {
 		return
 	}
 	results.SearchResponse.SyncTwitchCategoryAliases()
+	hidePrivateUserFields(&results.SearchResponse)
 
 	// Track search analytics
 	totalResults := results.Counts.Clips + results.Counts.Creators + results.Counts.Games + results.Counts.Tags

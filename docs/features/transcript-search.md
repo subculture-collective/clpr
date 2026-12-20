@@ -40,9 +40,9 @@ Popular-clip transcription runs whenever the worker has Whisper (see [[countdown
 
 ## Indexing
 
-The clips search index has a `transcript` field. Full index runs (`backfill-search`, `search-index-manager rebuild`) read it from `clip_transcripts`. Between them, an API scheduler copies new and changed transcripts into the index every five minutes, 200 at a time, with partial updates; `clip_transcripts.search_indexed_at` records the version it copied. A clip the index does not hold yet is skipped and picked up by the next full run. When a full run finishes, the transcripts written while it ran are queued again, since the run read them before they changed.
+The clips search index has a `transcript` field. The API rewrites every clip with its transcript from `clip_transcripts` at startup and every three hours ([details](../operations/playbooks/search-incidents.md#index-behind-the-database)). Between those runs, a scheduler copies new and changed transcripts into the index every five minutes, 200 at a time, with partial updates; `clip_transcripts.search_indexed_at` records the version it copied. A clip the index does not hold yet is skipped and picked up by the next full run.
 
-An index created before this change gets the field from OpenSearch's dynamic mapping (text with a keyword subfield), which serves phrase queries and highlights. Rebuild the index with `search-index-manager rebuild -index clips` to get the declared mapping, which adds an English-analyzed `transcript.en` subfield.
+The API adds the field's mapping, with its English-analyzed `transcript.en` subfield, to an index that lacks it.
 
 ## Searching
 
