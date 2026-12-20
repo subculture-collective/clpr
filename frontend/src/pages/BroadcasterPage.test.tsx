@@ -53,4 +53,22 @@ describe('BroadcasterPage', () => {
 
         expect(open).toHaveBeenCalledWith('https://twitch.tv/somestreamer', '_blank', 'noopener,noreferrer');
     });
+
+    it.each([
+        ['/broadcaster/25022069', 'Clips they made'],
+        ['/broadcaster/nobody', "This creator isn't here"],
+    ])('handles %s, which has no channel page', async (entry, expected) => {
+        vi.mocked(broadcasterApi.fetchBroadcasterProfile).mockRejectedValue({ response: { status: 404 }, isAxiosError: true });
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <MemoryRouter initialEntries={[entry]}>
+                    <Routes>
+                        <Route path='/broadcaster/:broadcasterId' element={<BroadcasterPage />} />
+                        <Route path='/creator/:creatorId' element={<p>Clips they made</p>} />
+                    </Routes>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+    });
 });
