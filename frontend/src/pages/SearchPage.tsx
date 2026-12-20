@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Container, SEO } from '../components';
 import { ClipCard } from '../components/clip';
 import { SearchBar, SearchFilters } from '../components/search';
@@ -9,6 +9,7 @@ import { SaidFilter, TranscriptSnippet } from '../components/search/TranscriptSe
 import { TrendingSearches } from '../components/search/TrendingSearches';
 import { SearchHistory } from '../components/search/SearchHistory';
 import { SavedSearches } from '../components/search/SavedSearches';
+import { TagChip } from '../components/tag/TagChip';
 import { SearchResultSkeleton, EmptyStateWithAction } from '../components/ui';
 import { SaveSearchModal } from '../components/ui/SaveSearchModal';
 import { useSearchErrorState } from '../hooks/useSearchErrorState';
@@ -625,9 +626,10 @@ export function SearchPage() {
                                     </h2>
                                     <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'>
                                         {data.results.creators.map(creator => (
-                                            <div
+                                            <Link
                                                 key={creator.id}
-                                                className='p-4 rounded-lg border border-border hover:border-primary transition-colors search-result-card'
+                                                to={creator.twitch_id ? `/broadcaster/${creator.twitch_id}` : `/user/${creator.username}`}
+                                                className='block p-4 rounded-lg border border-border hover:border-primary transition-colors search-result-card'
                                             >
                                                 <div className='flex items-center gap-3'>
                                                     {creator.avatar_url && (
@@ -660,7 +662,7 @@ export function SearchPage() {
                                                 <div className='mt-2 text-xs text-muted-foreground'>
                                                     {creator.karma_points} uppies
                                                 </div>
-                                            </div>
+                                            </Link>
                                         ))}
                                     </div>
                                 </section>
@@ -678,9 +680,10 @@ export function SearchPage() {
                                     </h2>
                                     <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'>
                                         {data.results.twitch_categories.map(category => (
-                                            <div
+                                            <Link
                                                 key={category.id}
-                                                className='p-4 rounded-lg border border-border hover:border-primary transition-colors search-result-card'
+                                                to={`/twitch-category/${category.id}`}
+                                                className='block p-4 rounded-lg border border-border hover:border-primary transition-colors search-result-card'
                                             >
                                                 <h3 className='font-semibold text-lg'>
                                                     {category.name}
@@ -688,7 +691,7 @@ export function SearchPage() {
                                                 <p className='text-sm text-muted-foreground mt-1'>
                                                     {category.clip_count} clips
                                                 </p>
-                                            </div>
+                                            </Link>
                                         ))}
                                     </div>
                                 </section>
@@ -706,25 +709,7 @@ export function SearchPage() {
                                     </h2>
                                     <div className='flex flex-wrap gap-2'>
                                         {data.results.tags.map(tag => (
-                                            <div
-                                                key={tag.id}
-                                                className='px-3 py-1.5 rounded-full border border-border hover:border-primary transition-colors search-result-card'
-                                                style={
-                                                    tag.color ?
-                                                        {
-                                                            borderColor:
-                                                                tag.color,
-                                                        }
-                                                    :   undefined
-                                                }
-                                            >
-                                                <span className='font-medium'>
-                                                    #{tag.name}
-                                                </span>
-                                                <span className='ml-2 text-xs text-muted-foreground'>
-                                                    {tag.usage_count}
-                                                </span>
-                                            </div>
+                                            <TagChip key={tag.id} tag={tag} showCount />
                                         ))}
                                     </div>
                                 </section>

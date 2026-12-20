@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CountdownFeatures } from '../components/countdown/CountdownFeatures';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { Container, SEO } from '../components';
 import { ClipGridCard } from '../components/clip';
 import { Avatar, Button, ResourceUnavailable } from '../components/ui';
@@ -140,6 +140,11 @@ export function BroadcasterPage() {
 
     if (profileError || !profile) {
         const notFound = !profileError || isNotFoundError(profileError);
+        // Search lists people who make clips as well as streamers. Someone
+        // with no channel here has a page of the clips they made.
+        if (notFound && /^\d+$/.test(broadcasterId ?? '')) {
+            return <Navigate to={`/creator/${broadcasterId}`} replace />;
+        }
         return (
             <>
                 <SEO title={notFound ? 'Creator not found' : 'Creator unavailable'} noindex />

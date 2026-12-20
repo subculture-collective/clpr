@@ -203,6 +203,35 @@ describe('SearchPage - Sort Controls', () => {
     });
 });
 
+describe('SearchPage - result links', () => {
+    it('opens the page of each creator, category and tag', async () => {
+        mockedSearchApi.search.mockResolvedValue({
+            ...mockSearchResponse,
+            results: {
+                ...mockSearchResponse.results,
+                creators: [{ id: 'u1', twitch_id: '411377640', username: 'jynxzi', display_name: 'Jynxzi', karma_points: 0 }],
+                twitch_categories: [{ id: '743', name: 'Chess', clip_count: 633 }],
+                tags: [{ id: 't1', name: 'Content: boss fight', slug: 'content/boss-fight', usage_count: 8 }],
+            },
+            meta: { ...mockSearchResponse.meta, total_items: 3 },
+        } as unknown as Awaited<ReturnType<typeof searchApi.search>>);
+        render(
+            <HelmetProvider>
+                <QueryClientProvider client={queryClient}>
+                    <ToastProvider>
+                        <MemoryRouter initialEntries={['/search?q=links']}>
+                            <SearchPage />
+                        </MemoryRouter>
+                    </ToastProvider>
+                </QueryClientProvider>
+            </HelmetProvider>
+        );
+        expect(await screen.findByRole('link', { name: /Jynxzi/ })).toHaveAttribute('href', '/broadcaster/411377640');
+        expect(screen.getByRole('link', { name: /Chess/ })).toHaveAttribute('href', '/twitch-category/743');
+        expect(screen.getByRole('link', { name: 'boss fight' })).toHaveAttribute('href', '/tags/content%2Fboss-fight');
+    });
+});
+
 describe('SearchPage - said in the clip', () => {
     it.each([
         { entry: '/search', submitPhrase: true },
