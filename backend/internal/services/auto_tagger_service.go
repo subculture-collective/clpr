@@ -12,61 +12,61 @@ import (
 	"github.com/google/uuid"
 )
 
-// gameToGenres maps Twitch game/category IDs to genre tag slugs.
-// Each entry produces structural tags that link a clip to its game
-// and genre categories. Slugs use the "game/..." prefix consistent
-// with the seed tag hierarchy (parent_slug = "game").
+// GameToGenres maps Twitch category IDs to their tag and genre tag slugs. The
+// first slug names the category itself. Only list a category here to give it
+// genres or a shorter slug: any other category is tagged from its Twitch name.
+// Many Twitch categories are not games (Just Chatting, Music, Slots); the site
+// shows every "game/..." tag as a category, so never give those a game genre.
+//
+// Copy IDs and names from Twitch's Get Games API, and add both to
+// TestGameToGenresMatchesTwitchCategories.
 var GameToGenres = map[string][]string{
-	// Just Chatting / IRL
-	"509658": {"game/just-chatting", "game/irl"},
+	// Not games
+	"509658":     {"game/just-chatting", "game/irl"},
+	"1469308723": {"game/software", "game/programming"},
 
-	// FPS / Tactical Shooters
+	// Shooters
 	"516575": {"game/valorant", "game/tactical-shooter", "game/fps"},
-	"514790": {"game/counter-strike-2", "game/tactical-shooter", "game/fps"},
-	"32399":  {"game/call-of-duty", "game/fps", "game/shooter"},
-	"498566": {"game/call-of-duty-warzone", "game/battle-royale", "game/fps"},
-	"493057": {"game/overwatch-2", "game/fps", "game/hero-shooter"},
-	"488552": {"game/rainbow-six-siege", "game/tactical-shooter", "game/fps"},
+	"32399":  {"game/counter-strike", "game/tactical-shooter", "game/fps"},
+	"460630": {"game/rainbow-six-siege", "game/tactical-shooter", "game/fps"},
+	"515025": {"game/overwatch", "game/hero-shooter", "game/fps"},
+	"489401": {"game/call-of-duty-black-ops-iii", "game/fps", "game/shooter"},
 	"491931": {"game/escape-from-tarkov", "game/fps", "game/survival"},
 
-	// Battle Royale
+	// Battle royale
 	"33214":  {"game/fortnite", "game/battle-royale", "game/shooter"},
 	"511224": {"game/apex-legends", "game/battle-royale", "game/shooter"},
+	"512710": {"game/call-of-duty-warzone", "game/battle-royale", "game/fps"},
+	"493057": {"game/pubg-battlegrounds", "game/battle-royale", "game/shooter"},
 
 	// MOBA
-	"21779":  {"game/league-of-legends", "game/moba"},
-	"29595":  {"game/dota-2", "game/moba"},
+	"21779": {"game/league-of-legends", "game/moba"},
+	"29595": {"game/dota-2", "game/moba"},
 
-	// Sandbox / Survival / Open World
+	// Sandbox, survival and open world
 	"27471":  {"game/minecraft", "game/sandbox"},
 	"32982":  {"game/grand-theft-auto-v", "game/open-world"},
-	"512710": {"game/rust", "game/survival"},
-	"489401": {"game/elden-ring", "game/action-rpg", "game/open-world"},
-	"490100": {"game/red-dead-redemption-2", "game/open-world"},
+	"263490": {"game/rust", "game/survival"},
+	"493959": {"game/red-dead-redemption-2", "game/open-world"},
 
-	// MMO / RPG
-	"506442": {"game/world-of-warcraft", "game/mmorpg"},
-	"18122":  {"game/runescape", "game/mmorpg"},
-	"513143": {"game/baldurs-gate-3", "game/rpg"},
-	"490422": {"game/cyberpunk-2077", "game/rpg", "game/open-world"},
+	// MMO and RPG
+	"18122":  {"game/world-of-warcraft", "game/mmorpg"},
+	"2083":   {"game/runescape", "game/mmorpg"},
+	"459931": {"game/old-school-runescape", "game/mmorpg"},
+	"490100": {"game/lost-ark", "game/mmorpg"},
+	"512923": {"game/baldurs-gate-3", "game/rpg"},
+	"65876":  {"game/cyberpunk-2077", "game/rpg", "game/open-world"},
+	"512953": {"game/elden-ring", "game/action-rpg", "game/open-world"},
+	"513181": {"game/genshin-impact", "game/action-rpg", "game/open-world"},
 
-	// Sports / Racing
-	"491487": {"game/ea-sports-fc", "game/sports"},
-	"513181": {"game/nba-2k", "game/sports"},
-	"518088": {"game/rocket-league", "game/sports", "game/racing"},
+	// Sports and racing
+	"123184772": {"game/ea-sports-fc-27", "game/sports"},
+	"602040818": {"game/nba-2k27", "game/sports"},
+	"30921":     {"game/rocket-league", "game/sports", "game/racing"},
 
-	// Strategy / Card / Auto-Battler
+	// Card games and auto-battlers
 	"138585": {"game/hearthstone", "game/card-game"},
-	"509670": {"game/teamfight-tactics", "game/auto-battler"},
-
-	// Non-gaming categories
-	"1469308723": {"game/software", "game/programming"},
-	"26936":      {"game/music"},
-	"509672":     {"game/art"},
-
-	// Art / Creative / ASMR
-	"509671": {"game/asmr"},
-	"488191": {"game/creative"},
+	"513143": {"game/teamfight-tactics", "game/auto-battler"},
 }
 
 // AutoTaggerService assigns structural tags (duration, language, game) to
