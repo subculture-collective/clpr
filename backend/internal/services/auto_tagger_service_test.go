@@ -1,10 +1,12 @@
 package services_test
 
 import (
+	"strings"
 	"testing"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/services"
 	"git.subcult.tv/subculture-collective/clpr/internal/testutil"
+	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 )
 
 // TestDurationTag verifies the durationTag boundary conditions.
@@ -146,145 +148,82 @@ func TestTagClipTagSlugFormat(t *testing.T) {
 	}
 }
 
-// TestGameToGenresMapping verifies that the GameToGenres map contains the
-// expected entries with correct slugs for well-known games and categories.
-func TestGameToGenresMapping(t *testing.T) {
-	tests := []struct {
-		name              string
-		gameID            string
-		wantAtLeastOne    string
-		wantAll           []string
-		wantContains      []string
-		wantCount         int
-	}{
-		{
-			name:           "Just Chatting",
-			gameID:         "509658",
-			wantAtLeastOne: "game/just-chatting",
-			wantAll:        []string{"game/just-chatting", "game/irl"},
-			wantCount:      2,
-		},
-		{
-			name:           "Valorant",
-			gameID:         "516575",
-			wantAtLeastOne: "game/valorant",
-			wantContains:   []string{"game/tactical-shooter", "game/fps"},
-			wantCount:      3,
-		},
-		{
-			name:           "League of Legends",
-			gameID:         "21779",
-			wantAtLeastOne: "game/league-of-legends",
-			wantAll:        []string{"game/league-of-legends", "game/moba"},
-			wantCount:      2,
-		},
-		{
-			name:           "Fortnite",
-			gameID:         "33214",
-			wantAtLeastOne: "game/fortnite",
-			wantContains:   []string{"game/battle-royale", "game/shooter"},
-			wantCount:      3,
-		},
-		{
-			name:           "Minecraft",
-			gameID:         "27471",
-			wantAtLeastOne: "game/minecraft",
-			wantAll:        []string{"game/minecraft", "game/sandbox"},
-			wantCount:      2,
-		},
-		{
-			name:           "Software & Game Dev",
-			gameID:         "1469308723",
-			wantAtLeastOne: "game/software",
-			wantAll:        []string{"game/software", "game/programming"},
-			wantCount:      2,
-		},
-		{
-			name:           "Music",
-			gameID:         "26936",
-			wantAtLeastOne: "game/music",
-			wantAll:        []string{"game/music"},
-			wantCount:      1,
-		},
-		{
-			name:           "Art",
-			gameID:         "509672",
-			wantAtLeastOne: "game/art",
-			wantAll:        []string{"game/art"},
-			wantCount:      1,
-		},
-		{
-			name:           "ASMR",
-			gameID:         "509671",
-			wantAtLeastOne: "game/asmr",
-			wantAll:        []string{"game/asmr"},
-			wantCount:      1,
-		},
-		{
-			name:           "Counter-Strike 2",
-			gameID:         "514790",
-			wantAtLeastOne: "game/counter-strike-2",
-			wantContains:   []string{"game/tactical-shooter", "game/fps"},
-			wantCount:      3,
-		},
+// TestGameToGenresMatchesTwitchCategories pins every mapped ID to the name that
+// Twitch's Get Games API returned for it on 20 December 2026. Nineteen entries
+// used to carry the tag of a different category.
+func TestGameToGenresMatchesTwitchCategories(t *testing.T) {
+	twitchNames := map[string]string{
+		"509658": "Just Chatting",
+		"1469308723": "Software and Game Development",
+		"516575": "VALORANT",
+		"32399": "Counter-Strike",
+		"460630": "Rainbow Six Siege",
+		"515025": "Overwatch",
+		"489401": "Call of Duty: Black Ops III",
+		"491931": "Escape from Tarkov",
+		"33214": "Fortnite",
+		"511224": "Apex Legends",
+		"512710": "Call of Duty: Warzone",
+		"493057": "PUBG: BATTLEGROUNDS",
+		"21779": "League of Legends",
+		"29595": "Dota 2",
+		"27471": "Minecraft",
+		"32982": "Grand Theft Auto V",
+		"263490": "Rust",
+		"493959": "Red Dead Redemption II",
+		"18122": "World of Warcraft",
+		"2083": "RuneScape",
+		"459931": "Old School RuneScape",
+		"490100": "Lost Ark",
+		"512923": "Baldur's Gate 3",
+		"65876": "Cyberpunk 2077",
+		"512953": "ELDEN RING",
+		"513181": "Genshin Impact",
+		"123184772": "EA Sports FC 27",
+		"602040818": "NBA 2K27",
+		"30921": "Rocket League",
+		"138585": "Hearthstone",
+		"513143": "Teamfight Tactics",
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tags, ok := services.GameToGenres[tt.gameID]
-			if !ok {
-				t.Fatalf("gameID %q not found in GameToGenres", tt.gameID)
-			}
-
-			if tt.wantCount != 0 && len(tags) != tt.wantCount {
-				t.Errorf("got %d tags, want %d: %v", len(tags), tt.wantCount, tags)
-			}
-
-			if len(tt.wantAll) > 0 {
-				if len(tags) != len(tt.wantAll) {
-					t.Errorf("got %d tags, want %d for full comparison", len(tags), len(tt.wantAll))
-				} else {
-					for i, want := range tt.wantAll {
-						if tags[i] != want {
-							t.Errorf("tags[%d] = %q, want %q", i, tags[i], want)
-						}
-					}
-				}
-			}
-
-			if tt.wantAtLeastOne != "" {
-				found := false
-				for _, tag := range tags {
-					if tag == tt.wantAtLeastOne {
-						found = true
-						break
-					}
-				}
-				if !found {
-					t.Errorf("expected at least tag %q, got %v", tt.wantAtLeastOne, tags)
-				}
-			}
-
-			for _, want := range tt.wantContains {
-				found := false
-				for _, tag := range tags {
-					if tag == want {
-						found = true
-						break
-					}
-				}
-				if !found {
-					t.Errorf("expected tag %q to be present, got %v", want, tags)
-				}
-			}
-		})
+	// Slugs kept that differ from the Twitch name.
+	slugs := map[string]string{
+		"1469308723": "software",
+		"493959":     "red-dead-redemption-2",
+	}
+	for id, tags := range services.GameToGenres {
+		name, ok := twitchNames[id]
+		if !ok {
+			t.Errorf("category %s has no pinned Twitch name", id)
+			continue
+		}
+		want, ok := slugs[id]
+		if !ok {
+			want = utils.Slugify(name)
+		}
+		if tags[0] != "game/"+want {
+			t.Errorf("category %s is %q on Twitch but is tagged %q", id, name, tags[0])
+		}
+	}
+	for id := range twitchNames {
+		if _, ok := services.GameToGenres[id]; !ok {
+			t.Errorf("pinned category %s is not mapped", id)
+		}
 	}
 }
 
-// TestGameToGenresMinimumCoverage verifies the map covers at least 20 games.
-func TestGameToGenresMinimumCoverage(t *testing.T) {
-	if len(services.GameToGenres) < 20 {
-		t.Errorf("GameToGenres covers %d games, want at least 20", len(services.GameToGenres))
+// A category that is not a game keeps its own name and gets no game genre.
+func TestUnmappedCategoryIsTaggedFromItsTwitchName(t *testing.T) {
+	id, name := "498566", "Slots"
+	clip := testutil.TestClip()
+	clip.GameID, clip.GameName = &id, &name
+	var got []string
+	for _, slug := range services.CanonicalTagSlugsForClip(clip) {
+		if strings.HasPrefix(slug, "game/") {
+			got = append(got, slug)
+		}
+	}
+	if len(got) != 1 || got[0] != "game/slots" {
+		t.Errorf("category tags = %v, want [game/slots]", got)
 	}
 }
 
