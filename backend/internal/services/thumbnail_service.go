@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/tagtaxonomy"
@@ -97,7 +99,33 @@ func ShouldApplySuggestedTitle(clip *models.Clip, result *ClipThumbnailEnrichmen
 	if strings.ContainsAny(candidate, `"“”`) && !strings.ContainsAny(clip.Title, `"“”`) {
 		return false
 	}
-	return !isWeakSourceTitle(candidate)
+	return !isWeakSourceTitle(candidate) && !namesSomethingUnknown(clip, candidate)
+}
+
+// namesSomethingUnknown reports whether a title has a capitalized word that is
+// not in the clip's metadata. The prompt asks for capitals only on names, so
+// such a word is a person or game the model guessed from the picture. It named
+// "Ninja" in about 200 titles of other streamers' clips.
+func namesSomethingUnknown(clip *models.Clip, title string) bool {
+	known := strings.ToLower(nonWordTitleCharacters.ReplaceAllString(
+		clip.Title+clip.BroadcasterName+clip.CreatorName+gameName(clip), ""))
+	for _, word := range strings.Fields(nonWordTitleCharacters.ReplaceAllString(title, " ")) {
+		lower := strings.ToLower(word)
+		if word != lower && !strings.Contains(known, lower) {
+			return true
+		}
+	}
+	return false
+}
+
+// CapitalizeTitle gives an accepted lowercase suggestion its capital letter,
+// unless it starts with the streamer's own name.
+func CapitalizeTitle(clip *models.Clip, title string) string {
+	if strings.HasPrefix(title, clip.BroadcasterName) {
+		return title
+	}
+	first, size := utf8.DecodeRuneInString(title)
+	return string(unicode.ToUpper(first)) + title[size:]
 }
 
 func isWeakSourceTitle(title string) bool {
@@ -469,7 +497,7 @@ func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *mod
 	if transcript != "" {
 		basisChoices = "source_title|transcript|visible|metadata|insufficient"
 	}
-	systemPrompt := `You enrich Twitch clip metadata using only the supplied Twitch metadata, authorized transcript when present, and thumbnail. Do not invent dialogue, identities, events, causes, or outcomes. A transcript is evidence of spoken words but not proof that an event occurred; a thumbnail is weak visual evidence. Prefer a cleaned version of the source title when it is informative. confidence and basis describe the suggested title only. Evaluate tags independently: an insufficient title does not require empty tags when the thumbnail directly supports a visible tag. For tags, source-title wording alone is never sufficient evidence. Prefer the most specific supported tag and do not add broad synonyms for the same evidence. Return exactly one JSON object matching this schema: {"suggested_title":"string","confidence":0.0,"basis":"` + basisChoices + `","evidence":["short string"],"tags":["allowed-slug"]}. basis is one of those values, not several. confidence must be a JSON number from 0 to 1; evidence and tags must be JSON arrays of strings. Evidence must briefly support every returned tag. Use empty tags only when no catalog tag is supported.`
+	systemPrompt := `You enrich Twitch clip metadata using only the supplied Twitch metadata, authorized transcript when present, and thumbnail. Do not invent dialogue, identities, events, causes, or outcomes. Describe what the thumbnail shows, not who it shows: you cannot recognize people from a picture. The only streamer is broadcaster_name; never name any other person, and name a game only when game_name gives it. Write suggested_title in lowercase, with capital letters only for names that appear in the metadata. A transcript is evidence of spoken words but not proof that an event occurred; a thumbnail is weak visual evidence. Prefer a cleaned version of the source title when it is informative. confidence and basis describe the suggested title only. Evaluate tags independently: an insufficient title does not require empty tags when the thumbnail directly supports a visible tag. For tags, source-title wording alone is never sufficient evidence. Prefer the most specific supported tag and do not add broad synonyms for the same evidence. Return exactly one JSON object matching this schema: {"suggested_title":"string","confidence":0.0,"basis":"` + basisChoices + `","evidence":["short string"],"tags":["allowed-slug"]}. basis is one of those values, not several. confidence must be a JSON number from 0 to 1; evidence and tags must be JSON arrays of strings. Evidence must briefly support every returned tag. Use empty tags only when no catalog tag is supported.`
 	transcriptContext := "No authorized transcript is available."
 	if transcript != "" {
 		runes := []rune(transcript)
