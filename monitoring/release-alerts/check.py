@@ -69,10 +69,14 @@ API_ALERTS = {
     "stale_hot_score_refresh",
     "stale_tag_promotion_detection",
     "stale_engagement_publish",
+    "stale_search_index_sync",
+    "stale_search_index_sweep",
     "repeated_failure_trending_score_refresh",
     "repeated_failure_hot_score_refresh",
     "repeated_failure_tag_promotion_detection",
     "repeated_failure_engagement_publish",
+    "repeated_failure_search_index_sync",
+    "repeated_failure_search_index_sweep",
 }
 COUNTDOWN_ALERTS = {"countdown_stalled", "countdown_missed"}
 
@@ -119,6 +123,8 @@ def evaluate(current, previous, now, api_ok, countdown_ok):
         "hot_score_refresh": 7200,
         "tag_promotion_detection": 3600,
         "engagement_publish": 900,
+        "search_index_sync": 3600,
+        "search_index_sweep": 28800,
     }
     failure_windows = previous.get("failure_windows", {})
     for job, limit in jobs.items():

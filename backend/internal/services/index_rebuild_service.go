@@ -454,16 +454,15 @@ func (s *IndexRebuildService) bulkIndexUsersToIndex(ctx context.Context, indexNa
 		buf.WriteByte('\n')
 
 		doc := map[string]interface{}{
-			"id":            user.ID.String(),
-			"twitch_id":     user.TwitchID,
-			"username":      user.Username,
-			"display_name":  user.DisplayName,
-			"bio":           user.Bio,
-			"karma_points":  user.KarmaPoints,
-			"role":          user.Role,
-			"is_banned":     user.IsBanned,
-			"created_at":    user.CreatedAt,
-			"last_login_at": user.LastLoginAt,
+			"id":           user.ID.String(),
+			"twitch_id":    user.TwitchID,
+			"username":     user.Username,
+			"display_name": user.DisplayName,
+			"bio":          user.Bio,
+			"karma_points": user.KarmaPoints,
+			"role":         user.Role,
+			"is_banned":    user.IsBanned,
+			"created_at":   user.CreatedAt,
 		}
 		docJSON, err := json.Marshal(doc)
 		if err != nil {

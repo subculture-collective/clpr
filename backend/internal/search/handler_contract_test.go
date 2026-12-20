@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/gin-gonic/gin"
@@ -123,5 +125,16 @@ func TestSearchHandlerWireContractFailsClosedOnProviderErrorOrNilResponse(t *tes
 				t.Fatal("failure response must contain an error")
 			}
 		})
+	}
+}
+
+func TestSearchHandlerHidesPrivateUserFields(t *testing.T) {
+	email, login := "person@example.com", time.Now()
+	provider := &searchContractProvider{response: &models.SearchResponse{Results: models.SearchResultsByType{
+		Creators: []models.User{{Username: "person", Email: &email, LastLoginAt: &login}},
+	}}}
+	body := performSearchRequest(t, provider, "/api/v1/search?q=person").Body.String()
+	if !strings.Contains(body, `"username":"person"`) || strings.Contains(body, email) || strings.Contains(body, "last_login_at") {
+		t.Fatalf("response = %s", body)
 	}
 }

@@ -8,7 +8,7 @@ endpoint. Use its token-file option when the server requires authentication.
 
 It evaluates an API one-hour rolling 5xx ratio above 5% for ten minutes,
 repeated API starts, stale or repeatedly failing
-trending, hot-score, tag-promotion and engagement-publish jobs, countdown
+trending, hot-score, tag-promotion, engagement-publish and search-index jobs, countdown
 worker freshness and missed countdown editions. A failed API or countdown scrape becomes
 its own alert and retains related active alerts until that endpoint recovers.
 Repeated job failures accumulate until the next successful job run. After an API

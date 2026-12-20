@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -254,4 +255,34 @@ func TestBulkRequestRejectsPartialFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReplaceRangeDeletesOnlyMissingDocumentsInRange(t *testing.T) {
+	var paths, bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		paths, bodies = append(paths, r.URL.Path), append(bodies, string(body))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"errors":false,"items":[],"failures":[]}`))
+	}))
+	defer server.Close()
+	client, err := opensearch.NewClient(&opensearch.Config{URL: server.URL})
+	require.NoError(t, err)
+	indexer := NewSearchIndexerService(client)
+	docs := []SearchDocument{{ID: "b", Body: map[string]interface{}{"id": "b"}}, {ID: "d", Body: map[string]interface{}{"id": "d"}}}
+
+	require.NoError(t, indexer.ReplaceRange(context.Background(), TagsIndex, "a", false, docs))
+	require.NoError(t, indexer.ReplaceRange(context.Background(), TagsIndex, "d", true, nil))
+	require.NoError(t, indexer.DeleteClips(context.Background(), nil))
+
+	require.Equal(t, []string{"/_bulk", "/tags/_delete_by_query", "/tags/_delete_by_query"}, paths)
+	assert.JSONEq(t, `{"query":{"bool":{"filter":[{"range":{"id":{"gt":"a","lte":"d"}}}],"must_not":[{"terms":{"id":["b","d"]}}]}}}`, bodies[1])
+	assert.JSONEq(t, `{"query":{"bool":{"filter":[{"range":{"id":{"gt":"d"}}}],"must_not":[{"terms":{"id":[]}}]}}}`, bodies[2])
+}
+
+func TestUserSearchDocumentHoldsPublicFieldsOnly(t *testing.T) {
+	email, login := "person@example.com", time.Now()
+	doc := UserSearchDocument(&models.User{Username: "person", Email: &email, LastLoginAt: &login}).Body
+	assert.NotContains(t, doc, "email")
+	assert.NotContains(t, doc, "last_login_at")
 }
