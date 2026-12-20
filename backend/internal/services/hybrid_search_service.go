@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sort"
 	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
@@ -40,96 +41,111 @@ func NewHybridSearchService(config *HybridSearchConfig) *HybridSearchService {
 	}
 }
 
-// Search performs hybrid search combining BM25 and vector similarity
+// hybridPool is how many of the best text matches are reordered. It is the
+// same for every page, so pages neither repeat nor skip clips; later pages
+// continue in text order. The text search returns at most this many per query
+// (MaxResultSize in DefaultSearchLimits).
+const hybridPool = 100
+
+// Search finds clips by text and orders the best matches by text relevance and
+// meaning together. Other sort orders, and other kinds of result, come from the
+// text search alone.
 func (s *HybridSearchService) Search(ctx context.Context, req *models.SearchRequest) (*models.SearchResponse, error) {
 	searchStart := time.Now()
-	searchType := "hybrid"
-
-	// If semantic search is disabled or embedding service not available, fall back to BM25 only
-	if s.embeddingService == nil || req.Query == "" {
-		searchType = "bm25"
+	textSearch := func() (*models.SearchResponse, error) {
 		result, err := s.openSearchService.Search(ctx, req)
-		s.recordSearchMetrics(searchType, searchStart, result, err)
+		s.recordSearchMetrics("bm25", searchStart, result, err)
 		return result, err
 	}
 
-	// Get BM25 candidates and query embedding
-	candidates, queryEmbedding, err := s.getBM25CandidatesWithEmbedding(ctx, req)
+	if s.embeddingService == nil || req.Query == "" ||
+		(req.Sort != "" && req.Sort != "relevance") ||
+		(req.Type != "" && req.Type != "all" && req.Type != "clips") ||
+		req.Page*req.Limit > hybridPool {
+		return textSearch()
+	}
+
+	candidates, queryEmbedding, err := s.getBM25CandidatesWithEmbedding(ctx, req, hybridPool)
 	if err != nil {
-		// Fall back to BM25 results on error
 		metrics.SearchFallbackTotal.WithLabelValues("embedding_error").Inc()
-		searchType = "bm25"
-		result, err := s.openSearchService.Search(ctx, req)
-		s.recordSearchMetrics(searchType, searchStart, result, err)
-		return result, err
+		return textSearch()
 	}
 
-	// If no clips found, return empty results
-	if len(candidates.Results.Clips) == 0 {
-		s.recordSearchMetrics(searchType, searchStart, candidates, nil)
-		return candidates, nil
+	if hits := candidates.Results.Clips; len(hits) > 0 {
+		vectorStart := time.Now()
+		clips, distances, err := s.loadCandidates(ctx, hits, queryEmbedding)
+		metrics.VectorSearchDuration.Observe(float64(time.Since(vectorStart).Milliseconds()))
+		if err != nil {
+			log.Printf("Warning: vector re-ranking failed, falling back to BM25: %v", err)
+			metrics.SearchFallbackTotal.WithLabelValues("vector_search_error").Inc()
+			return textSearch()
+		}
+		candidates.Results.Clips = copyTranscriptSnippets(fuseRankings(hits, clips, distances), hits)
 	}
 
-	// Extract candidate IDs
-	candidateIDs := make([]string, len(candidates.Results.Clips))
-	for i, clip := range candidates.Results.Clips {
-		candidateIDs[i] = clip.ID.String()
-	}
-
-	// Re-rank using vector similarity - note: no offset, we select from all candidates
-	vectorStart := time.Now()
-	rerankedClips, err := s.rerankByVectorSimilarity(ctx, candidateIDs, queryEmbedding, req.Limit, 0)
-	metrics.VectorSearchDuration.Observe(float64(time.Since(vectorStart).Milliseconds()))
-
-	if err != nil {
-		log.Printf("Warning: vector re-ranking failed, falling back to BM25: %v", err)
-		// Fall back to BM25 results
-		metrics.SearchFallbackTotal.WithLabelValues("vector_search_error").Inc()
-		searchType = "bm25"
-		result, err := s.openSearchService.Search(ctx, req)
-		s.recordSearchMetrics(searchType, searchStart, result, err)
-		return result, err
-	}
-
-	// Step 5: Build response
-	response := &models.SearchResponse{
-		Query:   req.Query,
-		Results: models.EmptySearchResults(),
-		Counts: models.SearchCounts{
-			Clips: candidates.Counts.Clips, // Use total count from BM25
-		},
-		Facets: candidates.Facets,
-		Meta: models.SearchMeta{
-			Page:       req.Page,
-			Limit:      req.Limit,
-			TotalItems: candidates.Counts.Clips,
-		},
-	}
-	response.Results.Clips = copyTranscriptSnippets(rerankedClips, candidates.Results.Clips)
-
-	// Calculate total pages
+	// The candidates are one large first page; return the requested part.
+	offset := (req.Page - 1) * req.Limit
+	results := &candidates.Results
+	results.Clips = pageOf(results.Clips, offset, req.Limit)
+	results.Creators = pageOf(results.Creators, offset, req.Limit)
+	results.Games = pageOf(results.Games, offset, req.Limit)
+	results.Tags = pageOf(results.Tags, offset, req.Limit)
+	candidates.Meta.Page = req.Page
+	candidates.Meta.Limit = req.Limit
+	candidates.Meta.TotalPages = 0
 	if req.Limit > 0 {
-		response.Meta.TotalPages = (response.Meta.TotalItems + req.Limit - 1) / req.Limit
+		candidates.Meta.TotalPages = (candidates.Meta.TotalItems + req.Limit - 1) / req.Limit
 	}
 
-	s.recordSearchMetrics(searchType, searchStart, response, nil)
-	return response, nil
+	s.recordSearchMetrics("hybrid", searchStart, candidates, nil)
+	return candidates, nil
+}
+
+func pageOf[T any](items []T, offset, limit int) []T {
+	start := min(offset, len(items))
+	return items[start:min(start+limit, len(items))]
+}
+
+// fuseRankings orders clips by reciprocal rank fusion of their text rank (their
+// position in hits) and their rank by distance to the query. Text counts
+// double, so an exact title stays on top. A clip without an embedding has no
+// distance and uses its text rank for both. Hits missing from clips are left
+// out: they are no longer public.
+func fuseRankings(hits []models.Clip, clips map[uuid.UUID]models.Clip, distances map[uuid.UUID]float64) []models.Clip {
+	near := make([]uuid.UUID, 0, len(distances))
+	for _, hit := range hits {
+		if _, ok := distances[hit.ID]; ok {
+			near = append(near, hit.ID)
+		}
+	}
+	sort.SliceStable(near, func(i, j int) bool { return distances[near[i]] < distances[near[j]] })
+	vectorRank := make(map[uuid.UUID]int, len(near))
+	for rank, id := range near {
+		vectorRank[id] = rank
+	}
+
+	const k = 61 // the usual fusion constant, for ranks counted from zero
+	scores := make(map[uuid.UUID]float64, len(hits))
+	fused := make([]models.Clip, 0, len(hits))
+	for textRank, hit := range hits {
+		clip, ok := clips[hit.ID]
+		if !ok {
+			continue
+		}
+		rank, ok := vectorRank[hit.ID]
+		if !ok {
+			rank = textRank
+		}
+		scores[hit.ID] = 2/float64(k+textRank) + 1/float64(k+rank)
+		fused = append(fused, clip)
+	}
+	sort.SliceStable(fused, func(i, j int) bool { return scores[fused[i].ID] > scores[fused[j].ID] })
+	return fused
 }
 
 // getBM25CandidatesWithEmbedding retrieves BM25 candidates and generates query embedding
 // This helper method extracts common logic used by both Search and SearchWithScores
-func (s *HybridSearchService) getBM25CandidatesWithEmbedding(ctx context.Context, req *models.SearchRequest) (*models.SearchResponse, []float32, error) {
-	// Calculate candidate pool size - fetch enough candidates to support pagination
-	// We need to fetch candidates for all pages up to the requested page
-	totalNeeded := req.Page * req.Limit
-	candidateLimit := totalNeeded * 5
-	if candidateLimit > 500 {
-		candidateLimit = 500 // Cap at 500 to maintain performance
-	}
-	if candidateLimit < 100 {
-		candidateLimit = 100 // Minimum of 100 for quality re-ranking
-	}
-
+func (s *HybridSearchService) getBM25CandidatesWithEmbedding(ctx context.Context, req *models.SearchRequest, candidateLimit int) (*models.SearchResponse, []float32, error) {
 	candidateReq := *req
 	candidateReq.Limit = candidateLimit
 	candidateReq.Page = 1 // Get from first page
@@ -152,66 +168,51 @@ func (s *HybridSearchService) getBM25CandidatesWithEmbedding(ctx context.Context
 	return bm25Results, queryEmbedding, nil
 }
 
-// rerankByVectorSimilarity re-ranks clips using pgvector similarity
-func (s *HybridSearchService) rerankByVectorSimilarity(ctx context.Context, candidateIDs []string, queryEmbedding []float32, limit, offset int) ([]models.Clip, error) {
-	if len(candidateIDs) == 0 {
-		return []models.Clip{}, nil
+// loadCandidates reads the public clips among the hits from the database, with
+// the distance to the query of those that have an embedding.
+func (s *HybridSearchService) loadCandidates(ctx context.Context, hits []models.Clip, queryEmbedding []float32) (map[uuid.UUID]models.Clip, map[uuid.UUID]float64, error) {
+	ids := make([]uuid.UUID, len(hits))
+	for i, hit := range hits {
+		ids[i] = hit.ID
 	}
-
-	// Convert to pgvector format
-	queryVector := pgvector.NewVector(queryEmbedding)
-
-	// Query with vector similarity re-ranking
-	// Using cosine distance operator <=> for similarity
-	query := `
-		SELECT 
+	rows, err := s.pool.Query(ctx, `
+		SELECT
 			id, twitch_clip_id, twitch_clip_url, embed_url, title,
 			creator_name, creator_id, broadcaster_name, broadcaster_id,
 			game_id, game_name, language, thumbnail_url, duration,
 			view_count, created_at, imported_at, vote_score, comment_count,
 			favorite_count, is_featured, is_nsfw, is_removed, removed_reason,
-			embedding <=> $1 AS similarity_distance
+			embedding <=> $1
 		FROM clips
-		WHERE id = ANY($2)
-			AND embedding IS NOT NULL
-			AND is_removed = false
-		ORDER BY embedding <=> $1
-		LIMIT $3 OFFSET $4
-	`
-
-	rows, err := s.pool.Query(ctx, query, queryVector, candidateIDs, limit, offset)
+		WHERE id = ANY($2) AND NOT is_removed AND NOT is_hidden AND NOT dmca_removed
+	`, pgvector.NewVector(queryEmbedding), ids)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query vector similarity: %w", err)
+		return nil, nil, fmt.Errorf("failed to query candidates: %w", err)
 	}
 	defer rows.Close()
 
-	clips := []models.Clip{}
+	clips := make(map[uuid.UUID]models.Clip, len(hits))
+	distances := make(map[uuid.UUID]float64, len(hits))
 	for rows.Next() {
 		var clip models.Clip
-		var similarityDistance float64
-
-		err := rows.Scan(
+		var distance *float64
+		if err := rows.Scan(
 			&clip.ID, &clip.TwitchClipID, &clip.TwitchClipURL, &clip.EmbedURL,
 			&clip.Title, &clip.CreatorName, &clip.CreatorID, &clip.BroadcasterName,
 			&clip.BroadcasterID, &clip.GameID, &clip.GameName, &clip.Language,
 			&clip.ThumbnailURL, &clip.Duration, &clip.ViewCount, &clip.CreatedAt,
 			&clip.ImportedAt, &clip.VoteScore, &clip.CommentCount, &clip.FavoriteCount,
 			&clip.IsFeatured, &clip.IsNSFW, &clip.IsRemoved, &clip.RemovedReason,
-			&similarityDistance,
-		)
-
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan clip: %w", err)
+			&distance,
+		); err != nil {
+			return nil, nil, fmt.Errorf("failed to scan candidate: %w", err)
 		}
-
-		clips = append(clips, clip)
+		clips[clip.ID] = clip
+		if distance != nil {
+			distances[clip.ID] = *distance
+		}
 	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating clips: %w", err)
-	}
-
-	return clips, nil
+	return clips, distances, rows.Err()
 }
 
 // SearchWithScores performs hybrid search and includes similarity scores in response
@@ -230,8 +231,17 @@ func (s *HybridSearchService) SearchWithScores(ctx context.Context, req *models.
 		}, nil
 	}
 
-	// Get BM25 candidates and query embedding
-	candidates, queryEmbedding, err := s.getBM25CandidatesWithEmbedding(ctx, req)
+	// Calculate candidate pool size - fetch enough candidates to support pagination
+	// We need to fetch candidates for all pages up to the requested page
+	totalNeeded := req.Page * req.Limit
+	candidateLimit := totalNeeded * 5
+	if candidateLimit > 500 {
+		candidateLimit = 500 // Cap at 500 to maintain performance
+	}
+	if candidateLimit < 100 {
+		candidateLimit = 100 // Minimum of 100 for quality re-ranking
+	}
+	candidates, queryEmbedding, err := s.getBM25CandidatesWithEmbedding(ctx, req, candidateLimit)
 	if err != nil {
 		// Fall back to BM25 results on error
 		baseResponse, err := s.openSearchService.Search(ctx, req)

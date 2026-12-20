@@ -37,7 +37,7 @@ Generates embeddings for clips that don't have them yet.
 
 **Configuration:**
 - Interval: Configurable in minutes
-- Batch size: 100 clips per run
+- Batch size: 500 clips per run
 - Age limit: Only processes clips from last 7 days
 
 **Metrics:**

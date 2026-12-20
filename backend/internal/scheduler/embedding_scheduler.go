@@ -103,7 +103,9 @@ func (s *EmbeddingScheduler) runEmbedding(ctx context.Context) {
 
 	startTime := time.Now()
 
-	// Fetch clips without embeddings (created in the last 7 days to avoid old clips)
+	// Fetch clips without embeddings (created in the last 7 days to avoid old
+	// clips). The limit must cover the clips imported between two runs: about
+	// 250 at the default six hours.
 	query := `
 		SELECT id, twitch_clip_id, title, creator_name, broadcaster_name,
 		       game_id, game_name
@@ -112,7 +114,7 @@ func (s *EmbeddingScheduler) runEmbedding(ctx context.Context) {
 		  AND embedding IS NULL
 		  AND created_at > NOW() - INTERVAL '7 days'
 		ORDER BY created_at DESC
-		LIMIT 100
+		LIMIT 500
 	`
 
 	rows, err := s.db.Pool.Query(ctx, query)
