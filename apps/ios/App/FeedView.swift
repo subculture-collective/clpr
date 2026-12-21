@@ -3,9 +3,11 @@ import SwiftUI
 struct FeedView: View {
     @State private var model: FeedModel
     @State private var attempt = 0
+    private let api: APIClient
 
-    init(fetch: @escaping @Sendable (Int) async throws -> ClipPage) {
-        _model = State(initialValue: FeedModel(fetch: fetch))
+    init(api: APIClient) {
+        self.api = api
+        _model = State(initialValue: FeedModel { try await api.clips(page: $0) })
     }
 
     var body: some View {
@@ -14,6 +16,9 @@ struct FeedView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
                 .navigationTitle("Hot clips")
+                .navigationDestination(for: Clip.self) { clip in
+                    ClipDetailView(clip: clip) { try await api.clip(id: clip.id) }
+                }
         }
         .task(id: attempt) {
             if model.phase != .loaded { await model.reload() }
@@ -46,7 +51,10 @@ struct FeedView: View {
                     notice("Couldn't refresh. These clips may be out of date. \(error.advice)")
                 }
                 ForEach(Array(model.clips.enumerated()), id: \.element.id) { index, clip in
-                    ClipRow(clip: clip, rank: index + 1)
+                    NavigationLink(value: clip) {
+                        ClipRow(clip: clip, rank: index + 1)
+                    }
+                    .buttonStyle(.plain)
                     Rectangle().fill(Theme.border).frame(height: 1)
                 }
                 if model.nextPage != nil { pagingFooter }

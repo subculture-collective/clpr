@@ -88,7 +88,8 @@ private actor Script {
 
 private func clip() -> Clip {
     Clip(
-        id: UUID(), title: "Clip", broadcasterName: "Channel", gameName: nil, thumbnailUrl: nil,
+        id: UUID(), twitchClipId: "Clip", twitchClipUrl: URL(string: "https://clips.twitch.tv/Clip")!,
+        title: "Clip", creatorName: "Creator", broadcasterName: "Channel", gameName: nil, thumbnailUrl: nil,
         duration: nil, viewCount: 1, voteScore: 0, createdAt: .now, isNsfw: false
     )
 }

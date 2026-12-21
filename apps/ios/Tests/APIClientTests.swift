@@ -17,6 +17,19 @@ struct APIClientTests {
         #expect(!page.meta.hasNext)
     }
 
+    @Test func decodesTheSharedDetailFixture() async throws {
+        let clip = try await client(200, fixture("clip-detail")).clip(id: UUID())
+        #expect(clip.twitchClipId == "CLPRNativeFixture")
+        #expect(clip.twitchClipUrl.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
+        #expect(clip.creatorName == "Fixture creator")
+    }
+
+    @Test func reportsARemovedClip() async throws {
+        await #expect(throws: APIError.server(status: 404, message: "Clip not found or has been removed")) {
+            try await client(404, fixture("clip-removed")).clip(id: UUID())
+        }
+    }
+
     @Test func decodesAnEmptyFeed() async throws {
         #expect(try await client(200, fixture("clips-empty")).clips(page: 1).data.isEmpty)
     }

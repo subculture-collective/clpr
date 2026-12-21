@@ -38,16 +38,20 @@ jobs:
 
   # Unsigned simulator builds. No signing identity or App Store access is configured here.
   simulator:
-    name: iOS ${{ matrix.suite }} tests
+    name: iOS ${{ matrix.suite }} tests (${{ matrix.device }})
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, ui]
+        # The iPhone 17e is too narrow for the Twitch player in portrait.
+        include:
+          - {suite: unit, device: iPhone 17}
+          - {suite: ui, device: iPhone 17}
+          - {suite: ui, device: iPhone 17e}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app
-      CLPR_IOS_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=26.5
+      CLPR_IOS_DESTINATION: platform=iOS Simulator,name=${{ matrix.device }},OS=26.5
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -60,6 +64,6 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-${{ matrix.suite }}-results
+          name: ios-${{ matrix.suite }}-${{ matrix.device }}-results
           path: apps/ios/.build/${{ matrix.suite }}.xcresult
           retention-days: 7

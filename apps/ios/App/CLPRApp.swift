@@ -10,7 +10,7 @@ struct CLPRApp: App {
 
     var body: some Scene {
         WindowGroup {
-            FeedView(fetch: { page in try await api.clips(page: page) })
+            FeedView(api: api)
                 .tint(Theme.link)
         }
     }
