@@ -31,8 +31,8 @@ struct SearchView: View {
         NavigationStack {
             Group {
                 if let search {
-                    ClipListView(
-                        showsRanks: false, emptyTitle: "No clips found",
+                    ClipList(
+                        emptyTitle: "No clips found",
                         emptyAdvice: search.scope == .said
                             ? "No transcript has those exact words. Try fewer words."
                             : "Check the spelling or try fewer words.",
@@ -57,7 +57,7 @@ struct SearchView: View {
             .onSubmit(of: .search) { submit() }
             .onChange(of: scope) { submit() }
             .onChange(of: text) { if text.isEmpty { search = nil } }
-            .clipDestination(api: api)
+            .destinations(api: api)
         }
     }
 

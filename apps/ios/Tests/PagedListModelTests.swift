@@ -3,34 +3,34 @@ import Testing
 @testable import CLPR
 
 @MainActor
-struct ClipListModelTests {
+struct PagedListModelTests {
     @Test func appendsPagesWithoutRepeatingClips() async {
         let a = clip(), b = clip(), c = clip()
-        let model = ClipListModel { $0 == 1 ? page([a, b], number: 1, hasNext: true) : page([b, c], number: 2) }
+        let model = PagedListModel { $0 == nil ? page([a, b], number: 1, hasNext: true) : page([b, c], number: 2) }
         await model.reload()
-        #expect(model.nextPage == 2)
+        #expect(model.next == 2)
         await model.loadNextPage()
-        #expect(model.clips == [a, b, c])
-        #expect(model.nextPage == nil)
+        #expect(model.items == [a, b, c])
+        #expect(model.next == nil)
     }
 
     @Test func aFailedFirstLoadCanRecover() async {
         let script = Script([.failure(APIError.offline), .success(page([clip()], number: 1))])
-        let model = ClipListModel { _ in try await script.next() }
+        let model = PagedListModel { _ in try await script.next() }
         await model.reload()
         #expect(model.phase == .failed(.offline))
         await model.reload()
         #expect(model.phase == .loaded)
-        #expect(model.clips.count == 1)
+        #expect(model.items.count == 1)
     }
 
     @Test func aFailedRefreshKeepsTheClips() async {
         let script = Script([.success(page([clip()], number: 1)), .failure(APIError.offline)])
-        let model = ClipListModel { _ in try await script.next() }
+        let model = PagedListModel { _ in try await script.next() }
         await model.reload()
         await model.reload()
         #expect(model.phase == .loaded)
-        #expect(model.clips.count == 1)
+        #expect(model.items.count == 1)
         #expect(model.refreshError == .offline)
     }
 
@@ -41,19 +41,19 @@ struct ClipListModelTests {
             .failure(APIError.rateLimited(retryAfter: 5)),
             .success(page([b], number: 2)),
         ])
-        let model = ClipListModel { _ in try await script.next() }
+        let model = PagedListModel { _ in try await script.next() }
         await model.reload()
         await model.loadNextPage()
         #expect(model.pagingError == .rateLimited(retryAfter: 5))
-        #expect(model.nextPage == 2)
+        #expect(model.next == 2)
         model.retryNextPage()
         await model.loadNextPage()
-        #expect(model.clips == [a, b])
+        #expect(model.items == [a, b])
         #expect(model.pagingError == nil)
     }
 
     @Test func cancellationIsNotShownAsAnError() async {
-        let model = ClipListModel { _ in throw CancellationError() }
+        let model = PagedListModel<Clip, Int> { _ in throw CancellationError() }
         await model.reload()
         #expect(model.phase == .loading)
     }
@@ -63,7 +63,7 @@ struct ClipListModelTests {
         let gate = AsyncStream<Void>.makeStream()
         let started = AsyncStream<Void>.makeStream()
         let script = Script([.success(page([a], number: 1, hasNext: true)), .success(page([fresh], number: 1, hasNext: true))])
-        let model = ClipListModel { number in
+        let model = PagedListModel { number in
             guard number == 2 else { return try await script.next() }
             started.continuation.yield()
             for await _ in gate.stream { break }
@@ -75,8 +75,8 @@ struct ClipListModelTests {
         await model.reload()
         gate.continuation.yield()
         await paging.value
-        #expect(model.clips == [fresh])
-        #expect(model.nextPage == 2)
+        #expect(model.items == [fresh])
+        #expect(model.next == 2)
     }
 }
 
@@ -86,15 +86,8 @@ private actor Script {
     func next() throws -> ClipPage { try results.removeFirst().get() }
 }
 
-private func clip() -> Clip {
-    Clip(
-        id: UUID(), twitchClipId: "Clip", twitchClipUrl: URL(string: "https://clips.twitch.tv/Clip")!,
-        title: "Clip", creatorName: "Creator", broadcasterName: "Channel", gameName: nil, thumbnailUrl: nil,
-        duration: nil, viewCount: 1, voteScore: 0, createdAt: .now, isNsfw: false,
-        transcriptSnippet: nil
-    )
-}
+private func clip() -> Clip { .sample() }
 
 private func page(_ clips: [Clip], number: Int, hasNext: Bool = false) -> ClipPage {
-    ClipPage(data: clips, meta: .init(page: number, hasNext: hasNext))
+    ClipPage(items: clips, next: hasNext ? number + 1 : nil)
 }

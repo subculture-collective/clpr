@@ -5,20 +5,22 @@ struct FeedView: View {
 
     var body: some View {
         NavigationStack {
-            ClipListView(
+            ClipList(
                 showsRanks: true, emptyTitle: "No clips yet", emptyAdvice: "Pull down to check again.",
                 fetch: { try await api.clips(page: $0) }
             )
             .navigationTitle("Hot clips")
-            .clipDestination(api: api)
+            .destinations(api: api)
         }
     }
 }
 
 extension View {
-    func clipDestination(api: APIClient) -> some View {
-        navigationDestination(for: Clip.self) { clip in
-            ClipDetailView(clip: clip) { try await api.clip(id: clip.id) }
-        }
+    /// The screens that every tab can open.
+    func destinations(api: APIClient) -> some View {
+        navigationDestination(for: Clip.self) { ClipDetailView(id: $0.id, clip: $0, api: api) }
+            .navigationDestination(for: CountdownClip.self) { ClipDetailView(id: $0.clipId, clip: nil, api: api) }
+            .navigationDestination(for: ClipCollection.self) { ClipCollectionView(collection: $0, api: api) }
+            .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
     }
 }

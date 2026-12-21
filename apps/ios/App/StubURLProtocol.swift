@@ -12,6 +12,8 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private static let responses = Mutex<[Response]>([])
+    private static let requested = Mutex<URL?>(nil)
+    static var lastURL: URL? { requested.withLock { $0 } }
 
     static func installIfRequested(in configuration: URLSessionConfiguration) {
         guard let text = ProcessInfo.processInfo.environment["CLPR_STUB_RESPONSES"] else { return }
@@ -27,6 +29,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.requested.withLock { $0 = request.url }
         let next = Self.responses.withLock { $0.count > 1 ? $0.removeFirst() : $0[0] }
         guard next.status != 0,
               let response = HTTPURLResponse(url: request.url!, statusCode: next.status, httpVersion: nil, headerFields: nil)

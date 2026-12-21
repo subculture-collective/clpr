@@ -1,8 +1,14 @@
 import Observation
 
+struct Page<Item: Sendable, Cursor: Sendable>: Sendable {
+    let items: [Item]
+    /// Asks for the page after this one; nil on the last page.
+    let next: Cursor?
+}
+
 @MainActor
 @Observable
-final class ClipListModel {
+final class PagedListModel<Item: Identifiable & Sendable, Cursor: Hashable & Sendable> {
     enum Phase: Equatable {
         case loading
         case loaded
@@ -10,30 +16,31 @@ final class ClipListModel {
     }
 
     private(set) var phase = Phase.loading
-    private(set) var clips: [Clip] = []
-    /// The page to request next, or nil at the end of the feed.
-    private(set) var nextPage: Int?
+    private(set) var items: [Item] = []
+    /// The page to request next, or nil at the end of the list.
+    private(set) var next: Cursor?
     private(set) var pagingError: APIError?
     private(set) var refreshError: APIError?
 
-    private let fetch: @Sendable (Int) async throws -> ClipPage
+    private let fetch: @Sendable (Cursor?) async throws -> Page<Item, Cursor>
     /// Changes on every reload, so a page requested before it cannot be appended after it.
     private var generation = 0
 
-    init(fetch: @escaping @Sendable (Int) async throws -> ClipPage) {
+    /// `fetch` receives nil for the first page.
+    init(fetch: @escaping @Sendable (Cursor?) async throws -> Page<Item, Cursor>) {
         self.fetch = fetch
     }
 
-    /// Loads page 1. Clips already on screen stay there if it fails.
+    /// Loads the first page. Items already on screen stay there if it fails.
     func reload() async {
         generation += 1
         let current = generation
         if phase != .loaded { phase = .loading }
         do {
-            let page = try await fetch(1)
+            let page = try await fetch(nil)
             guard current == generation else { return }
-            clips = page.data
-            nextPage = page.meta.hasNext ? 2 : nil
+            items = page.items
+            next = page.next
             pagingError = nil
             refreshError = nil
             phase = .loaded
@@ -46,21 +53,21 @@ final class ClipListModel {
         }
     }
 
-    /// Clears the error so the feed shows its loading footer, which requests the page again.
+    /// Clears the error so the list shows its loading footer, which requests the page again.
     func retryNextPage() {
         pagingError = nil
     }
 
     func loadNextPage() async {
-        guard let number = nextPage else { return }
+        guard let cursor = next else { return }
         let current = generation
         do {
-            let page = try await fetch(number)
-            guard current == generation, number == nextPage else { return }
-            // The ranking moves between requests, so a clip can appear on two pages.
-            let seen = Set(clips.map(\.id))
-            clips += page.data.filter { !seen.contains($0.id) }
-            nextPage = page.meta.hasNext ? number + 1 : nil
+            let page = try await fetch(cursor)
+            guard current == generation, cursor == next else { return }
+            // The ranking moves between requests, so an item can appear on two pages.
+            let seen = Set(items.map(\.id))
+            items += page.items.filter { !seen.contains($0.id) }
+            next = page.next
         } catch is CancellationError {
         } catch {
             guard current == generation else { return }

@@ -51,6 +51,104 @@ final class FeedUITests: XCTestCase {
         playRotatingIfNeeded(in: app)
     }
 
+    func testBrowsesCountdownsToAClip() throws {
+        let app = try launch([
+            (200, fixture("clips-populated")), (0, ""), (200, fixture("countdowns-populated")), (0, ""),
+            (200, fixture("countdown-detail")), (0, ""), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
+            (200, fixture("topic-clips")),
+        ])
+        browse("Daily countdowns", in: app)
+        XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 10))
+        app.buttons["Try again"].tap()
+        let edition = app.buttons["Top 10: Overall, #2: Native contract fixture · Fixture channel"]
+        XCTAssertTrue(edition.waitForExistence(timeout: 10))
+        // The next page fails, which must not hide the first.
+        XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10))
+        capture("countdowns")
+        try app.performAccessibilityAudit()
+        edition.tap()
+        let entry = app.buttons["Number 2, Native contract fixture, Fixture channel"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        capture("countdown")
+        try app.performAccessibilityAudit()
+        entry.tap()
+        XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 10))
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
+        let topic = app.buttons["Topic, Fixture topic"]
+        XCTAssertTrue(topic.waitForExistence(timeout: 10))
+        capture("clip links")
+        topic.tap()
+        XCTAssertTrue(app.navigationBars["Fixture topic"].waitForExistence(timeout: 10))
+        XCTAssertTrue(clip(startingWith: "Native contract fixture, Fixture channel", in: app).waitForExistence(timeout: 10))
+        for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "Going back lost the countdown")
+    }
+
+    func testBrowsesCreatorsCategoriesAndTopics() throws {
+        let app = try launch([
+            (200, fixture("clips-populated")), (200, fixture("creators-populated")), (200, fixture("clips-empty")),
+            (200, fixture("categories-populated")), (200, fixture("clips-populated")),
+            (200, fixture("topics-populated")), (404, fixture("countdown-unavailable")),
+        ])
+        browse("Creators", in: app)
+        let creator = app.buttons["Fixture channel, 1 clip"]
+        XCTAssertTrue(creator.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Moving now"].exists)
+        capture("creators")
+        try app.performAccessibilityAudit()
+        creator.tap()
+        XCTAssertTrue(app.staticTexts["No clips here"].waitForExistence(timeout: 10))
+        for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+
+        browse("Categories", in: app)
+        app.buttons["Fixture category, 1 recent clip"].tap()
+        XCTAssertTrue(clip(startingWith: "Native contract fixture, Fixture channel", in: app).waitForExistence(timeout: 10))
+        for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+
+        browse("Topics", in: app)
+        app.buttons["Fixture topic, Clips about fixtures"].tap()
+        XCTAssertTrue(app.staticTexts["Page unavailable"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Try again"].exists)
+    }
+
+    /// Opens every kind of page from the real API.
+    func testBrowsesLive() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
+        let app = XCUIApplication()
+        app.launch()
+        for section in ["Creators", "Categories", "Topics", "Daily countdowns"] {
+            browse(section, in: app)
+            let row = app.scrollViews.buttons.element(boundBy: 1)
+            XCTAssertTrue(row.waitForExistence(timeout: 30), section)
+            sleep(2) // Thumbnails.
+            capture("live \(section)")
+            row.tap()
+            let clip = app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS ', '")).firstMatch
+            XCTAssertTrue(app.navigationBars[section].waitForNonExistence(timeout: 10), section)
+            XCTAssertTrue(clip.waitForExistence(timeout: 30), section)
+            sleep(2)
+            capture("live \(section) page")
+            guard section == "Daily countdowns" else {
+                for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
+                continue
+            }
+            clip.tap()
+            XCTAssertTrue(app.buttons["Watch on Twitch"].waitForExistence(timeout: 30) || app.links["Watch on Twitch"].exists)
+            sleep(2)
+            capture("live clip links")
+        }
+    }
+
+    private func browse(_ section: String, in app: XCUIApplication) {
+        let tab = app.tabBars.buttons["Browse"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 20))
+        tab.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", section + ", ")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+    }
+
     func testShowsARemovedClip() throws {
         let app = try launch([(200, fixture("clips-populated")), (404, fixture("clip-removed"))])
         openFixtureClip(in: app)

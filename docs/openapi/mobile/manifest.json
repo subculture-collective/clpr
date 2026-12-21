@@ -135,6 +135,26 @@
     ]
   },
   {
+    "file": "topics-populated.json",
+    "method": "GET",
+    "path": "/api/v1/categories",
+    "status": 200,
+    "provenance": "constructed-from-wire-types",
+    "sources": [
+      "backend/internal/handlers/category_handler.go#ListCategories"
+    ]
+  },
+  {
+    "file": "topic-clips.json",
+    "method": "GET",
+    "path": "/api/v1/categories/{slug}/clips",
+    "status": 200,
+    "provenance": "constructed-from-wire-types",
+    "sources": [
+      "backend/internal/handlers/category_handler.go#ListCategoryClips"
+    ]
+  },
+  {
     "file": "clip-topics.json",
     "method": "GET",
     "path": "/api/v1/clips/{id}/topics",

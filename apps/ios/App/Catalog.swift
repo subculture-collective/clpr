@@ -1,0 +1,138 @@
+import Foundation
+
+/// A named set of clips that has its own screen.
+struct ClipCollection: Hashable {
+    enum Source: Hashable {
+        case creator(id: String)
+        case category(id: String)
+        case topic(slug: String)
+    }
+
+    let title: String
+    let source: Source
+}
+
+struct Topic: Decodable, Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let slug: String
+    let description: String?
+
+    var collection: ClipCollection { .init(title: name, source: .topic(slug: slug)) }
+}
+
+struct ClipTopic: Decodable, Identifiable, Sendable {
+    let topicId: UUID
+    let topicName: String
+    let topicSlug: String
+
+    var id: UUID { topicId }
+    var collection: ClipCollection { .init(title: topicName, source: .topic(slug: topicSlug)) }
+}
+
+/// A Twitch category, usually a game.
+struct Category: Decodable, Identifiable, Sendable {
+    let id: UUID
+    let twitchGameId: String
+    let name: String
+    let recentClipCount: Int
+
+    var collection: ClipCollection { .init(title: name, source: .category(id: twitchGameId)) }
+}
+
+struct Creator: Decodable, Sendable {
+    let broadcasterId: String
+    let broadcasterName: String
+    let totalClips: Int
+    let latestClipThumbnail: URL?
+    let twitchCategoryName: String?
+
+    var collection: ClipCollection { .init(title: broadcasterName, source: .creator(id: broadcasterId)) }
+}
+
+/// One place in the creator index. A creator can appear under several headings.
+struct CreatorListing: Identifiable, Sendable {
+    enum Rail: String, CaseIterable {
+        case trending = "Moving now"
+        case rising = "On the rise"
+        case new = "Fresh faces"
+    }
+
+    let rail: Rail
+    let creator: Creator
+
+    var id: String { "\(rail)/\(creator.broadcasterId)" }
+}
+
+/// One day's ranking of clips. It says nothing about a video: the API doesn't
+/// report whether an edition was published on YouTube.
+struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
+    /// A calendar day without a time zone, like "2026-11-16".
+    let editionDate: String
+    let seriesSlug: String
+    let seriesName: String
+    /// How many clips were ranked. `clips` has fewer once some were removed.
+    let size: Int
+    let clips: [CountdownClip]
+
+    var id: String { "\(editionDate)/\(seriesSlug)" }
+    var title: String { "Top \(size): \(seriesName)" }
+
+    var day: String {
+        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(editionDate) else { return editionDate }
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
+    }
+}
+
+struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {
+    let position: Int
+    let clipId: UUID
+    let title: String
+    let broadcasterName: String
+    let thumbnailUrl: URL?
+
+    var id: UUID { clipId }
+}
+
+// MARK: Responses. The API sends null for some empty lists.
+
+struct TopicResponse: Decodable { let categories: [Topic]? }
+
+struct TopicClips: Decodable {
+    let clips: [Clip]?
+    let hasMore: Bool
+}
+
+struct ClipTopicResponse: Decodable { let topics: [ClipTopic] }
+
+struct CategoryResponse: Decodable {
+    let games: [Category]?
+    let hasMore: Bool
+}
+
+struct CreatorResponse: Decodable {
+    struct Rails: Decodable {
+        let trending: [Creator]
+        let rising: [Creator]
+        let new: [Creator]
+
+        subscript(rail: CreatorListing.Rail) -> [Creator] {
+            switch rail {
+            case .trending: trending
+            case .rising: rising
+            case .new: new
+            }
+        }
+    }
+
+    let data: Rails
+}
+
+struct CountdownResponse: Decodable {
+    struct Meta: Decodable { let nextBefore: String? }
+
+    let data: [CountdownEdition]
+    let meta: Meta
+}
+
+struct CountdownDetail: Decodable { let data: CountdownEdition }

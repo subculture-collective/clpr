@@ -25,18 +25,63 @@ struct APIClient: Sendable {
         return APIClient(baseURL: url, session: URLSession(configuration: configuration))
     }
 
-    func clips(page: Int) async throws -> ClipPage {
-        try await get("clips", query: ["sort": "hot", "page": String(page), "limit": "25"])
+    /// Hot clips, or the clips in `collection`.
+    func clips(in collection: ClipCollection.Source? = nil, page: Int) async throws -> ClipPage {
+        var query = ["sort": "hot", "page": String(page), "limit": "25"]
+        switch collection {
+        case .topic(let slug):
+            let found: TopicClips = try await get("categories/\(slug)/clips", query: query)
+            return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
+        case .creator(let id):
+            query["broadcaster_id"] = id
+            query["sort"] = "new"
+        case .category(let id):
+            query["twitch_category_id"] = id
+        case nil:
+            break
+        }
+        let found: ClipResponse = try await get("clips", query: query)
+        return ClipPage(items: found.data, next: found.meta.hasNext ? page + 1 : nil)
+    }
+
+    func topics() async throws -> [Topic] {
+        let found: TopicResponse = try await get("categories", query: ["type": "topic", "public": "true"])
+        return found.categories ?? []
+    }
+
+    func topics(ofClip id: UUID) async throws -> [ClipTopic] {
+        let found: ClipTopicResponse = try await get("clips/\(id.uuidString.lowercased())/topics")
+        return found.topics
+    }
+
+    func categories(page: Int) async throws -> Page<Category, Int> {
+        let found: CategoryResponse = try await get("games/trending", query: ["page": String(page), "limit": "50"])
+        return Page(items: found.games ?? [], next: found.hasMore ? page + 1 : nil)
+    }
+
+    func creators() async throws -> [CreatorListing] {
+        let found: CreatorResponse = try await get("broadcasters/discover", query: ["limit": "12"])
+        return CreatorListing.Rail.allCases.flatMap { rail in
+            found.data[rail].map { CreatorListing(rail: rail, creator: $0) }
+        }
+    }
+
+    /// Editions from the days before `day`, or the latest ones. The cursor is a day, like "2026-11-16".
+    func countdowns(before day: String?) async throws -> Page<CountdownEdition, String> {
+        let found: CountdownResponse = try await get("countdowns", query: day.map { ["before": $0] } ?? [:])
+        return Page(items: found.data, next: found.meta.nextBefore)
+    }
+
+    func countdown(_ edition: CountdownEdition) async throws -> CountdownEdition {
+        let found: CountdownDetail = try await get("countdowns/\(edition.editionDate)/\(edition.seriesSlug)")
+        return found.data
     }
 
     func search(_ search: ClipSearch, page: Int) async throws -> ClipPage {
-        let found: ClipSearchPage = try await get("search", query: [
+        let found: ClipSearchResponse = try await get("search", query: [
             search.scope.rawValue: search.text, "type": "clips", "page": String(page), "limit": "20",
         ])
-        return ClipPage(
-            data: found.results.clips,
-            meta: .init(page: found.meta.page, hasNext: found.meta.page < found.meta.totalPages)
-        )
+        return ClipPage(items: found.results.clips, next: page < found.meta.totalPages ? page + 1 : nil)
     }
 
     func clip(id: UUID) async throws -> Clip {

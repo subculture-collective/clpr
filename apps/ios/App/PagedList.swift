@@ -1,0 +1,162 @@
+import SwiftUI
+
+struct ListCopy {
+    /// What the list holds, in lowercase and plural: "clips".
+    let items: String
+    let emptyTitle: String
+    let emptyAdvice: String
+}
+
+/// A list that loads more as it scrolls. Give it a new `id` to start over with a
+/// different `fetch`; SwiftUI then cancels the old list's requests.
+struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row: View>: View {
+    private let copy: ListCopy
+    private let section: (Item) -> String?
+    private let row: (Int, Item) -> Row
+    @State private var model: PagedListModel<Item, Cursor>
+    @State private var attempt = 0
+
+    /// Shows a heading above each run of items for which `section` returns the same text.
+    init(
+        _ copy: ListCopy, section: @escaping (Item) -> String? = { _ in nil },
+        fetch: @escaping @Sendable (Cursor?) async throws -> Page<Item, Cursor>,
+        @ViewBuilder row: @escaping (Int, Item) -> Row
+    ) {
+        self.copy = copy
+        self.section = section
+        self.row = row
+        _model = State(initialValue: PagedListModel(fetch: fetch))
+    }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background)
+            .task(id: attempt) {
+                if model.phase != .loaded { await model.reload() }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView("Loading \(copy.items)")
+                .font(Theme.body)
+                .foregroundStyle(Theme.textSecondary)
+        case .failed(let error):
+            ContentUnavailableView {
+                Text(error.title(for: copy.items)).font(Theme.title)
+            } description: {
+                Text(error.advice).font(Theme.body)
+            } actions: {
+                if !error.isMissing { RetryButton { attempt += 1 } }
+            }
+        case .loaded:
+            list
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if let error = model.refreshError {
+                    notice("Couldn't refresh. These \(copy.items) may be out of date. \(error.advice)")
+                }
+                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                    if let title = section(item), index == 0 || title != section(model.items[index - 1]) {
+                        heading(title)
+                    }
+                    row(index, item).buttonStyle(.plain)
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                }
+                if model.next != nil { pagingFooter }
+            }
+        }
+        .overlay {
+            if model.items.isEmpty {
+                ContentUnavailableView {
+                    Text(copy.emptyTitle).font(Theme.title)
+                } description: {
+                    Text(copy.emptyAdvice).font(Theme.body)
+                }
+            }
+        }
+        .refreshable { await model.reload() }
+    }
+
+    @ViewBuilder private var pagingFooter: some View {
+        if let error = model.pagingError {
+            VStack(spacing: 12) {
+                notice("Couldn't load more \(copy.items). \(error.advice)")
+                RetryButton { model.retryNextPage() }
+            }
+            .padding(.vertical, 24)
+        } else {
+            ProgressView()
+                .accessibilityLabel("Loading more \(copy.items)")
+                .padding(24)
+                .task(id: model.next) { await model.loadNextPage() }
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.title)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 16)
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body)
+            .foregroundStyle(Theme.warning)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct RetryButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Try again")
+                .font(Theme.title)
+                .foregroundStyle(Theme.background)
+                .padding(.horizontal, 24)
+                .frame(minHeight: 44)
+                .background(Theme.action)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension APIError {
+    /// The page was removed or never existed, so trying again won't help.
+    var isMissing: Bool {
+        if case .server(status: 404, _) = self { true } else { false }
+    }
+
+    /// `items` is lowercase and plural.
+    func title(for items: String) -> String {
+        if isMissing { return "Page unavailable" }
+        return switch self {
+        case .offline: "You're offline"
+        case .rateLimited: "Too many requests"
+        case .server, .invalidResponse: "\(items.prefix(1).uppercased() + items.dropFirst()) are unavailable"
+        }
+    }
+
+    var advice: String {
+        if isMissing { return "It was removed or is no longer public." }
+        return switch self {
+        case .offline: "Check your connection and try again."
+        case .rateLimited(let seconds?): "Try again in \(seconds) seconds."
+        case .rateLimited(nil), .server, .invalidResponse: "Try again in a moment."
+        }
+    }
+}

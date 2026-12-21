@@ -63,8 +63,8 @@ func nativeFixtures(t *testing.T) []nativeFixture {
 	date := time.Date(2026, 11, 16, 12, 0, 0, 123000000, time.UTC)
 	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	owner := uuid.MustParse("00000000-0000-4000-8000-000000000002")
-	category, name, snippet := "fixture-category", "Fixture category", "A \ue000fixture\ue001 phrase"
-	clip := models.Clip{ID: id, TwitchClipID: "CLPRNativeFixture", TwitchClipURL: "https://clips.twitch.tv/CLPRNativeFixture", EmbedURL: "https://clips.twitch.tv/embed?clip=CLPRNativeFixture", Title: "Native contract fixture", CreatorName: "Fixture creator", BroadcasterName: "Fixture channel", GameID: &category, GameName: &name, ViewCount: 42, VoteScore: 3, CreatedAt: date, ImportedAt: date, SourceType: "twitch", SourcePlatform: "twitch"}
+	category, channel, name, snippet := "fixture-category", "fixture-channel", "Fixture category", "A \ue000fixture\ue001 phrase"
+	clip := models.Clip{ID: id, TwitchClipID: "CLPRNativeFixture", TwitchClipURL: "https://clips.twitch.tv/CLPRNativeFixture", EmbedURL: "https://clips.twitch.tv/embed?clip=CLPRNativeFixture", Title: "Native contract fixture", CreatorName: "Fixture creator", BroadcasterName: "Fixture channel", BroadcasterID: &channel, GameID: &category, GameName: &name, ViewCount: 42, VoteScore: 3, CreatedAt: date, ImportedAt: date, SourceType: "twitch", SourcePlatform: "twitch"}
 	userClip := services.ClipWithUserData{Clip: clip}
 	meta := handlers.PaginationMeta{Page: 1, Limit: 25, Total: 1, TotalPages: 1}
 	emptyMeta := handlers.PaginationMeta{Page: 1, Limit: 25}
@@ -114,6 +114,10 @@ func nativeFixtures(t *testing.T) []nativeFixture {
 	add("tags-empty", "/api/v1/tags", 200, gin.H{"tags": ([]*models.Tag)(nil), "total": 0, "page": 1, "limit": 50, "has_more": false}, "backend/internal/handlers/tag_handler.go#ListTags", "backend/internal/repository/tag_repository.go#List")
 	add("categories-populated", "/api/v1/games/trending", 200, gin.H{"games": []*models.TrendingGame{{ID: owner, TwitchGameID: category, Name: name, RecentClipCount: 1}}, "page": 1, "limit": 20, "has_more": false}, "backend/internal/handlers/game_handler.go#GetTrendingGames")
 	add("categories-empty", "/api/v1/games/trending", 200, gin.H{"games": ([]*models.TrendingGame)(nil), "page": 1, "limit": 20, "has_more": false}, "backend/internal/handlers/game_handler.go#GetTrendingGames", "backend/internal/repository/game_repository.go#GetTrending")
+	topic, about := models.Category{ID: owner, Name: "Fixture topic", Slug: "fixture-topic", Position: 1, CategoryType: "topic", IsPublic: true, CreatedAt: date, UpdatedAt: date}, "Clips about fixtures"
+	topic.Description = &about
+	add("topics-populated", "/api/v1/categories", 200, gin.H{"categories": []*models.Category{&topic}}, "backend/internal/handlers/category_handler.go#ListCategories")
+	add("topic-clips", "/api/v1/categories/{slug}/clips", 200, gin.H{"clips": []models.Clip{userClip.Clip}, "total": 1, "page": 1, "limit": 20, "has_more": false}, "backend/internal/handlers/category_handler.go#ListCategoryClips")
 	add("clip-topics", "/api/v1/clips/{id}/topics", 200, gin.H{"topics": []models.ClipTopic{{ClipID: id, TopicID: owner, TopicName: "Fixture topic", TopicSlug: "fixture-topic", Source: "manual", Confidence: 1, Evidence: json.RawMessage(`{}`), CreatedAt: date, UpdatedAt: date}}}, "backend/internal/handlers/topic_handler.go#ListClipTopics")
 	add("clip-topics-empty", "/api/v1/clips/{id}/topics", 200, gin.H{"topics": []models.ClipTopic{}}, "backend/internal/handlers/topic_handler.go#ListClipTopics")
 	rails := models.CreatorDiscoveryRails{Trending: []models.CreatorDiscoveryProfile{{BroadcasterID: "fixture-channel", BroadcasterName: "Fixture channel", TotalClips: 1, FirstDiscoveredAt: date, LatestClipAt: date}}, Rising: []models.CreatorDiscoveryProfile{}, New: []models.CreatorDiscoveryProfile{}}
