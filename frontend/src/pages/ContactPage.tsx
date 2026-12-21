@@ -1,16 +1,25 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Container, Card, CardBody, Button, Input, TextArea, Alert, SEO } from '../components';
 import { useAuth } from '../context/AuthContext';
 import { submitContactMessage, type ContactMessageRequest } from '../lib/contact-api';
 
+const CLIP_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export function ContactPage() {
   const { user, isAuthenticated } = useAuth();
-  const [formData, setFormData] = useState<ContactMessageRequest>({
-    email: user?.email || '',
-    category: 'feedback',
-    subject: '',
-    message: '',
+  const [searchParams] = useSearchParams();
+  const [formData, setFormData] = useState<ContactMessageRequest>(() => {
+    const email = user?.email || '';
+    // The mobile apps link here with ?clip=<id> to report a clip.
+    const clip = searchParams.get('clip');
+    if (!clip || !CLIP_ID.test(clip)) return { email, category: 'feedback', subject: '', message: '' };
+    return {
+      email,
+      category: 'abuse',
+      subject: 'Report a clip',
+      message: `Clip: https://clpr.tv/clip/${clip}\n\nWhat's wrong with it: `,
+    };
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
