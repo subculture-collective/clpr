@@ -41,6 +41,13 @@ class ApiClient(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
 
     suspend fun clip(id: String): Clip = get<ClipDetailResponse>("clips/$id").data
 
+    suspend fun search(text: String, scope: SearchScope, page: Int): Page<Clip, Int> {
+        val found = get<SearchResponse>(
+            "search", scope.parameter to text, "type" to "clips", "page" to "$page", "limit" to "20",
+        )
+        return Page(found.results.clips, if (page < found.meta.totalPages) page + 1 else null)
+    }
+
     private suspend inline fun <reified T> get(path: String, vararg query: Pair<String, String>): T {
         val url = baseUrl.newBuilder().addPathSegments(path)
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }

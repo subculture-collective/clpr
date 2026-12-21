@@ -37,6 +37,7 @@ fun ClipRow(clip: Clip, rank: Int?, onClick: () -> Unit) {
             if (rank != null) Text("$rank", color = if (rank == 1) Theme.link else Theme.textTertiary, style = Theme.rank)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(clip.title, color = Theme.textPrimary, style = Theme.title)
+                clip.excerpt?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
                 Text(listOfNotNull(clip.broadcasterName, clip.gameName).joinToString(" · "), color = Theme.textSecondary, style = Theme.body)
                 Text("${clip.viewsText} · ${clip.ageText}", color = Theme.textTertiary, style = Theme.data)
             }
@@ -82,4 +83,5 @@ private fun Clip.spokenLabel(rank: Int?) = listOfNotNull(
     "Mature content".takeIf { isNsfw },
     duration?.let { "${it.roundToInt()} seconds" },
     viewsText,
+    excerpt?.let { "Transcript: $it" },
 ).joinToString(", ")
