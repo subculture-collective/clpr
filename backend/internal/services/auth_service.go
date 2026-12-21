@@ -80,9 +80,7 @@ type authRefreshTokenStore interface {
 	Create(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time) error
 	GetByHash(ctx context.Context, tokenHash string) (uuid.UUID, time.Time, bool, error)
 	Revoke(ctx context.Context, tokenHash string) error
-	RevokeIfActive(ctx context.Context, tokenHash string) (bool, error)
-	RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error)
-	CreateSuccessor(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time) (bool, error)
+	Rotate(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time, grace time.Duration) (bool, error)
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
 }
 
@@ -134,6 +132,31 @@ func oauthState(value string, err error) (string, error) {
 		return "", ErrOAuthUnavailable
 	}
 	return value, nil
+}
+
+// oauthCodeTTL outlasts any code Twitch issues.
+const oauthCodeTTL = time.Hour
+
+func oauthCodeKey(code string) string {
+	return "oauth:code:" + jwtpkg.HashToken(code)
+}
+
+// BindCode records which sign-in Twitch returned a code to. Twitch gets no PKCE
+// challenge from us, so without this a code could finish any other sign-in.
+// It returns ErrInvalidState when the code belongs to another sign-in.
+func (s *AuthService) BindCode(ctx context.Context, code, state string) error {
+	stored, err := s.redis.SetNX(ctx, oauthCodeKey(code), state, oauthCodeTTL)
+	if err != nil {
+		return ErrOAuthUnavailable
+	}
+	if stored {
+		return nil
+	}
+	owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
+	if err == nil && owner != state {
+		return ErrInvalidState
+	}
+	return err
 }
 
 // GenerateAuthURL generates the Twitch OAuth authorization URL
@@ -226,12 +249,21 @@ func (s *AuthService) AuthenticateCallback(ctx context.Context, code, state, cod
 		}
 	}
 
-	return s.authenticateWithTwitch(ctx, code)
+	return s.authenticateWithTwitch(ctx, code, state)
 }
 
 // authenticateWithTwitch exchanges a code whose state was already checked and
 // returns the signed-in user.
-func (s *AuthService) authenticateWithTwitch(ctx context.Context, code string) (*models.User, error) {
+func (s *AuthService) authenticateWithTwitch(ctx context.Context, code, state string) (*models.User, error) {
+	// The state must be the one Twitch returned this code with.
+	owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
+	if err != nil {
+		return nil, err
+	}
+	if owner != state {
+		return nil, ErrInvalidState
+	}
+
 	// Exchange code for access token
 	twitchAccessToken, err := s.exchangeCodeForToken(code)
 	if err != nil {
@@ -281,9 +313,8 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 		return "", "", fmt.Errorf("%w: %w", ErrRefreshRejected, err)
 	}
 
-	// Check if token is revoked
 	tokenHash := jwtpkg.HashToken(refreshToken)
-	userID, expiresAt, isRevoked, err := s.refreshTokenRepo.GetByHash(ctx, tokenHash)
+	userID, expiresAt, _, err := s.refreshTokenRepo.GetByHash(ctx, tokenHash)
 	if errors.Is(err, repository.ErrRefreshTokenNotFound) {
 		return "", "", fmt.Errorf("%w: %w", ErrRefreshRejected, err)
 	}
@@ -319,36 +350,12 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 		return "", "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	// Revoke the old token. Only one of several concurrent rotations wins the
-	// conditional update; the others are accepted only inside the grace window
-	// that follows a rotation, so a second tab does not sign the user out.
-	revoked := false
-	if !isRevoked {
-		var err error
-		revoked, err = s.refreshTokenRepo.RevokeIfActive(ctx, tokenHash)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to revoke refresh token: %w", err)
-		}
-	}
-	if !revoked {
-		recent, err := s.refreshTokenRepo.RevokedWithin(ctx, tokenHash, refreshRotationGrace)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to check refresh token: %w", err)
-		}
-		if !recent {
-			return "", "", fmt.Errorf("%w: revoked", ErrRefreshRejected)
-		}
-	}
-
-	// Store new refresh token
-	newTokenHash := jwtpkg.HashToken(newRefreshToken)
 	newExpiresAt := time.Now().Add(7 * 24 * time.Hour)
-	stored, err := s.refreshTokenRepo.CreateSuccessor(ctx, user.ID, tokenHash, newTokenHash, newExpiresAt)
+	rotated, err := s.refreshTokenRepo.Rotate(ctx, user.ID, tokenHash, jwtpkg.HashToken(newRefreshToken), newExpiresAt, refreshRotationGrace)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to store refresh token: %w", err)
+		return "", "", fmt.Errorf("failed to rotate refresh token: %w", err)
 	}
-	if !stored {
-		// The user signed out everywhere while this refresh was running.
+	if !rotated {
 		return "", "", fmt.Errorf("%w: revoked", ErrRefreshRejected)
 	}
 

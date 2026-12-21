@@ -93,14 +93,18 @@ func (h *AuthHandler) initiateNative(c *gin.Context, client string) {
 // known error values are passed on.
 func (h *AuthHandler) returnToApp(c *gin.Context, code, state string) {
 	result := url.Values{"state": {state}}
-	if code != "" {
-		result.Set("code", code)
-	} else {
+	if code == "" {
 		h.authService.CancelNativeSignIn(c.Request.Context(), state)
 		result.Set("error", "sign_in_failed")
 		if c.Query("error") == "access_denied" {
 			result.Set("error", "access_denied")
 		}
+	} else if err := h.authService.BindNativeCode(c.Request.Context(), code, state); errors.Is(err, services.ErrOAuthUnavailable) {
+		result.Set("error", "temporarily_unavailable")
+	} else if err != nil {
+		result.Set("error", "sign_in_failed")
+	} else {
+		result.Set("code", code)
 	}
 	h.redirectToApp(c, result)
 }

@@ -398,81 +398,65 @@ func (r *RefreshTokenRepository) GetByHash(ctx context.Context, tokenHash string
 	return userID, expiresAt, isRevoked, nil
 }
 
-// Revoke marks a refresh token as revoked
+// Revoke ends the session of a refresh token. It deletes the row, and the one
+// it replaced: a token that is only marked keeps the rotation grace.
 func (r *RefreshTokenRepository) Revoke(ctx context.Context, tokenHash string) error {
-	query := `
-		UPDATE refresh_tokens
-		SET is_revoked = true, revoked_at = NOW()
-		WHERE token_hash = $1
-	`
-
-	_, err := r.db.Exec(ctx, query, tokenHash)
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM refresh_tokens t
+		USING refresh_tokens current
+		WHERE current.token_hash = $1
+		  AND t.user_id = current.user_id
+		  -- Rotate writes both times in one transaction, so they are equal.
+		  AND (t.id = current.id OR (t.is_revoked AND t.revoked_at = current.created_at))
+	`, tokenHash)
 	return err
 }
 
-// RevokeIfActive revokes a token only if it is not already revoked and reports
-// whether this call did it. Of several concurrent rotations of one token,
-// exactly one gets true.
-func (r *RefreshTokenRepository) RevokeIfActive(ctx context.Context, tokenHash string) (bool, error) {
-	tag, err := r.db.Exec(ctx, `
-		UPDATE refresh_tokens
-		SET is_revoked = true, revoked_at = NOW()
-		WHERE token_hash = $1 AND NOT is_revoked
-	`, tokenHash)
-	if err != nil {
-		return false, err
-	}
-	return tag.RowsAffected() == 1, nil
-}
-
-// RevokedWithin reports whether the token was revoked by rotation less than
-// window ago and the token that replaced it is still active.
-// The comparison runs in the database so it uses the same clock and time zone
-// that wrote revoked_at.
-func (r *RefreshTokenRepository) RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error) {
-	var recent bool
-	err := r.db.QueryRow(ctx, `
-		SELECT COALESCE(t.is_revoked AND t.revoked_at > NOW() - make_interval(secs => $2), false)
-			-- Rotation creates the replacement right after revoking. A token
-			-- revoked by logout, or whose replacement was logged out, has no
-			-- active successor and gets no grace.
-			AND EXISTS (
-				SELECT 1 FROM refresh_tokens n
-				WHERE n.user_id = t.user_id
-					AND n.id <> t.id
-					AND NOT COALESCE(n.is_revoked, false)
-					AND n.created_at >= t.revoked_at
-			)
-		FROM refresh_tokens t
-		WHERE t.token_hash = $1
-	`, tokenHash, window.Seconds()).Scan(&recent)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
-	}
-	return recent, nil
-}
-
-// CreateSuccessor stores the token that replaces previousHash. It reports false
-// when RevokeAllForUser removed previousHash first. Both lock the user's row, so
-// a refresh that is still running cannot outlive a sign-out everywhere.
-func (r *RefreshTokenRepository) CreateSuccessor(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time) (bool, error) {
-	stored := false
+// Rotate replaces previousHash with tokenHash and reports whether it did. Of
+// several refreshes with one token, the first replaces it; the others also get
+// a token while the replacement is active and at most grace old, so a second
+// tab or a retry does not sign the user out.
+//
+// Everything happens in one transaction, so a failure leaves previousHash
+// usable. Like RevokeAllForUser it locks the user's row first, so a refresh
+// that is still running cannot outlive a sign-out everywhere.
+func (r *RefreshTokenRepository) Rotate(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time, grace time.Duration) (bool, error) {
+	rotated := false
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, userID); err != nil {
 			return err
 		}
+		// A second refresh waits here until the first has committed.
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-			SELECT $1, $3, $4
-			WHERE EXISTS (SELECT 1 FROM refresh_tokens WHERE token_hash = $2 AND user_id = $1)
-		`, userID, previousHash, tokenHash, expiresAt)
-		stored = err == nil && tag.RowsAffected() == 1
+			UPDATE refresh_tokens
+			SET is_revoked = true, revoked_at = NOW()
+			WHERE token_hash = $1 AND user_id = $2 AND NOT is_revoked
+		`, previousHash, userID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			var recent bool
+			err := tx.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT 1 FROM refresh_tokens t
+					JOIN refresh_tokens n ON n.user_id = t.user_id AND n.id <> t.id
+					WHERE t.token_hash = $1 AND t.user_id = $2 AND t.is_revoked
+					  AND t.revoked_at > NOW() - make_interval(secs => $3)
+					  AND NOT n.is_revoked AND n.created_at >= t.revoked_at
+				)
+			`, previousHash, userID, grace.Seconds()).Scan(&recent)
+			if err != nil || !recent {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)
+		`, userID, tokenHash, expiresAt)
+		rotated = err == nil
 		return err
 	})
-	return stored, err
+	return rotated && err == nil, err
 }
 
 // RevokeAllForUser ends every session of a user. It deletes the rows instead of

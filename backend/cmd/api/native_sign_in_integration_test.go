@@ -27,8 +27,8 @@ import (
 	"github.com/pquerna/otp/totp"
 )
 
-// twitchDouble answers the two provider calls a sign-in makes. The code names
-// the Twitch account. Every other request goes to the real transport.
+// twitchDouble answers the two provider calls a sign-in makes. The part of
+// the code before the first dot names the Twitch account. Every other request goes to the real transport.
 type twitchDouble struct{ next http.RoundTripper }
 
 func (d twitchDouble) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -37,7 +37,8 @@ func (d twitchDouble) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "id.twitch.tv":
 		form, _ := io.ReadAll(r.Body)
 		values, _ := url.ParseQuery(string(form))
-		body = `{"access_token":"` + values.Get("code") + `","token_type":"bearer","expires_in":3600}`
+		id, _, _ := strings.Cut(values.Get("code"), ".")
+		body = `{"access_token":"` + id + `","token_type":"bearer","expires_in":3600}`
 	case "api.twitch.tv":
 		id := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		body = `{"data":[{"id":"` + id + `","login":"` + id + `","display_name":"Native"}]}`
@@ -157,9 +158,25 @@ func (n *nativeCaller) start(client string) signIn {
 	return s
 }
 
+// twitchReturns is the browser coming back from Twitch with a code. It returns
+// the address it is sent on to.
+func (n *nativeCaller) twitchReturns(s signIn, code string) string {
+	n.t.Helper()
+	return n.send(http.MethodGet, "/twitch/callback?code="+code+"&state="+s.state, nil).Header().Get("Location")
+}
+
+// finish completes a started sign-in as the given Twitch account. Twitch issues
+// a new code every time.
+func (n *nativeCaller) finish(s signIn, twitchID string) *httptest.ResponseRecorder {
+	n.t.Helper()
+	code := twitchID + "." + uuid.NewString()
+	n.twitchReturns(s, code)
+	return n.send(http.MethodPost, "/twitch/callback", s.exchange(code))
+}
+
 func (n *nativeCaller) signInAs(code string) map[string]any {
 	n.t.Helper()
-	w := n.send(http.MethodPost, "/twitch/callback", n.start("android").exchange(code))
+	w := n.finish(n.start("android"), code)
 	body := n.want(w, http.StatusOK)
 	n.noCookies(w)
 	if w.Header().Get("Cache-Control") != "no-store" {
@@ -250,11 +267,11 @@ func TestNativeSignInProtocol(t *testing.T) {
 		s := n.start("android")
 		wrong := s
 		wrong.verifier = newSignIn().verifier
-		n.want(n.send(http.MethodPost, "/twitch/callback", wrong.exchange(account())), http.StatusBadRequest)
+		n.want(n.finish(wrong, account()), http.StatusBadRequest)
 		// A failed try ends the sign-in.
-		n.want(n.send(http.MethodPost, "/twitch/callback", s.exchange(account())), http.StatusBadRequest)
+		n.want(n.finish(s, account()), http.StatusBadRequest)
 
-		n.want(n.send(http.MethodPost, "/twitch/callback", newSignIn().exchange(account())), http.StatusBadRequest)
+		n.want(n.finish(newSignIn(), account()), http.StatusBadRequest)
 
 		expired := n.start("android")
 		key := "oauth:native-state:" + expired.state
@@ -265,11 +282,64 @@ func TestNativeSignInProtocol(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(1100 * time.Millisecond)
-		n.want(n.send(http.MethodPost, "/twitch/callback", expired.exchange(account())), http.StatusBadRequest)
+		n.want(n.finish(expired, account()), http.StatusBadRequest)
+	})
+
+	run("a code works only in the sign-in Twitch returned it to", func(t *testing.T, n *nativeCaller) {
+		for _, owner := range []string{"android", ""} {
+			for _, other := range []string{"ios", ""} {
+				code, right, wrong := account(), n.start(owner), n.start(other)
+				n.twitchReturns(right, code)
+				n.want(n.send(http.MethodPost, "/twitch/callback", wrong.exchange(code)), http.StatusBadRequest)
+				// Sending the browser back again must not move the code.
+				again := n.start(other)
+				if to := n.twitchReturns(again, code); strings.Contains(to, "code=") {
+					t.Fatalf("code of another sign-in passed on to %s", strings.Split(to, "?")[0])
+				}
+				n.want(n.send(http.MethodPost, "/twitch/callback", again.exchange(code)), http.StatusBadRequest)
+				n.want(n.send(http.MethodPost, "/twitch/callback", right.exchange(code)), http.StatusOK)
+			}
+		}
+		// Twitch never returned this one.
+		n.want(n.send(http.MethodPost, "/twitch/callback", n.start("ios").exchange(account())), http.StatusBadRequest)
+	})
+
+	run("a late answer still returns to the app", func(t *testing.T, n *nativeCaller) {
+		s := n.start("ios")
+		if err := n.infra.Redis.Delete(context.Background(), "oauth:native-state:"+s.state); err != nil {
+			t.Fatal(err)
+		}
+		if to := n.twitchReturns(s, account()); to != "https://clpr.tv/app/signed-in?error=sign_in_failed&state="+s.state {
+			t.Fatalf("redirects to %s", strings.Split(to, "?")[0])
+		}
+		if w := n.send(http.MethodGet, s.query("ios"), nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("used state started again: %d", w.Code)
+		}
+	})
+
+	run("refreshes at once all succeed", func(t *testing.T, n *nativeCaller) {
+		token := n.signInAs(account())["refresh_token"]
+		for round := 0; round < 10; round++ {
+			var wg sync.WaitGroup
+			results := make([]*httptest.ResponseRecorder, 3)
+			for i := range results {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					time.Sleep(time.Duration(i) * time.Millisecond)
+					results[i] = n.refresh(token)
+				}()
+			}
+			wg.Wait()
+			for _, w := range results {
+				token = n.want(w, http.StatusOK)["refresh_token"]
+			}
+		}
 	})
 
 	run("one code sent many times at once", func(t *testing.T, n *nativeCaller) {
 		s, code := n.start("android"), account()
+		n.twitchReturns(s, code)
 		var wg sync.WaitGroup
 		statuses := make([]int, 8)
 		for i := range statuses {
@@ -299,7 +369,7 @@ func TestNativeSignInProtocol(t *testing.T) {
 			if to := w.Header().Get("Location"); to != "https://clpr.tv/app/signed-in?error="+passed+"&state="+s.state {
 				t.Fatalf("redirects to %s", to)
 			}
-			n.want(n.send(http.MethodPost, "/twitch/callback", s.exchange(account())), http.StatusBadRequest)
+			n.want(n.finish(s, account()), http.StatusBadRequest)
 		}
 	})
 
@@ -313,7 +383,9 @@ func TestNativeSignInProtocol(t *testing.T) {
 		n.exec(`UPDATE refresh_tokens SET revoked_at = NOW() - interval '11 seconds' WHERE is_revoked`)
 		n.want(n.refresh(first["refresh_token"]), http.StatusUnauthorized)
 
-		n.want(n.send(http.MethodPost, "/logout", map[string]any{"refresh_token": second["refresh_token"]}), http.StatusOK)
+		w = n.send(http.MethodPost, "/logout", map[string]any{"refresh_token": second["refresh_token"]})
+		n.want(w, http.StatusOK)
+		n.noCookies(w)
 		n.want(n.refresh(second["refresh_token"]), http.StatusUnauthorized)
 		n.want(n.refresh("not-a-token"), http.StatusUnauthorized)
 	})
@@ -343,7 +415,7 @@ func TestNativeSignInProtocol(t *testing.T) {
 		n.exec(`UPDATE users SET is_banned = true WHERE twitch_id = $1`, code)
 		n.want(n.me(session["access_token"]), http.StatusUnauthorized)
 		n.want(n.refresh(session["refresh_token"]), http.StatusUnauthorized)
-		n.want(n.send(http.MethodPost, "/twitch/callback", n.start("ios").exchange(code)), http.StatusForbidden)
+		n.want(n.finish(n.start("ios"), code), http.StatusForbidden)
 	})
 
 	run("MFA", func(t *testing.T, n *nativeCaller) {
@@ -391,7 +463,7 @@ func TestNativeSignInProtocol(t *testing.T) {
 
 		// Each side's challenge works only in its own place.
 		web := n.start("")
-		w = n.send(http.MethodPost, "/twitch/callback", web.exchange(code))
+		w = n.finish(web, code)
 		if body := n.want(w, http.StatusOK); body["mfa_required"] != true || body["mfa_challenge"] != nil {
 			t.Fatalf("website challenge in the body: %v", body)
 		}
@@ -407,17 +479,40 @@ func TestNativeSignInProtocol(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: "mfa_challenge", Value: appChallenge})
 		}), http.StatusUnauthorized)
 
-		n.resetLimits()
+		// Clears the account's own lock, so only the challenge's limit counts.
+		unlock := func() {
+			n.exec(`DELETE FROM mfa_audit_logs WHERE user_id = $1`, userID)
+			n.resetLimits()
+		}
+		unlock()
 		last := challenge()
-		for i := 1; i <= services.MFALoginChallengeMaxAttempts; i++ {
-			w = verify(last, "000000")
+		var wg sync.WaitGroup
+		results := make([]*httptest.ResponseRecorder, 9)
+		for i := range results {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				results[i] = verify(last, "000000")
+			}()
 		}
-		if w.Code != http.StatusTooManyRequests {
-			t.Fatalf("last wrong code: %d", w.Code)
+		wg.Wait()
+		checked := 0
+		for _, w := range results {
+			if w.Code == http.StatusBadRequest {
+				checked++
+			}
 		}
-		if w := verify(last, totpCode()); w.Code == http.StatusOK {
-			t.Fatal("right code accepted after the limit")
+		if checked >= services.MFALoginChallengeMaxAttempts {
+			t.Fatalf("%d wrong codes allowed another try", checked)
 		}
+		unlock()
+		if body := n.want(verify(last, totpCode()), http.StatusUnauthorized); body["code"] != "MFA_CHALLENGE_EXPIRED" {
+			t.Fatalf("right code after the limit: %v", body["code"])
+		}
+
+		banned := challenge()
+		n.exec(`UPDATE users SET is_banned = true WHERE id = $1`, userID)
+		n.want(verify(banned, totpCode()), http.StatusForbidden)
 	})
 
 	run("the website keeps its cookies and CSRF check", func(t *testing.T, n *nativeCaller) {

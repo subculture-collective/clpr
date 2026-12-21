@@ -42,7 +42,7 @@ func SentryMiddleware() gin.HandlerFunc {
 			Category: "request",
 			Data: map[string]interface{}{
 				"method": c.Request.Method,
-				"url":    c.Request.URL.String(),
+				"url":    c.Request.URL.Path, // the query can hold sign-in codes,
 			},
 			Level:     sentry.LevelInfo,
 			Timestamp: time.Now(),

@@ -52,6 +52,17 @@ clpr.tv {
             roll_size 100mb
             roll_keep 10
         }
+        # Sign-in codes return in the address.
+        format filter {
+            request>uri query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+            request>headers>Referer query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+        }
     }
 
     # Matchers for different content types

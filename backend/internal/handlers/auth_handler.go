@@ -129,6 +129,14 @@ func (h *AuthHandler) HandleCallback(c *gin.Context) {
 		return
 	}
 
+	if err := h.authService.BindCode(c.Request.Context(), code, state); errors.Is(err, services.ErrOAuthUnavailable) {
+		h.signInUnavailable(c)
+		return
+	} else if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid state parameter"})
+		return
+	}
+
 	// Check if PKCE was used (stateValue contains code challenge)
 	if strings.Contains(stateValue, ":") {
 		// PKCE flow: return code and state to frontend to complete exchange
@@ -208,7 +216,7 @@ func (h *AuthHandler) HandlePKCECallback(c *gin.Context) {
 
 	// An app's sign-in and a website's never share a state.
 	user, err := h.authService.AuthenticateNativeCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
-	native := !errors.Is(err, services.ErrInvalidState)
+	native := !errors.Is(err, services.ErrNotNativeSignIn)
 	if !native {
 		user, err = h.authService.AuthenticateCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
 	}
@@ -398,9 +406,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		_ = h.authService.Logout(c.Request.Context(), refreshToken)
 	}
 
-	// Clear cookies, including any pending MFA sign-in
-	clearSessionCookies(c, h.cfg)
-	clearChallengeCookie(c, h.cfg)
+	h.forgetBrowser(c)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Logged out successfully",
@@ -421,9 +427,18 @@ func (h *AuthHandler) LogoutEverywhere(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to sign out everywhere"})
 		return
 	}
+	h.forgetBrowser(c)
+	c.JSON(http.StatusOK, gin.H{"message": "Signed out everywhere"})
+}
+
+// forgetBrowser clears the session cookies and any pending MFA sign-in. The
+// apps keep no cookies, so their responses carry none.
+func (h *AuthHandler) forgetBrowser(c *gin.Context) {
+	if len(c.Request.Cookies()) == 0 {
+		return
+	}
 	clearSessionCookies(c, h.cfg)
 	clearChallengeCookie(c, h.cfg)
-	c.JSON(http.StatusOK, gin.H{"message": "Signed out everywhere"})
 }
 
 // GetCurrentUser handles GET /auth/me

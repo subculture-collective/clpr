@@ -29,6 +29,9 @@ const (
 // expired, already used, or exhausted.
 var ErrMFAChallengeNotFound = errors.New("MFA login challenge not found or expired")
 
+// ErrMFAChallengeExhausted is returned when a challenge has no tries left.
+var ErrMFAChallengeExhausted = errors.New("MFA login challenge has no attempts left")
+
 // MFAChallengeKV is the subset of the Redis client used by login challenges.
 type MFAChallengeKV interface {
 	Set(ctx context.Context, key string, value interface{}, expiration time.Duration) error
@@ -36,7 +39,6 @@ type MFAChallengeKV interface {
 	GetDel(ctx context.Context, key string) (string, error)
 	Increment(ctx context.Context, key string) (int64, error)
 	Expire(ctx context.Context, key string, expiration time.Duration) error
-	Delete(ctx context.Context, key string) error
 }
 
 // MFALoginChallengeStore holds the pending second step of a sign-in for users
@@ -85,23 +87,22 @@ func (s *MFALoginChallengeStore) Resolve(ctx context.Context, token string) (uui
 	return parseChallengeValue(value, err)
 }
 
-// RecordFailure counts a wrong code. When the attempt limit is reached the
-// challenge is removed and exhausted is true.
-func (s *MFALoginChallengeStore) RecordFailure(ctx context.Context, token string) (exhausted bool, err error) {
+// BeginAttempt counts one try at a code and returns how many are left. Call it
+// before checking the code, so tries sent at once cannot pass the limit. It
+// returns ErrMFAChallengeExhausted when none were left.
+func (s *MFALoginChallengeStore) BeginAttempt(ctx context.Context, token string) (left int, err error) {
 	attemptsKey := s.attemptsKey(token)
 	attempts, err := s.kv.Increment(ctx, attemptsKey)
 	if err != nil {
-		return false, fmt.Errorf("count MFA attempt: %w", err)
+		return 0, fmt.Errorf("count MFA attempt: %w", err)
 	}
 	if attempts == 1 {
 		_ = s.kv.Expire(ctx, attemptsKey, s.ttl)
 	}
-	if attempts < MFALoginChallengeMaxAttempts {
-		return false, nil
+	if attempts > MFALoginChallengeMaxAttempts {
+		return 0, ErrMFAChallengeExhausted
 	}
-	_ = s.kv.Delete(ctx, s.key(token))
-	_ = s.kv.Delete(ctx, attemptsKey)
-	return true, nil
+	return MFALoginChallengeMaxAttempts - int(attempts), nil
 }
 
 // Consume atomically removes a challenge and returns its user, so a code can
@@ -111,7 +112,8 @@ func (s *MFALoginChallengeStore) Consume(ctx context.Context, token string) (uui
 		return uuid.Nil, ErrMFAChallengeNotFound
 	}
 	value, err := s.kv.GetDel(ctx, s.key(token))
-	_ = s.kv.Delete(ctx, s.attemptsKey(token))
+	// The attempt count stays until it expires: removing it would give requests
+	// that already found the challenge a new set of tries.
 	return parseChallengeValue(value, err)
 }
 

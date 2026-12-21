@@ -138,13 +138,6 @@ func (f *fakeRefreshTokenStore) Create(context.Context, uuid.UUID, string, time.
 	return nil
 }
 
-func (f *fakeRefreshTokenStore) CreateSuccessor(ctx context.Context, id uuid.UUID, _, hash string, at time.Time) (bool, error) {
-	if f.signedOut {
-		return false, nil
-	}
-	return true, f.Create(ctx, id, hash, at)
-}
-
 func (f *fakeRefreshTokenStore) RevokeAllForUser(context.Context, uuid.UUID) error { return nil }
 
 func (f *fakeRefreshTokenStore) GetByHash(context.Context, string) (uuid.UUID, time.Time, bool, error) {
@@ -155,23 +148,20 @@ func (f *fakeRefreshTokenStore) GetByHash(context.Context, string) (uuid.UUID, t
 
 func (f *fakeRefreshTokenStore) Revoke(context.Context, string) error { return nil }
 
-func (f *fakeRefreshTokenStore) RevokeIfActive(context.Context, string) (bool, error) {
+func (f *fakeRefreshTokenStore) Rotate(_ context.Context, _ uuid.UUID, _, _ string, _ time.Time, grace time.Duration) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.revokeErr != nil {
 		return false, f.revokeErr
 	}
-	if f.revoked {
+	if f.signedOut || f.revoked && time.Since(f.revokedAt) >= grace {
 		return false, nil
 	}
-	f.revoked, f.revokedAt = true, time.Now()
+	if !f.revoked {
+		f.revoked, f.revokedAt = true, time.Now()
+	}
+	f.created++
 	return true, nil
-}
-
-func (f *fakeRefreshTokenStore) RevokedWithin(_ context.Context, _ string, w time.Duration) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.revoked && time.Since(f.revokedAt) < w, nil
 }
 
 type userByID struct {

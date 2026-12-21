@@ -14,6 +14,12 @@ const (
 	// read as a native one, whatever values its request carried.
 	nativeOAuthStatePrefix = "oauth:native-state:"
 
+	// nativeOAuthSeenPrefix remembers that an app used a state, for longer than
+	// the sign-in lasts. A late answer still returns to the app, and the state
+	// cannot be used again.
+	nativeOAuthSeenPrefix = "oauth:native-seen:"
+	nativeOAuthSeenTTL    = time.Hour
+
 	// nativeMFALoginChallengeKeyPrefix keeps challenges whose token goes to an
 	// app apart from the ones held in a website cookie.
 	nativeMFALoginChallengeKeyPrefix = "mfa:login-native:"
@@ -22,6 +28,10 @@ const (
 // ErrInvalidNativeSignIn is returned when an app starts a sign-in with an
 // unknown client, a weak state or anything but an S256 challenge.
 var ErrInvalidNativeSignIn = errors.New("invalid native sign-in request")
+
+// ErrNotNativeSignIn is returned when no app has a sign-in waiting with this
+// state.
+var ErrNotNativeSignIn = errors.New("not a native sign-in")
 
 var (
 	nativeState     = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
@@ -35,23 +45,36 @@ func (s *AuthService) GenerateNativeAuthURL(ctx context.Context, client, state, 
 		codeChallengeMethod != "S256" || !nativeChallenge.MatchString(codeChallenge) {
 		return "", ErrInvalidNativeSignIn
 	}
-	stored, err := s.redis.SetNX(ctx, nativeOAuthStatePrefix+state, codeChallenge, oauthStateTTL)
+	unused, err := s.redis.SetNX(ctx, nativeOAuthSeenPrefix+state, client, nativeOAuthSeenTTL)
 	if err != nil {
 		return "", ErrOAuthUnavailable
 	}
-	if !stored {
+	if !unused {
 		return "", ErrInvalidNativeSignIn
+	}
+	if err := s.redis.Set(ctx, nativeOAuthStatePrefix+state, codeChallenge, oauthStateTTL); err != nil {
+		return "", ErrOAuthUnavailable
 	}
 	return s.twitchAuthURL(state), nil
 }
 
-// IsNativeSignIn reports whether an app started the sign-in with this state.
+// IsNativeSignIn reports whether an app started the sign-in with this state,
+// even if that sign-in has ended.
 func (s *AuthService) IsNativeSignIn(ctx context.Context, state string) (bool, error) {
-	_, err := oauthState(s.redis.Get(ctx, nativeOAuthStatePrefix+state))
+	_, err := oauthState(s.redis.Get(ctx, nativeOAuthSeenPrefix+state))
 	if errors.Is(err, ErrInvalidState) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// BindNativeCode records that Twitch returned a code to an app's sign-in. It
+// fails when that sign-in has ended or the code belongs to another one.
+func (s *AuthService) BindNativeCode(ctx context.Context, code, state string) error {
+	if _, err := oauthState(s.redis.Get(ctx, nativeOAuthStatePrefix+state)); err != nil {
+		return err
+	}
+	return s.BindCode(ctx, code, state)
 }
 
 // CancelNativeSignIn ends a sign-in that Twitch did not approve.
@@ -60,18 +83,21 @@ func (s *AuthService) CancelNativeSignIn(ctx context.Context, state string) {
 }
 
 // AuthenticateNativeCallback finishes the Twitch exchange for a sign-in that
-// an app started. It returns ErrInvalidState when no app started this one.
+// an app started. It returns ErrNotNativeSignIn when no app started this one.
 func (s *AuthService) AuthenticateNativeCallback(ctx context.Context, code, state, codeVerifier string) (*models.User, error) {
 	// One operation reads and removes the state, so the same code sent twice
 	// at once completes at most one sign-in.
 	codeChallenge, err := oauthState(s.redis.GetDel(ctx, nativeOAuthStatePrefix+state))
+	if errors.Is(err, ErrInvalidState) {
+		return nil, ErrNotNativeSignIn
+	}
 	if err != nil {
 		return nil, err
 	}
 	if verifyPKCE(codeVerifier, codeChallenge, "S256") != nil {
 		return nil, ErrInvalidCodeVerifier
 	}
-	return s.authenticateWithTwitch(ctx, code)
+	return s.authenticateWithTwitch(ctx, code, state)
 }
 
 // LogoutEverywhere ends every session of a user. Access tokens already issued

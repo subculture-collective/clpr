@@ -209,6 +209,24 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 		return
 	}
 
+	exhausted := func() {
+		_, _ = challenges.Consume(ctx, token)
+		clearChallenge()
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error": "Too many incorrect codes. Please sign in again.",
+			"code":  "MFA_CHALLENGE_EXHAUSTED",
+		})
+	}
+	left, err := challenges.BeginAttempt(ctx, token)
+	if errors.Is(err, services.ErrMFAChallengeExhausted) {
+		exhausted()
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify MFA code"})
+		return
+	}
+
 	// Get IP address and user agent for audit logging
 	ipAddress := c.ClientIP()
 	userAgent := c.GetHeader("User-Agent")
@@ -224,17 +242,8 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrInvalidMFACode), errors.Is(err, services.ErrNoBackupCodesRemaining):
-			exhausted, recordErr := challenges.RecordFailure(ctx, token)
-			if recordErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify MFA code"})
-				return
-			}
-			if exhausted {
-				clearChallenge()
-				c.JSON(http.StatusTooManyRequests, gin.H{
-					"error": "Too many incorrect codes. Please sign in again.",
-					"code":  "MFA_CHALLENGE_EXHAUSTED",
-				})
+			if left == 0 {
+				exhausted()
 				return
 			}
 			c.JSON(http.StatusBadRequest, gin.H{

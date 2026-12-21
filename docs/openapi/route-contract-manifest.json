@@ -2907,7 +2907,7 @@
   {
     "method": "GET",
     "path": "/internal/operations/metrics",
-    "handler": "github.com/gin-gonic/gin.WrapH.func1",
+    "handler": "git.subcult.tv/subculture-collective/clpr/cmd/api.registerPublicRoutes.WrapH.func9",
     "operation_id": "getInternalOperationsMetrics",
     "contract_level": "route-specific"
   },

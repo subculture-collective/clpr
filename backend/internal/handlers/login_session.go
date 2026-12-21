@@ -27,7 +27,7 @@ type loginMFAGate interface {
 type mfaChallengeStore interface {
 	Create(ctx context.Context, userID uuid.UUID) (string, error)
 	Resolve(ctx context.Context, token string) (uuid.UUID, error)
-	RecordFailure(ctx context.Context, token string) (exhausted bool, err error)
+	BeginAttempt(ctx context.Context, token string) (left int, err error)
 	Consume(ctx context.Context, token string) (uuid.UUID, error)
 }
 

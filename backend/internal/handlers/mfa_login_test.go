@@ -58,13 +58,12 @@ func (f *fakeChallengeStore) Resolve(_ context.Context, token string) (uuid.UUID
 	return id, nil
 }
 
-func (f *fakeChallengeStore) RecordFailure(_ context.Context, token string) (bool, error) {
+func (f *fakeChallengeStore) BeginAttempt(_ context.Context, token string) (int, error) {
 	f.failures[token]++
-	if f.failures[token] >= f.max {
-		delete(f.byToken, token)
-		return true, nil
+	if f.failures[token] > f.max {
+		return 0, services.ErrMFAChallengeExhausted
 	}
-	return false, nil
+	return f.max - f.failures[token], nil
 }
 
 func (f *fakeChallengeStore) Consume(_ context.Context, token string) (uuid.UUID, error) {
@@ -168,6 +167,7 @@ func TestLogoutClearsLoginCookies(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+			c.Request.AddCookie(&http.Cookie{Name: "csrf_token", Value: "any"})
 			handler.Logout(c)
 			if w.Code != http.StatusOK {
 				t.Fatalf("logout status = %d, want %d", w.Code, http.StatusOK)
