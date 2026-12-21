@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { ContactPage } from './ContactPage';
 import * as contactApi from '../lib/contact-api';
 
@@ -44,6 +44,29 @@ describe('ContactPage', () => {
         expect(
             screen.getByRole('button', { name: /Send Message/i })
         ).toBeInTheDocument();
+    });
+
+    it('fills in the report when a clip is linked, and ignores a bad link', () => {
+        const id = '7740722d-0000-4000-8000-000000000001';
+        const { unmount } = render(
+            <MemoryRouter initialEntries={[`/contact?clip=${id}`]}>
+                <ContactPage />
+            </MemoryRouter>
+        );
+        expect(screen.getByLabelText(/Category/i)).toHaveValue('abuse');
+        expect(screen.getByLabelText(/Subject/i)).toHaveValue('Report a clip');
+        expect(screen.getByLabelText(/Message/i)).toHaveValue(
+            `Clip: https://clpr.tv/clip/${id}\n\nWhat's wrong with it: `
+        );
+        unmount();
+
+        render(
+            <MemoryRouter initialEntries={['/contact?clip=not-a-clip']}>
+                <ContactPage />
+            </MemoryRouter>
+        );
+        expect(screen.getByLabelText(/Category/i)).toHaveValue('feedback');
+        expect(screen.getByLabelText(/Message/i)).toHaveValue('');
     });
 
     it('displays validation errors for empty required fields', async () => {

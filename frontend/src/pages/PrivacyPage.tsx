@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Container, Card, CardBody, SEO } from '../components';
 
 export function PrivacyPage() {
-  const lastUpdated = 'December 19, 2026';
+  const lastUpdated = 'December 21, 2026';
 
   return (
     <>
@@ -138,6 +138,22 @@ export function PrivacyPage() {
               You can instruct your browser to refuse all cookies or indicate when a cookie is being sent. 
               However, some features may not function properly without cookies.
             </p>
+          </CardBody>
+        </Card>
+
+        {/* Mobile apps */}
+        <Card id="mobile-apps">
+          <CardBody>
+            <h2 className="text-2xl font-semibold mb-4">The clpr Mobile Apps</h2>
+            <p className="text-muted-foreground mb-4">
+              The current clpr apps have no accounts, analytics or advertising. When you use them:
+            </p>
+            <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
+              <li>Our servers receive your IP address and basic device information with each request, as they do from a browser.</li>
+              <li>We store the words you search for so we can improve search. They are not linked to you.</li>
+              <li>Clip pictures load from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.</li>
+              <li>Reporting a clip or contacting support opens this website, and the parts of this policy about the website apply there.</li>
+            </ul>
           </CardBody>
         </Card>
 
