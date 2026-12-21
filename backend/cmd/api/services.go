@@ -216,15 +216,7 @@ func initServices(cfg *config.Config, repos *Repositories, infra *Infrastructure
 		openSearchService = services.NewOpenSearchService(infra.OpenSearch)
 
 		// Initialize indices in background
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := searchIndexerService.InitializeIndices(ctx); err != nil {
-				log.Printf("WARNING: Failed to initialize search indices: %v", err)
-			} else {
-				log.Println("Search indices initialized successfully")
-			}
-		}()
+		go initializeSearchIndices(searchIndexerService.InitializeIndices, 15*time.Second)
 
 		// Initialize hybrid search when OpenSearch is available
 		hybridSearchService = services.NewHybridSearchService(&services.HybridSearchConfig{
@@ -368,5 +360,21 @@ func initServices(cfg *config.Config, repos *Repositories, infra *Infrastructure
 		WSServer:                 wsServer,
 		CancelEventTracker:       cancelEventTracker,
 		Logger:                   logger,
+	}
+}
+
+// initializeSearchIndices retries until OpenSearch answers, which can be
+// minutes after the API when a host reboots.
+func initializeSearchIndices(initialize func(context.Context) error, retryAfter time.Duration) {
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := initialize(ctx)
+		cancel()
+		if err == nil {
+			log.Println("Search indices initialized successfully")
+			return
+		}
+		log.Printf("WARNING: Failed to initialize search indices, retrying: %v", err)
+		time.Sleep(retryAfter)
 	}
 }

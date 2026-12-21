@@ -138,13 +138,20 @@ func (h *Handler) Search(c *gin.Context) {
 
 	if h.useHybridSearch && h.hybridSearchService != nil {
 		// Use hybrid BM25 + vector similarity search
-		// Note: Hybrid search does not have a fallback - it requires both OpenSearch and embeddings
 		results, err = h.hybridSearchService.Search(c.Request.Context(), &req)
-		if err != nil {
-			// Hybrid search failure - return 503 (no fallback available)
-			fmt.Printf("Hybrid search error: %v\n", err)
+		if err != nil && h.searchRepo != nil {
+			// Fall back to PostgreSQL FTS, for example while OpenSearch starts
+			fmt.Printf("Hybrid search error, falling back to PostgreSQL: %v\n", err)
 			failoverReason = getFailoverReason(err)
-			// Track hybrid search unavailability separately (not a true failover since no fallback)
+			usedFallback = true
+			fallbackStartTime = time.Now()
+			metrics.SearchFallbackTotal.WithLabelValues(failoverReason).Inc()
+
+			results, err = h.searchRepo.Search(c.Request.Context(), &req)
+			metrics.SearchFallbackDuration.WithLabelValues(failoverReason).Observe(float64(time.Since(fallbackStartTime).Milliseconds()))
+		}
+		if err != nil {
+			fmt.Printf("Hybrid search error: %v\n", err)
 			metrics.SearchQueriesTotal.WithLabelValues("hybrid", "unavailable").Inc()
 
 			c.Header("Retry-After", "60") // Suggest retry after 60 seconds
