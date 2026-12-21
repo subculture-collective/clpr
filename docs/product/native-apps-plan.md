@@ -18,8 +18,8 @@ The owner confirmed a viewer-first private beta: discovery, search, Twitch
 playback, saved clips/playlists and submitting an existing clip. Creator tools
 and clip-room workflows come later, after that journey is qualified.
 
-The iOS app in `apps/ios` shows the anonymous clip feed in the simulator; its
-README covers building and testing. There is no Android app. The earlier React Native
+The iOS app in `apps/ios` shows the anonymous clip feed and plays clips in the
+simulator; its README covers building and testing. There is no Android app. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
@@ -146,6 +146,13 @@ slow network, user-initiated audio, navigation away/back and interruption.
 Verify HTTPS clip and playlist links launch the correct app screen when installed
 and retain a usable web destination when absent. Record associated-domain/App
 Links configuration and rejection of unsupported external URLs.
+
+**iOS simulator result, December 20, 2026:** Twitch's embed plays with sound after
+one tap in a web view that loads a local page with `clpr.tv` as its base address,
+and keeps playing through rotation. Twitch refuses the same page under another
+domain. Phones narrower than 400 points fit it only in landscape. Twitch's embed
+documentation does not mention apps or web views, so its acceptance is still
+unconfirmed, and the physical-phone checks above remain open.
 
 ## Proposed delivery sequence
 

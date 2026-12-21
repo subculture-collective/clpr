@@ -1,8 +1,11 @@
 import Foundation
 
-struct Clip: Decodable, Identifiable, Sendable, Equatable {
+struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let id: UUID
+    let twitchClipId: String
+    let twitchClipUrl: URL
     let title: String
+    let creatorName: String
     let broadcasterName: String
     let gameName: String?
     let thumbnailUrl: URL?
@@ -21,6 +24,10 @@ struct ClipPage: Decodable, Sendable {
 
     let data: [Clip]
     let meta: Meta
+}
+
+struct ClipDetail: Decodable, Sendable {
+    let data: Clip
 }
 
 extension JSONDecoder {

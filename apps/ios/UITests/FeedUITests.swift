@@ -6,6 +6,7 @@ final class FeedUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testShowsClipsAndPassesTheAccessibilityAudit() throws {
@@ -40,6 +41,23 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(clip("Number 2, Second page, Fixture channel, Fixture category, 42 views", in: app).waitForExistence(timeout: 20))
     }
 
+    func testOpensAClipAndItsPlayer() throws {
+        let app = try launch([(200, fixture("clips-populated")), (200, fixture("clip-detail"))])
+        openFixtureClip(in: app)
+        XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.links["Watch on Twitch"].exists || app.buttons["Watch on Twitch"].exists)
+        capture("detail")
+        try app.performAccessibilityAudit()
+        playRotatingIfNeeded(in: app)
+    }
+
+    func testShowsARemovedClip() throws {
+        let app = try launch([(200, fixture("clips-populated")), (404, fixture("clip-removed"))])
+        openFixtureClip(in: app)
+        XCTAssertTrue(app.staticTexts["Clip unavailable"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Play clip"].exists)
+    }
+
     /// Reads the real API. Run with TEST_RUNNER_CLPR_LIVE=1; CI does not depend on the network.
     func testShowsTheLiveFeed() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
@@ -51,6 +69,50 @@ final class FeedUITests: XCTestCase {
         for _ in 0..<40 where !clip(startingWith: "Number 27, ", in: app).exists { app.swipeUp(velocity: .fast) }
         XCTAssertTrue(clip(startingWith: "Number 27, ", in: app).exists, "The second page did not load")
         capture("live page 2")
+    }
+
+    /// Plays a real clip through Twitch and rotates it.
+    func testPlaysALiveClip() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
+        let app = XCUIApplication()
+        app.launch()
+        let first = clip(startingWith: "Number 1, ", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 30))
+        first.tap()
+        playRotatingIfNeeded(in: app)
+        // Twitch shows Play buttons until the clip starts by itself.
+        let twitchPlay = app.webViews.buttons["Play"].firstMatch
+        XCTAssertTrue(twitchPlay.waitForExistence(timeout: 30))
+        XCTAssertTrue(twitchPlay.waitForNonExistence(timeout: 30))
+        capture("live player")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        capture("live player landscape")
+        XCTAssertTrue(app.webViews["Twitch player"].exists)
+        XCTAssertFalse(twitchPlay.exists, "Rotating restarted or paused the clip")
+    }
+
+    private func openFixtureClip(in app: XCUIApplication) {
+        let row = clip(fixtureClip, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+    }
+
+    /// Phones narrower than 400 points can only play in landscape.
+    private func playRotatingIfNeeded(in app: XCUIApplication) {
+        let play = app.buttons["Play clip"]
+        if app.frame.width < 400 {
+            XCTAssertTrue(app.staticTexts["Turn your phone sideways to play this clip here."].waitForExistence(timeout: 10))
+            XCTAssertFalse(play.exists)
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
+        capture("ready to play")
+        play.tap()
+        let player = app.webViews["Twitch player"]
+        XCTAssertTrue(player.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(player.frame.width, 400)
+        XCTAssertGreaterThanOrEqual(player.frame.height, 300)
     }
 
     private func launch(_ responses: [(Int, String)]) throws -> XCUIApplication {

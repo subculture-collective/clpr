@@ -1,7 +1,7 @@
 # clpr for iOS
 
 SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
-API, without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
+API and plays clips in Twitch's own player, without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
 ## Build and test
@@ -25,6 +25,15 @@ To work in Xcode, run `xcodegen generate` in this folder and open
 `CLPR_API_BASE_URL` in `project.yml` sets the API address; the default is
 production, and the app only sends GET requests. Tests read the shared responses in
 [`docs/openapi/mobile`](../../docs/openapi/mobile/index.md).
+
+## Playback
+
+`TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
+Play. Twitch requires at least 400 by 300 points and nothing drawn over its
+player, so phones narrower than 400 points play in landscape only. Every clip
+also has a Watch on Twitch link.
+
+## Signing
 
 Builds are unsigned. The bundle identifier `tv.clpr.app` is not registered with
 Apple yet.

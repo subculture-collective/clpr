@@ -29,7 +29,12 @@ struct APIClient: Sendable {
         try await get("clips", query: ["sort": "hot", "page": String(page), "limit": "25"])
     }
 
-    private func get<Response: Decodable>(_ path: String, query: [String: String]) async throws -> Response {
+    func clip(id: UUID) async throws -> Clip {
+        let detail: ClipDetail = try await get("clips/\(id.uuidString.lowercased())")
+        return detail.data
+    }
+
+    private func get<Response: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> Response {
         let url = baseURL.appending(path: path).appending(queryItems: query.sorted { $0.key < $1.key }.map(URLQueryItem.init))
         let data: Data
         let response: URLResponse
