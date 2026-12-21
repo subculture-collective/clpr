@@ -50,7 +50,8 @@ a recorded analytics choice.
   the iOS app wait too.
 - Android is no longer on hold. Build it to the same anonymous scope as iOS:
   feed, playback, search, browsing, links and an installable test build.
-- Design sign-in after that, once for both apps.
+- Design sign-in after that, once for both apps. The proposal is in
+  [Sign-in for the native apps](./native-sign-in.md).
 
 Contact, clip reports and privacy open pages on clpr.tv, and the apps have no
 analytics. The website's privacy page says what they send.

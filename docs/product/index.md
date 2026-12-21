@@ -21,6 +21,7 @@ separate states; use the evidence for the revision being discussed.
 - [Feature inventory and verification map](feature-inventory.md)
 - [Launch scope and disabled capabilities](../LAUNCH_FEATURE_INVENTORY.md)
 - [Separate native iOS and Android apps: planning](native-apps-plan.md)
+- [Sign-in for the native apps: proposal](native-sign-in.md)
 - [Feature guides](../features/index.md)
 - [Architecture decisions](../adr/index.md)
 - [API reference](../openapi/README.md)
@@ -37,5 +38,5 @@ release workflows; it is not the issue or PR editing master.
 
 The November plan reduced the product, implemented countdowns/Shorts and added
 streamer services. YouTube provider acceptance and a seven-day publishing run
-remain open. Native iOS and Android work begins with the new plan above; there
-are no native binaries or app workspaces yet.
+remain open. The native apps in `apps/ios` and `apps/android` can browse without
+an account; neither is released.
