@@ -1,8 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// Written once per release machine and never committed; see "Signing" in the README.
+val signingFile = file(
+    System.getenv("CLPR_ANDROID_SIGNING") ?: "${System.getProperty("user.home")}/.config/clpr-android/signing.properties",
+)
 
 android {
     namespace = "tv.clpr.app"
@@ -18,6 +25,22 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"https://clpr.tv/api/v1\"")
+    }
+    // Without the key the release build still works, but comes out unsigned.
+    if (signingFile.exists()) {
+        val signing = Properties().apply { signingFile.reader().use(::load) }
+        signingConfigs.create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+    buildTypes.named("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        signingConfig = signingConfigs.findByName("release")
     }
     buildFeatures {
         compose = true

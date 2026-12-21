@@ -482,7 +482,13 @@ tasks:
     desc: Build the Android app, run its unit tests and lint it
     dir: apps/android
     cmds:
-      - ./gradlew testDebugUnitTest lintDebug assembleDebug
+      - ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+
+  mobile:android:release:
+    desc: Build the Android test build, signed if this machine has the release key
+    dir: apps/android
+    cmds:
+      - ./gradlew lintRelease assembleRelease
 
   mobile:android:ui:
     desc: Run the Android UI tests in an emulator that Gradle downloads and starts

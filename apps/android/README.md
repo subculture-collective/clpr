@@ -50,7 +50,37 @@ by hand:
 adb shell pm set-app-links --package tv.clpr.app 1 clpr.tv
 ```
 
+## Test builds
+
+```bash
+task mobile:android:release   # app/build/outputs/apk/release/app-release.apk
+```
+
+Raise `versionCode` in `app/build.gradle.kts` for every build you hand out;
+Android refuses to install an older one over a newer one. Release builds shrink
+the code, which debug builds and the UI tests don't, so open every screen of the
+APK before sharing it.
+
+Testers open the APK on their phone and allow their browser to install apps. To
+withdraw a build, delete the file from where it is shared and ask testers to
+uninstall it. There is no automatic update.
+
 ## Signing
 
-Only debug builds are set up. There is no release key yet, and the app ID
-`tv.clpr.app` is not registered with Google.
+The app ID is `tv.clpr.app`. The release key, made on December 21, 2026, belongs
+to SUBCULT and lives on the host Kvant in `~/.config/clpr-android`, with a copy
+encrypted to the fleet recovery key on Kvant and on Almaz. It is never committed,
+and CI doesn't have it. Losing it would mean every tester has to uninstall the
+app before the next build. Its certificate's SHA-256 fingerprint is in
+`assetlinks.json`.
+
+The build reads `signing.properties` there, or the file that
+`CLPR_ANDROID_SIGNING` names: `storeFile`, `storePassword`, `keyAlias` and
+`keyPassword`. Without it the APK comes out unsigned and Android won't install it.
+
+The app isn't registered with Google, which is a later decision. From 2027 Google
+plans to block apps from unregistered developers on most Android phones, unless
+the phone's owner turns on an advanced setting that takes a day.
+[Registering](https://developer.android.com/developer-verification/guides) costs
+$25 with proof of identity, or nothing for up to 20 devices. In Brazil, Indonesia,
+Singapore and Thailand this already applies.
