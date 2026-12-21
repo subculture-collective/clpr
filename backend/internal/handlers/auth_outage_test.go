@@ -23,6 +23,9 @@ func (s *unavailableStateStore) Set(context.Context, string, interface{}, time.D
 	return s.err
 }
 func (s *unavailableStateStore) SetNX(context.Context, string, interface{}, time.Duration) (bool, error) {
+	if errors.Is(s.err, goredis.Nil) { // empty, not down
+		return true, nil
+	}
 	return false, s.err
 }
 

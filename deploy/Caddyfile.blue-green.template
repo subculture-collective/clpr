@@ -31,6 +31,10 @@ clpr.tv {
                 replace code REDACTED
                 replace state REDACTED
             }
+            resp_headers>Location query {
+                replace code REDACTED
+                replace state REDACTED
+            }
             request>headers>Referer query {
                 replace code REDACTED
                 replace state REDACTED

@@ -68,13 +68,12 @@ func (s *AuthService) IsNativeSignIn(ctx context.Context, state string) (bool, e
 	return err == nil, err
 }
 
-// BindNativeCode records that Twitch returned a code to an app's sign-in. It
-// fails when that sign-in has ended or the code belongs to another one.
+func nativeSignIn(state, codeChallenge string) string { return "native|" + state + "|" + codeChallenge }
+
+// BindNativeCode is BindCode for a sign-in that an app started.
 func (s *AuthService) BindNativeCode(ctx context.Context, code, state string) error {
-	if _, err := oauthState(s.redis.Get(ctx, nativeOAuthStatePrefix+state)); err != nil {
-		return err
-	}
-	return s.BindCode(ctx, code, state)
+	_, err := s.bindCode(ctx, code, nativeOAuthStatePrefix+state, func(value string) string { return nativeSignIn(state, value) })
+	return err
 }
 
 // CancelNativeSignIn ends a sign-in that Twitch did not approve.
@@ -97,7 +96,7 @@ func (s *AuthService) AuthenticateNativeCallback(ctx context.Context, code, stat
 	if verifyPKCE(codeVerifier, codeChallenge, "S256") != nil {
 		return nil, ErrInvalidCodeVerifier
 	}
-	return s.authenticateWithTwitch(ctx, code, state)
+	return s.authenticateWithTwitch(ctx, code, nativeSignIn(state, codeChallenge))
 }
 
 // LogoutEverywhere ends every session of a user. Access tokens already issued

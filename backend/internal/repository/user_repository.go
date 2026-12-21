@@ -398,18 +398,28 @@ func (r *RefreshTokenRepository) GetByHash(ctx context.Context, tokenHash string
 	return userID, expiresAt, isRevoked, nil
 }
 
-// Revoke ends the session of a refresh token. It deletes the row, and the one
-// it replaced: a token that is only marked keeps the rotation grace.
+// Revoke ends the session of a refresh token. It also deletes the user's
+// replaced tokens, which would otherwise keep the rotation grace. It locks the
+// user's row first, like Rotate and RevokeAllForUser.
 func (r *RefreshTokenRepository) Revoke(ctx context.Context, tokenHash string) error {
-	_, err := r.db.Exec(ctx, `
-		DELETE FROM refresh_tokens t
-		USING refresh_tokens current
-		WHERE current.token_hash = $1
-		  AND t.user_id = current.user_id
-		  -- Rotate writes both times in one transaction, so they are equal.
-		  AND (t.id = current.id OR (t.is_revoked AND t.revoked_at = current.created_at))
-	`, tokenHash)
-	return err
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var userID uuid.UUID
+		err := tx.QueryRow(ctx, `
+			SELECT id FROM users
+			WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1)
+			FOR UPDATE
+		`, tokenHash).Scan(&userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			DELETE FROM refresh_tokens WHERE user_id = $1 AND (token_hash = $2 OR is_revoked)
+		`, userID, tokenHash)
+		return err
+	})
 }
 
 // Rotate replaces previousHash with tokenHash and reports whether it did. Of

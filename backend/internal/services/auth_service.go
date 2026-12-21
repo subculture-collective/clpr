@@ -118,12 +118,6 @@ func NewAuthService(
 	}
 }
 
-// GetStateValue retrieves the state value from Redis without consuming it
-// Used by handlers to check if PKCE was used without deleting the state
-func (s *AuthService) GetStateValue(ctx context.Context, stateKey string) (string, error) {
-	return oauthState(s.redis.Get(ctx, stateKey))
-}
-
 func oauthState(value string, err error) (string, error) {
 	if errors.Is(err, goredis.Nil) || (err == nil && value == "") {
 		return "", ErrInvalidState
@@ -141,22 +135,45 @@ func oauthCodeKey(code string) string {
 	return "oauth:code:" + jwtpkg.HashToken(code)
 }
 
-// BindCode records which sign-in Twitch returned a code to. Twitch gets no PKCE
-// challenge from us, so without this a code could finish any other sign-in.
-// It returns ErrInvalidState when the code belongs to another sign-in.
-func (s *AuthService) BindCode(ctx context.Context, code, state string) error {
-	stored, err := s.redis.SetNX(ctx, oauthCodeKey(code), state, oauthCodeTTL)
+// endedSignIn owns the codes that arrive after their sign-in ended. No sign-in
+// matches it.
+const endedSignIn = "ended"
+
+func webSignIn(state, stateValue string) string { return "web|" + state + "|" + stateValue }
+
+// BindCode records which website sign-in Twitch returned a code to, and
+// returns that sign-in's stored value. Twitch gets no PKCE challenge from us,
+// so without this a code could finish any other sign-in. It returns
+// ErrInvalidState when the sign-in has ended or the code belongs to another.
+func (s *AuthService) BindCode(ctx context.Context, code, state string) (string, error) {
+	return s.bindCode(ctx, code, "oauth:state:"+state, func(value string) string { return webSignIn(state, value) })
+}
+
+func (s *AuthService) bindCode(ctx context.Context, code, stateKey string, signIn func(string) string) (string, error) {
+	value, stateErr := oauthState(s.redis.Get(ctx, stateKey))
+	if errors.Is(stateErr, ErrOAuthUnavailable) {
+		return "", stateErr
+	}
+	// The whole sign-in, not just its state: the state travels beside the code,
+	// and someone who saw both could start it again with a verifier of theirs.
+	claim := endedSignIn
+	if stateErr == nil {
+		claim = signIn(value)
+	}
+	stored, err := s.redis.SetNX(ctx, oauthCodeKey(code), claim, oauthCodeTTL)
 	if err != nil {
-		return ErrOAuthUnavailable
+		return "", ErrOAuthUnavailable
 	}
-	if stored {
-		return nil
+	if !stored {
+		owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
+		if err != nil {
+			return "", err
+		}
+		if owner != claim {
+			return "", ErrInvalidState
+		}
 	}
-	owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
-	if err == nil && owner != state {
-		return ErrInvalidState
-	}
-	return err
+	return value, stateErr
 }
 
 // GenerateAuthURL generates the Twitch OAuth authorization URL
@@ -186,8 +203,19 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 		stateValue = fmt.Sprintf("%s:%s", codeChallenge, codeChallengeMethod)
 	}
 
-	if err := s.redis.Set(ctx, stateKey, stateValue, oauthStateTTL); err != nil {
+	stored, err := s.redis.SetNX(ctx, stateKey, stateValue, oauthStateTTL)
+	if err != nil {
 		return "", ErrOAuthUnavailable
+	}
+	if !stored {
+		// Reloading the same request is fine; changing its challenge is not.
+		current, err := oauthState(s.redis.Get(ctx, stateKey))
+		if err != nil {
+			return "", err
+		}
+		if clientState == "" || current != stateValue {
+			return "", ErrInvalidState
+		}
 	}
 
 	return s.twitchAuthURL(state), nil
@@ -249,18 +277,18 @@ func (s *AuthService) AuthenticateCallback(ctx context.Context, code, state, cod
 		}
 	}
 
-	return s.authenticateWithTwitch(ctx, code, state)
+	return s.authenticateWithTwitch(ctx, code, webSignIn(state, stateValue))
 }
 
-// authenticateWithTwitch exchanges a code whose state was already checked and
-// returns the signed-in user.
-func (s *AuthService) authenticateWithTwitch(ctx context.Context, code, state string) (*models.User, error) {
-	// The state must be the one Twitch returned this code with.
+// authenticateWithTwitch exchanges a code for the sign-in that was just
+// consumed and returns the signed-in user.
+func (s *AuthService) authenticateWithTwitch(ctx context.Context, code, signIn string) (*models.User, error) {
+	// Twitch must have returned this code to this very sign-in.
 	owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
 	if err != nil {
 		return nil, err
 	}
-	if owner != state {
+	if owner != signIn {
 		return nil, ErrInvalidState
 	}
 

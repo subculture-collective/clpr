@@ -25,8 +25,9 @@ the response body instead of in cookies.
 
 No separate handoff code is needed, which an earlier note on #1440 proposed. The
 code Twitch returns only works with CLPR's client secret. When Twitch returns a
-code, the server records which `state` it came with, and later accepts it only with
-that state and the verifier that never left the app.
+code, the server records which sign-in it came back to: website or app, the `state`
+and the challenge. It later accepts the code only for that sign-in, with the
+verifier that never left the app. Seeing the whole return address isn't enough.
 
 ## Steps
 

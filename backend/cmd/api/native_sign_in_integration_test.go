@@ -304,6 +304,44 @@ func TestNativeSignInProtocol(t *testing.T) {
 		n.want(n.send(http.MethodPost, "/twitch/callback", n.start("ios").exchange(account())), http.StatusBadRequest)
 	})
 
+	// Someone who sees the return address has the code and the state. Starting
+	// that state again with their own verifier must not get them the session.
+	run("a seen return address is worth nothing", func(t *testing.T, n *nativeCaller) {
+		for _, owner := range []string{"android", ""} {
+			for _, client := range []string{"ios", ""} {
+				victim, code := n.start(owner), account()
+				n.twitchReturns(victim, code)
+				thief := signIn{state: victim.state, verifier: newSignIn().verifier}
+				n.send(http.MethodGet, thief.query(client), nil)
+				n.twitchReturns(thief, code)
+				for range 3 {
+					if w := n.send(http.MethodPost, "/twitch/callback", thief.exchange(code)); w.Code != http.StatusBadRequest {
+						t.Fatalf("owner %q, restarted as %q: status %d", owner, client, w.Code)
+					}
+				}
+			}
+		}
+		// A code that came back too late belongs to nobody.
+		late, code := n.start("ios"), account()
+		if err := n.infra.Redis.Delete(context.Background(), "oauth:native-state:"+late.state); err != nil {
+			t.Fatal(err)
+		}
+		n.twitchReturns(late, code)
+		for _, client := range []string{"ios", ""} {
+			thief := n.start(client)
+			n.twitchReturns(thief, code)
+			n.want(n.send(http.MethodPost, "/twitch/callback", thief.exchange(code)), http.StatusBadRequest)
+		}
+	})
+
+	run("the website can reload its sign-in but not change it", func(t *testing.T, n *nativeCaller) {
+		s := n.start("")
+		n.want(n.send(http.MethodGet, s.query(""), nil), http.StatusTemporaryRedirect)
+		changed := signIn{state: s.state, verifier: newSignIn().verifier}
+		n.want(n.send(http.MethodGet, changed.query(""), nil), http.StatusBadRequest)
+		n.want(n.finish(s, account()), http.StatusOK)
+	})
+
 	run("a late answer still returns to the app", func(t *testing.T, n *nativeCaller) {
 		s := n.start("ios")
 		if err := n.infra.Redis.Delete(context.Background(), "oauth:native-state:"+s.state); err != nil {

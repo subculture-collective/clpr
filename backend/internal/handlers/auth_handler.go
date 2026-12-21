@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -76,6 +75,10 @@ func (h *AuthHandler) InitiateOAuth(c *gin.Context) {
 		h.signInUnavailable(c)
 		return
 	}
+	if errors.Is(err, services.ErrInvalidState) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid state parameter"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to generate auth URL",
@@ -113,27 +116,15 @@ func (h *AuthHandler) HandleCallback(c *gin.Context) {
 		return
 	}
 
-	// Check if PKCE was used by validating state in Redis
-	// If PKCE challenge exists in Redis, we need code_verifier from frontend
-	stateKey := fmt.Sprintf("oauth:state:%s", state)
-	stateValue, err := h.authService.GetStateValue(c.Request.Context(), stateKey)
+	stateValue, err := h.authService.BindCode(c.Request.Context(), code, state)
 	if errors.Is(err, services.ErrOAuthUnavailable) {
 		h.signInUnavailable(c)
 		return
 	}
-
-	if err != nil || stateValue == "" {
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid state parameter",
 		})
-		return
-	}
-
-	if err := h.authService.BindCode(c.Request.Context(), code, state); errors.Is(err, services.ErrOAuthUnavailable) {
-		h.signInUnavailable(c)
-		return
-	} else if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid state parameter"})
 		return
 	}
 

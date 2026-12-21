@@ -585,8 +585,13 @@ python3 -m json.tool "$tmp_dir/body" >/dev/null
 assert_status 200 "http://127.0.0.1:$edge_port/app/signed-in?code=edge-contract-code&state=s"
 grep -Fq 'Return to the CLPR app' "$tmp_dir/body" || fail "the native sign-in page is missing"
 assert_header Cache-Control no-store
-if docker logs "$frontend_container" 2>&1 | grep -Fq edge-contract-code; then
-  fail "nginx logged a native sign-in code"
+assert_status 200 "http://127.0.0.1:$edge_port/auth/success?state=s&code=edge-contract-code" \
+  -H 'Referer: https://clpr.tv/auth/success?code=edge-contract-code&state=s'
+sleep 1
+docker logs "$frontend_container" >"$tmp_dir/access.log" 2>&1
+grep -Fq '/auth/success?REDACTED' "$tmp_dir/access.log" || fail "nginx did not log the redacted sign-in return"
+if grep -Fq edge-contract-code "$tmp_dir/access.log"; then
+  fail "nginx logged a sign-in code"
 fi
 
 assert_status 308 "http://127.0.0.1:$edge_port/ready"

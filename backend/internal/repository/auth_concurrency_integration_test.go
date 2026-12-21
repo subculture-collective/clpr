@@ -125,14 +125,16 @@ func TestRefreshTokenRepository_Rotate(t *testing.T) {
 	// Signing out ends the token and the one it replaced, and another session
 	// that starts right after must not bring either back.
 	old := session()
-	current, _ := rotate(old)
+	middle, _ := rotate(old)
+	current, _ := rotate(middle)
 	if err := tokens.Revoke(ctx, current); err != nil {
 		t.Fatal(err)
 	}
 	device := session()
 	want("signed out", current, false)
-	want("replaced, then signed out", old, false)
+	want("replaced, then signed out", middle, false)
 	want("another device", device, true)
+	want("replaced twice, then signed out", old, false)
 
 	late := session()
 	rotate(late)
