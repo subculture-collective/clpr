@@ -190,7 +190,7 @@ func TestClipsTakeTheirGameNameFromTheCatalog(t *testing.T) {
 	}
 }
 
-func TestThumbnailEnrichmentTitleSurvivesProviderRefresh(t *testing.T) {
+func TestThumbnailEnrichmentLeavesTitleToTwitch(t *testing.T) {
 	pool := testutil.SetupTestDB(t)
 	defer testutil.CleanupTestDB(t, pool)
 	testutil.TruncateTables(t, pool, "clip_enrichments", "clips")
@@ -213,9 +213,7 @@ func TestThumbnailEnrichmentTitleSurvivesProviderRefresh(t *testing.T) {
 
 	err = clipRepo.RecordThumbnailEnrichment(ctx, &models.ClipEnrichment{
 		ClipID: published.Clip.ID, SourceTitle: "lol",
-		SuggestedTitle: "A Surprised Reaction on Stream", Confidence: 0.96,
-		Basis: "visible", Evidence: []string{"A surprised face is visible."},
-		Tags: []string{"reaction"}, TitleAccepted: true,
+		Evidence: []string{"A surprised face is visible."}, Tags: []string{"reaction"},
 	})
 	if err != nil {
 		t.Fatalf("RecordThumbnailEnrichment() error = %v", err)
@@ -226,8 +224,8 @@ func TestThumbnailEnrichmentTitleSurvivesProviderRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second Publish() error = %v", err)
 	}
-	if refreshed.Clip.Title != "A Surprised Reaction on Stream" {
-		t.Fatalf("provider refresh overwrote enriched title: %q", refreshed.Clip.Title)
+	if refreshed.Clip.Title != "provider refresh title" {
+		t.Fatalf("title after refresh = %q, want Twitch's title", refreshed.Clip.Title)
 	}
 
 	var titleSource string
@@ -240,8 +238,8 @@ func TestThumbnailEnrichmentTitleSurvivesProviderRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query enrichment state: %v", err)
 	}
-	if titleSource != "ai" || !visionProcessed || !topicsStale {
-		t.Fatalf("state = source %q processed %t topics_stale %t, want ai/true/true", titleSource, visionProcessed, topicsStale)
+	if titleSource != "twitch" || !visionProcessed || !topicsStale {
+		t.Fatalf("state = source %q processed %t topics_stale %t, want twitch/true/true", titleSource, visionProcessed, topicsStale)
 	}
 }
 
