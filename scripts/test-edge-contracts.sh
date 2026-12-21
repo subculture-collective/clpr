@@ -168,10 +168,19 @@ python3 - <<'PY'
 import datetime as dt
 import json
 import pathlib
+import re
 import xml.etree.ElementTree as ET
 
 root = pathlib.Path("frontend/public")
 json.loads((root / "manifest.json").read_text())
+
+# Android opens clpr.tv links only in an app that is named here with its release certificate.
+[link] = json.loads((root / ".well-known/assetlinks.json").read_text())
+target = link["target"]
+if link["relation"] != ["delegate_permission/common.handle_all_urls"] or target["package_name"] != "tv.clpr.app":
+    raise SystemExit("assetlinks.json must name only tv.clpr.app")
+if not all(re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", f) for f in target["sha256_cert_fingerprints"]):
+    raise SystemExit("assetlinks.json holds a malformed certificate fingerprint")
 ET.parse(root / "sitemap.xml")
 
 fields = {}
@@ -556,6 +565,10 @@ done
 
 assert_status 200 "http://127.0.0.1:$edge_port/manifest.webmanifest"
 assert_header Content-Type 'application/manifest\+json'
+
+# Android reads this without following redirects, and only as JSON.
+assert_status 200 "http://127.0.0.1:$edge_port/.well-known/assetlinks.json"
+assert_header Content-Type application/json
 python3 -m json.tool "$tmp_dir/body" >/dev/null
 
 assert_status 308 "http://127.0.0.1:$edge_port/ready"
