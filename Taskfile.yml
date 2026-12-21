@@ -478,6 +478,18 @@ tasks:
     cmds:
       - bash apps/ios/test.sh ui
 
+  mobile:android:verify:
+    desc: Build the Android app, run its unit tests and lint it
+    dir: apps/android
+    cmds:
+      - ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+  mobile:android:ui:
+    desc: Run the Android UI tests in an emulator that Gradle downloads and starts
+    dir: apps/android
+    cmds:
+      - ./gradlew phoneDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect {{.CLI_ARGS}}
+
   openapi:serve:
     desc: Start Swagger UI server on http://localhost:8081
     aliases: [openapi-serve]

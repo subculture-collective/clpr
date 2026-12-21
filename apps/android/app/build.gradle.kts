@@ -1,0 +1,80 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+android {
+    namespace = "tv.clpr.app"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "tv.clpr.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "API_BASE_URL", "\"https://clpr.tv/api/v1\"")
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // Gradle downloads, starts and stops this emulator for `task mobile:android:ui`.
+    testOptions.managedDevices.localDevices.create("phone") {
+        device = "Pixel 7"
+        apiLevel = 35
+        systemImageSource = "google"
+        testedAbi = if (System.getProperty("os.arch") == "aarch64") "arm64-v8a" else "x86_64"
+    }
+    lint {
+        warningsAsErrors = true
+        // Dependabot proposes upgrades; a new release must not fail an old commit.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+    }
+    // Both test suites read the responses that the iOS app is tested with.
+    sourceSets {
+        getByName("test") {
+            kotlin.directories += "src/sharedTest/kotlin"
+            resources.directories += "../../../docs/openapi/mobile"
+        }
+        getByName("androidTest") {
+            kotlin.directories += "src/sharedTest/kotlin"
+            resources.directories += "../../../docs/openapi/mobile"
+        }
+    }
+}
+
+// The accessibility checks bring Guava, which already contains this class.
+configurations.named("androidTestImplementation") { exclude("com.google.guava", "listenablefuture") }
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.navigation.compose)
+    implementation(libs.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.okhttp)
+    // The test libraries need this version, and the app and its tests must agree on one.
+    constraints { implementation(libs.concurrent.futures) }
+    debugImplementation(libs.compose.ui.test.manifest)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test)
+    androidTestImplementation(libs.compose.ui.test.accessibility)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+}

@@ -1,0 +1,31 @@
+# clpr for Android
+
+Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
+ranked clip feed from the public API without an account.
+[Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
+what comes next.
+
+## Build and test
+
+You need JDK 21, Task and the Android SDK, with `ANDROID_HOME` set to its folder
+and its licences accepted. Gradle downloads the SDK parts it needs. From the
+repository root:
+
+```bash
+task mobile:android:verify   # build, unit tests and lint
+task mobile:android:ui       # UI tests, including accessibility checks
+```
+
+The UI tests start their own emulator, which needs hardware virtualization (KVM
+on Linux). To also check the feed against the live API, run
+`task mobile:android:ui -- -Pandroid.testInstrumentationRunnerArguments.live=1`.
+
+`API_BASE_URL` in `app/build.gradle.kts` sets the API address; the default is
+production, and the app only sends GET requests. Tests read the shared responses
+in [`docs/openapi/mobile`](../../docs/openapi/mobile/index.md), which the iOS app
+is tested with too.
+
+## Signing
+
+Only debug builds are set up. There is no release key yet, and the app ID
+`tv.clpr.app` is not registered with Google.
