@@ -2,8 +2,8 @@
 
 Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
 ranked clip feed from the public API, searches clips by text or by what was said
-in them, and plays clips in Twitch's own player,
-without an account.
+in them, browses creators, topics, Twitch categories and countdowns, and plays
+clips in Twitch's own player, all without an account.
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 

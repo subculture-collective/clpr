@@ -41,6 +41,54 @@ class ApiClient(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
 
     suspend fun clip(id: String): Clip = get<ClipDetailResponse>("clips/$id").data
 
+    suspend fun clips(collection: ClipCollection, page: Int): Page<Clip, Int> {
+        val paging = arrayOf("page" to "$page", "limit" to "25")
+        val filter = when (collection.kind) {
+            ClipCollection.Kind.Topic -> {
+                val found = get<TopicClips>("categories/${collection.id}/clips", "sort" to "hot", *paging)
+                return Page(found.clips.orEmpty(), if (found.hasMore) page + 1 else null)
+            }
+            ClipCollection.Kind.Playlist -> {
+                val found = get<PlaylistClips>("playlists/${collection.id}", *paging)
+                return Page(found.data.clips.orEmpty(), if (found.meta.hasNext) page + 1 else null)
+            }
+            ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
+            ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")
+        }
+        val found = get<ClipResponse>("clips", *filter, *paging)
+        return Page(found.data, if (found.meta.hasNext) page + 1 else null)
+    }
+
+    suspend fun playlists(page: Int): Page<Playlist, Int> {
+        val found = get<PlaylistResponse>("playlists/public", "page" to "$page", "limit" to "25")
+        return Page(found.data, if (found.meta.hasNext) page + 1 else null)
+    }
+
+    suspend fun topics(): List<Topic> =
+        get<TopicResponse>("categories", "type" to "topic", "public" to "true").categories.orEmpty()
+
+    suspend fun topicsOfClip(id: String): List<ClipTopic> = get<ClipTopicResponse>("clips/$id/topics").topics
+
+    suspend fun categories(page: Int): Page<Category, Int> {
+        val found = get<CategoryResponse>("games/trending", "page" to "$page", "limit" to "50")
+        return Page(found.games.orEmpty(), if (found.hasMore) page + 1 else null)
+    }
+
+    suspend fun creators(): List<CreatorListing> {
+        val rails = get<CreatorResponse>("broadcasters/discover", "limit" to "12").data
+        return listOf("Moving now" to rails.trending, "On the rise" to rails.rising, "Fresh faces" to rails.new)
+            .flatMap { (heading, creators) -> creators.map { CreatorListing(heading, it) } }
+    }
+
+    /** Editions from the days before [day], or the latest ones. The cursor is a day, like "2026-11-16". */
+    suspend fun countdowns(day: String?): Page<CountdownEdition, String> {
+        val found = get<CountdownResponse>("countdowns", *listOfNotNull(day?.let { "before" to it }).toTypedArray())
+        return Page(found.data, found.meta.nextBefore)
+    }
+
+    suspend fun countdown(day: String, series: String): CountdownEdition =
+        get<CountdownDetail>("countdowns/$day/$series").data
+
     suspend fun search(text: String, scope: SearchScope, page: Int): Page<Clip, Int> {
         val found = get<SearchResponse>(
             "search", scope.parameter to text, "type" to "clips", "page" to "$page", "limit" to "20",

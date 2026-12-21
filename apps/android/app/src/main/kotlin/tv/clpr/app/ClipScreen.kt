@@ -1,12 +1,12 @@
 package tv.clpr.app
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +47,8 @@ import kotlinx.coroutines.launch
 class ClipModel(private val id: String, initial: Clip?, private val api: ApiClient) : ViewModel() {
     var clip by mutableStateOf(initial)
         private set
+    var topics by mutableStateOf<List<ClipTopic>>(emptyList())
+        private set
     /** Why there is no clip, or why the one shown couldn't be checked. */
     var error by mutableStateOf<ApiError?>(null)
         private set
@@ -64,13 +65,19 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
             } catch (failure: ApiError) {
                 error = failure
                 if (failure.isMissing) clip = null
+                if (clip == null) return@launch
+            }
+            // Topics are extra; the clip is complete without them.
+            try {
+                topics = api.topicsOfClip(id)
+            } catch (_: ApiError) {
             }
         }
     }
 }
 
 @Composable
-fun ClipScreen(model: ClipModel, onBack: () -> Unit) = BoxWithConstraints {
+fun ClipScreen(model: ClipModel, onBack: () -> Unit, onOpen: (ClipCollection) -> Unit) = BoxWithConstraints {
     val clip = model.clip
     val error = model.error
     // On its side a phone is too short for both the bar and Twitch's minimum
@@ -88,7 +95,7 @@ fun ClipScreen(model: ClipModel, onBack: () -> Unit) = BoxWithConstraints {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                clip != null -> ClipContent(clip, isLandscape, onBack)
+                clip != null -> ClipContent(clip, model.topics, isLandscape, onBack, onOpen)
                 error == null -> Loading("Loading clip", Modifier.align(Alignment.Center))
                 error.isMissing -> Message("Clip unavailable", error.advice)
                 else -> Message(error.title("clips"), error.advice) { RetryButton(model::load) }
@@ -99,7 +106,13 @@ fun ClipScreen(model: ClipModel, onBack: () -> Unit) = BoxWithConstraints {
 
 /** The player sits above the scrolling details, so nothing can slide over it. */
 @Composable
-private fun ClipContent(clip: Clip, isLandscape: Boolean, onBack: () -> Unit) {
+private fun ClipContent(
+    clip: Clip,
+    topics: List<ClipTopic>,
+    isLandscape: Boolean,
+    onBack: () -> Unit,
+    onOpen: (ClipCollection) -> Unit,
+) {
     var isPlaying by remember { mutableStateOf(false) }
     var playerFailed by remember { mutableStateOf(false) }
     BoxWithConstraints {
@@ -128,7 +141,7 @@ private fun ClipContent(clip: Clip, isLandscape: Boolean, onBack: () -> Unit) {
                         Notice("Turn your phone sideways to play this clip here.")
                     }
                 }
-                if (!isLandscape) ClipDetails(clip)
+                if (!isLandscape) ClipDetails(clip, topics, onOpen)
             }
         }
     }
@@ -149,7 +162,7 @@ private fun Poster(clip: Clip, modifier: Modifier, onPlay: () -> Unit) {
 }
 
 @Composable
-private fun ClipDetails(clip: Clip) {
+private fun ClipDetails(clip: Clip, topics: List<ClipTopic>, onOpen: (ClipCollection) -> Unit) {
     val uriHandler = LocalUriHandler.current
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -158,11 +171,34 @@ private fun ClipDetails(clip: Clip) {
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text("${clip.viewsText} · ${clip.ageText}", color = Theme.textTertiary, style = Theme.data)
         Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
-        OutlinedButton(
-            { uriHandler.openUri(clip.twitchClipUrl) },
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RectangleShape,
-            border = BorderStroke(1.dp, Theme.link),
-        ) { Text("Watch on Twitch", color = Theme.link, style = Theme.title) }
+        WebButton("Watch on Twitch", clip.twitchClipUrl)
+        Column {
+            clip.broadcasterId?.let {
+                CollectionLink("Creator", ClipCollection(ClipCollection.Kind.Creator, it, clip.broadcasterName), onOpen)
+            }
+            if (clip.gameId != null && clip.gameName != null) {
+                CollectionLink("Category", ClipCollection(ClipCollection.Kind.Category, clip.gameId, clip.gameName), onOpen)
+            }
+            topics.forEach { CollectionLink("Topic", it.collection, onOpen) }
+            Text(
+                "Report this clip",
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { uriHandler.openUri(Website.report(clip.id)) }
+                    .heightIn(min = 48.dp).wrapContentHeight(),
+                Theme.link, style = Theme.body,
+            )
+        }
+    }
+}
+
+/** The title moves below [kind] when large text leaves no room beside it. */
+@Composable
+private fun CollectionLink(kind: String, collection: ClipCollection, onOpen: (ClipCollection) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(collection) }.heightIn(min = 48.dp)
+            .wrapContentHeight().clearAndSetSemantics { contentDescription = "$kind, ${collection.title}" },
+        Arrangement.spacedBy(8.dp),
+    ) {
+        Text(kind, Modifier.alignByBaseline(), Theme.textTertiary, style = Theme.data)
+        Text(collection.title, Modifier.alignByBaseline(), Theme.link, style = Theme.body)
     }
 }
