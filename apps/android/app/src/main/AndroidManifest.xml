@@ -14,10 +14,22 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Only the pages with a UUID in their address; the rest of clpr.tv opens in the browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="clpr.tv" />
+                <data android:pathPattern="/clip/........-....-....-....-............" />
+                <data android:pathPattern="/clips/........-....-....-....-............" />
+                <data android:pathPattern="/playlists/........-....-....-....-............" />
             </intent-filter>
         </activity>
     </application>

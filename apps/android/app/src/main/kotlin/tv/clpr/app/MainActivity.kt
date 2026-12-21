@@ -1,6 +1,7 @@
 package tv.clpr.app
 
 import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,6 +18,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +40,22 @@ import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 
 class MainActivity : ComponentActivity() {
+    /** A link that another app sent here and that isn't open yet. */
+    private var link by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android repeats the first intent when it restores the app or reopens it from Recents.
+        val isRepeated = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!isRepeated) link = intent.dataString
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { ClprApp(api) }
+        setContent { ClprApp(api, link) { link = null } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        link = intent.dataString ?: return
     }
 
     private companion object {
@@ -84,10 +97,11 @@ private data object Help
 private data object Search
 
 @Serializable
-private data class ClipRoute(val id: String)
+data class ClipRoute(val id: String)
 
+/** Opens [link] over whatever is on screen, then calls [onLinkOpened]. */
 @Composable
-fun ClprApp(api: ApiClient) = Theme {
+fun ClprApp(api: ApiClient, link: String? = null, onLinkOpened: () -> Unit = {}) = Theme {
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
     val showsTabs = destination?.hasRoute<ClipRoute>() == false
@@ -110,10 +124,12 @@ fun ClprApp(api: ApiClient) = Theme {
         }
         composable<ClipCollection> { entry ->
             val collection = entry.toRoute<ClipCollection>()
-            Screen(collection.title, nav::navigateUp) { modifier ->
-                ClipList("No clips here", "${collection.title} has no public clips right now.", modifier, ::openClip) {
-                    api.clips(collection, it)
-                }
+            val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
+            val title = model.title ?: collection.title
+            Screen(title, nav::navigateUp) { modifier ->
+                ClipList(
+                    model, ListCopy("clips", "No clips here", "$title has no public clips right now."), modifier, ::openClip,
+                )
             }
         }
     }
@@ -151,6 +167,11 @@ fun ClprApp(api: ApiClient) = Theme {
                 sharedScreens()
             }
         }
+        LaunchedEffect(link) {
+            val route = routeFor(link ?: return@LaunchedEffect)
+            if (route != null && !nav.isShowing(route)) nav.navigate(route)
+            onLinkOpened()
+        }
         if (showsTabs) {
             NavigationBar(containerColor = Theme.surface) {
                 Tab.entries.forEach { tab ->
@@ -167,6 +188,17 @@ fun ClprApp(api: ApiClient) = Theme {
                 }
             }
         }
+    }
+}
+
+/** Whether [route], as made by [routeFor], is already on screen. */
+private fun NavController.isShowing(route: Any): Boolean {
+    val current = currentBackStackEntry ?: return false
+    return when (route) {
+        is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route
+        is ClipCollection -> current.destination.hasRoute<ClipCollection>() &&
+            current.toRoute<ClipCollection>().let { it.kind == route.kind && it.id == route.id }
+        else -> false
     }
 }
 

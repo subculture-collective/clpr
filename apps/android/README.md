@@ -36,6 +36,20 @@ Watch on Twitch button.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
 
+## Links
+
+Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,
+open in the app. `Links.kt` and the intent filter in the manifest hold the same
+list; every other page stays in the browser. Android trusts the app with these
+links because
+[`assetlinks.json`](../../frontend/public/.well-known/assetlinks.json) on clpr.tv
+names its release certificate. A debug build has another certificate, so allow it
+by hand:
+
+```bash
+adb shell pm set-app-links --package tv.clpr.app 1 clpr.tv
+```
+
 ## Signing
 
 Only debug builds are set up. There is no release key yet, and the app ID

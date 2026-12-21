@@ -20,6 +20,8 @@ class PagedListModel<Item, Cursor : Any>(
     /** Null until the first page arrives. */
     var items by mutableStateOf<List<Item>?>(null)
         private set
+    var title by mutableStateOf<String?>(null)
+        private set
     /** Why there is nothing to show. */
     var error by mutableStateOf<ApiError?>(null)
         private set
@@ -45,6 +47,7 @@ class PagedListModel<Item, Cursor : Any>(
         error = null
         request(null, onError = { if (items == null) error = it else refreshError = it }) { page ->
             items = page.items
+            title = page.title
             next = page.next
             refreshError = null
             pagingError = null
