@@ -3,6 +3,7 @@ import SwiftUI
 struct BrowseView: View {
     enum Section: String, CaseIterable, Identifiable {
         case countdowns = "Daily countdowns"
+        case playlists = "Playlists"
         case creators = "Creators"
         case categories = "Categories"
         case topics = "Topics"
@@ -12,6 +13,7 @@ struct BrowseView: View {
         var summary: String {
             switch self {
             case .countdowns: "The clips that drew views fastest each day."
+            case .playlists: "Sets of clips to watch in order."
             case .creators: "Who is trending, who is climbing and who just showed up."
             case .categories: "Clips by the game or category being streamed."
             case .topics: "Clips by what they're about, whatever the category."
@@ -30,6 +32,10 @@ struct BrowseView: View {
                             .buttonStyle(.plain)
                         Rectangle().fill(Theme.border).frame(height: 1)
                     }
+                    NavigationLink { HelpView() } label: {
+                        LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,6 +63,20 @@ struct BrowseView: View {
                         detail: edition.clips.first.map { "#\($0.position): \($0.title) · \($0.broadcasterName)" }
                             ?? "Its clips are no longer available.",
                         image: .some(edition.clips.first?.thumbnailUrl)
+                    )
+                }
+            }
+        case .playlists:
+            PagedList(
+                ListCopy(items: "playlists", emptyTitle: "No playlists yet", emptyAdvice: "Pull down to check again."),
+                fetch: { try await api.playlists(page: $0 ?? 1) }
+            ) { _, playlist in
+                NavigationLink(value: playlist.collection) {
+                    LinkRow(
+                        title: playlist.title,
+                        detail: [Self.count(playlist.clipCount, "clip"), playlist.description]
+                            .compactMap(\.self).joined(separator: " · "),
+                        image: .some(playlist.image)
                     )
                 }
             }
