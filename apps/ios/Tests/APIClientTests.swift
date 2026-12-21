@@ -54,6 +54,35 @@ struct APIClientTests {
         #expect(try await client(200, fixture("clip-topics")).topics(ofClip: UUID()).first?.topicSlug == "fixture-topic")
     }
 
+    @Test func readsPlaylists() async throws {
+        // The shared pack has one playlist; the list wraps the same fields in an array.
+        let detail = try JSONSerialization.jsonObject(with: Data(fixture("playlist-populated").utf8)) as! [String: Any]
+        var item = detail["data"] as! [String: Any]
+        item["preview_clips"] = [
+            ["twitch_clip_url": "", "is_nsfw": true, "thumbnail_url": "https://clpr.test/mature.jpg"],
+            ["twitch_clip_url": "", "is_nsfw": false, "thumbnail_url": "https://clpr.test/first.jpg"],
+        ]
+        let list = try JSONSerialization.data(withJSONObject: ["data": [item], "meta": ["has_next": true]])
+        let page = try await client(200, String(decoding: list, as: UTF8.self)).playlists(page: 1)
+        #expect(page.next == 2)
+        let playlist = try #require(page.items.first)
+        #expect(playlist.image?.lastPathComponent == "first.jpg")
+
+        let source = playlist.collection.source
+        #expect(try await client(200, fixture("playlist-populated")).clips(in: source, page: 1).items.count == 1)
+        #expect(StubURLProtocol.lastURL?.path == "/api/v1/playlists/00000000-0000-4000-8000-000000000002")
+        #expect(try await client(200, fixture("playlist-empty")).clips(in: source, page: 1).items.isEmpty)
+        let hidden = await #expect(throws: APIError.self) {
+            try await client(404, fixture("playlist-private-or-missing")).clips(in: source, page: 1)
+        }
+        #expect(hidden?.isMissing == true)
+    }
+
+    @Test func reportsAClipOnTheWebsite() {
+        let id = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!
+        #expect(Website.report(clip: id).absoluteString == "https://clpr.tv/contact?clip=00000000-0000-4000-8000-00000000000a")
+    }
+
     @Test func readsEmptyDiscoveryLists() async throws {
         #expect(try await client(200, fixture("creators-empty")).creators().isEmpty)
         #expect(try await client(200, fixture("categories-empty")).categories(page: 1).items.isEmpty)

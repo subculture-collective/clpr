@@ -4,7 +4,7 @@ import WebKit
 /// Twitch's own clip player in a web view. Twitch requires at least 400 by 300 points,
 /// an HTTPS parent domain, and nothing drawn over the player.
 struct TwitchPlayer: UIViewRepresentable {
-    nonisolated static let page = URL(string: "https://clpr.tv/")!
+    nonisolated static let page = Website.home
 
     let clipID: String
     let onFailure: () -> Void

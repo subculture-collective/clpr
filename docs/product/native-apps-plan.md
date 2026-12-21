@@ -5,8 +5,8 @@ tags: ["product", "mobile", "planning"]
 area: "product"
 status: "draft"
 owner: "team-core"
-version: "1.1"
-last_reviewed: 2026-12-20
+version: "1.2"
+last_reviewed: 2026-12-21
 ---
 
 # Separate native iOS and Android apps
@@ -18,8 +18,8 @@ The owner confirmed a viewer-first private beta: discovery, search, Twitch
 playback, saved clips/playlists and submitting an existing clip. Creator tools
 and clip-room workflows come later, after that journey is qualified.
 
-The iOS app in `apps/ios` shows the anonymous clip feed and plays clips in the
-simulator; its README covers building and testing. There is no Android app. The earlier React Native
+The iOS app in `apps/ios` has every screen of the anonymous build; its README
+covers building and testing. There is no Android app yet. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
@@ -28,8 +28,7 @@ issues remain blocked until the relevant spikes settle their contracts.
 
 ## Owner decisions, December 20, 2026
 
-- Keep two native apps. iOS has priority; Android work waits and its issues stay
-  open.
+- Keep two native apps. iOS came first.
 - Ship iOS in two stages. The first TestFlight build is anonymous: ranked feed,
   search, creator/topic/category/countdown pages, clip detail and playback, and
   links that open the app. Sign-in, library, playlists and submission follow in
@@ -43,6 +42,17 @@ issues remain blocked until the relevant spikes settle their contracts.
 The anonymous build does not depend on the native session contract. It needs a
 real way to contact support and report a clip, an accurate privacy statement and
 a recorded analytics choice.
+
+## Owner decisions, December 21, 2026
+
+- Joining the Apple Developer Program waits, so TestFlight and links that open
+  the iOS app wait too.
+- Android is no longer on hold. Build it to the same anonymous scope as iOS:
+  feed, playback, search, browsing, links and an installable test build.
+- Design sign-in after that, once for both apps.
+
+Contact, clip reports and privacy open pages on clpr.tv, and the apps have no
+analytics. The website's privacy page says what they send.
 
 ## Architecture decisions
 

@@ -32,6 +32,11 @@ struct APIClient: Sendable {
         case .topic(let slug):
             let found: TopicClips = try await get("categories/\(slug)/clips", query: query)
             return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
+        case .playlist(let id):
+            let found: PlaylistClips = try await get(
+                "playlists/\(id.uuidString.lowercased())", query: ["page": String(page), "limit": "25"]
+            )
+            return ClipPage(items: found.data.clips ?? [], next: found.meta.hasNext ? page + 1 : nil)
         case .creator(let id):
             query["broadcaster_id"] = id
             query["sort"] = "new"
@@ -42,6 +47,11 @@ struct APIClient: Sendable {
         }
         let found: ClipResponse = try await get("clips", query: query)
         return ClipPage(items: found.data, next: found.meta.hasNext ? page + 1 : nil)
+    }
+
+    func playlists(page: Int) async throws -> Page<Playlist, Int> {
+        let found: PlaylistResponse = try await get("playlists/public", query: ["page": String(page), "limit": "25"])
+        return Page(items: found.data, next: found.meta.hasNext ? page + 1 : nil)
     }
 
     func topics() async throws -> [Topic] {

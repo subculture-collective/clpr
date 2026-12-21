@@ -2,7 +2,7 @@
 
 SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
 API, searches clips by text or by what was said in them, lets you browse by
-countdown, creator, category and topic, and plays clips in Twitch's own player,
+countdown, playlist, creator, category and topic, and plays clips in Twitch's own player,
 without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
@@ -34,6 +34,12 @@ production, and the app only sends GET requests. Tests read the shared responses
 Play. Twitch requires at least 400 by 300 points and nothing drawn over its
 player, so phones narrower than 400 points play in landscape only. Every clip
 also has a Watch on Twitch link.
+
+## Help, reports and privacy
+
+Contact, privacy and Report this clip open pages on clpr.tv, so the app itself
+collects no contact details. If the app starts sending something new, update
+`HelpView`, `PrivacyInfo.xcprivacy` and the website's privacy page together.
 
 ## Signing
 

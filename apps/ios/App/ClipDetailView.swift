@@ -155,6 +155,12 @@ struct ClipDetailView: View {
                         .border(Theme.link)
                 }
                 collections(clip)
+                Link(destination: Website.report(clip: clip.id)) {
+                    Text("Report this clip")
+                        .font(Theme.body)
+                        .foregroundStyle(Theme.link)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

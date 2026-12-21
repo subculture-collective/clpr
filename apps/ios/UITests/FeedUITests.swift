@@ -112,12 +112,72 @@ final class FeedUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Try again"].exists)
     }
 
+    func testOpensAPlaylistAndRecoversFromAPrivateOne() throws {
+        let playlist = try fixture("playlist-populated")
+        let object = try JSONSerialization.jsonObject(with: Data(playlist.utf8)) as! [String: Any]
+        let list = try JSONSerialization.data(withJSONObject: ["data": [object["data"]!], "meta": ["has_next": false]])
+        let app = try launch([
+            (200, fixture("clips-populated")), (200, String(decoding: list, as: UTF8.self)), (200, playlist),
+            (404, fixture("playlist-private-or-missing")),
+        ])
+        browse("Playlists", in: app)
+        let row = app.buttons["Public fixture playlist, 1 clip"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
+        row.tap()
+        XCTAssertTrue(clip(startingWith: "Native contract fixture, Fixture channel", in: app).waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Page unavailable"].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
+    }
+
+    func testExplainsHelpAndPrivacy() throws {
+        let app = try launch([(200, fixture("clips-populated"))])
+        browse("Help and privacy", in: app)
+        XCTAssertTrue(app.staticTexts["What this app sends"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Open the contact form"].exists || app.links["Open the contact form"].exists)
+        XCTAssertTrue(app.buttons["Read the privacy policy"].exists || app.links["Read the privacy policy"].exists)
+        capture("help")
+        try app.performAccessibilityAudit()
+    }
+
+    /// Walks the main screens at the largest text size.
+    func testStaysUsableWithTheLargestText() throws {
+        let app = try launch(
+            [
+                (200, fixture("clips-populated")), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
+                (200, fixture("creators-populated")), (200, fixture("categories-populated")),
+                (200, fixture("topics-populated")), (0, ""),
+            ],
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        )
+        XCTAssertTrue(clip(fixtureClip, in: app).waitForExistence(timeout: 20))
+        capture("large feed")
+        clip(fixtureClip, in: app).tap()
+        let report = app.buttons["Report this clip"].exists ? app.buttons["Report this clip"] : app.links["Report this clip"]
+        XCTAssertTrue(app.buttons["Topic, Fixture topic"].waitForExistence(timeout: 10))
+        capture("large detail")
+        for _ in 0..<6 where !report.isHittable { app.swipeUp() }
+        XCTAssertTrue(report.isHittable)
+        capture("large detail end")
+        app.navigationBars.buttons.firstMatch.tap()
+        for section in ["Creators", "Categories", "Topics", "Playlists", "Help and privacy"] {
+            browse(section, in: app)
+            XCTAssertTrue(app.navigationBars[section].waitForExistence(timeout: 10), section)
+            if section == "Playlists" { XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 10)) }
+            capture("large \(section)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
     /// Opens every kind of page from the real API.
     func testBrowsesLive() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
         let app = XCUIApplication()
         app.launch()
-        for section in ["Creators", "Categories", "Topics", "Daily countdowns"] {
+        for section in ["Playlists", "Creators", "Categories", "Topics", "Daily countdowns"] {
             browse(section, in: app)
             let row = app.scrollViews.buttons.element(boundBy: 1)
             XCTAssertTrue(row.waitForExistence(timeout: 30), section)
@@ -146,6 +206,7 @@ final class FeedUITests: XCTestCase {
         tab.tap()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", section + ", ")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         row.tap()
     }
 
@@ -267,8 +328,9 @@ final class FeedUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(player.frame.height, 300)
     }
 
-    private func launch(_ responses: [(Int, String)]) throws -> XCUIApplication {
+    private func launch(_ responses: [(Int, String)], arguments: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = arguments
         let stubs = responses.map { ["status": $0.0, "body": $0.1] as [String: Any] }
         app.launchEnvironment["CLPR_STUB_RESPONSES"] = String(
             decoding: try JSONSerialization.data(withJSONObject: stubs), as: UTF8.self

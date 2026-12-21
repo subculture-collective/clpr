@@ -6,6 +6,7 @@ struct ClipCollection: Hashable {
         case creator(id: String)
         case category(id: String)
         case topic(slug: String)
+        case playlist(id: UUID)
     }
 
     let title: String
@@ -94,6 +95,23 @@ struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {
     var id: UUID { clipId }
 }
 
+struct Playlist: Decodable, Identifiable, Sendable {
+    /// The API leaves most clip fields empty here, so this isn't a `Clip`.
+    struct Preview: Decodable, Sendable {
+        let thumbnailUrl: URL?
+        let isNsfw: Bool
+    }
+
+    let id: UUID
+    let title: String
+    let description: String?
+    let clipCount: Int
+    let previewClips: [Preview]?
+
+    var collection: ClipCollection { .init(title: title, source: .playlist(id: id)) }
+    var image: URL? { previewClips?.first { !$0.isNsfw && $0.thumbnailUrl != nil }?.thumbnailUrl }
+}
+
 // MARK: Responses. The API sends null for some empty lists.
 
 struct TopicResponse: Decodable { let categories: [Topic]? }
@@ -101,6 +119,18 @@ struct TopicResponse: Decodable { let categories: [Topic]? }
 struct TopicClips: Decodable {
     let clips: [Clip]?
     let hasMore: Bool
+}
+
+struct PlaylistResponse: Decodable {
+    let data: [Playlist]
+    let meta: ClipResponse.Meta
+}
+
+struct PlaylistClips: Decodable {
+    struct Contents: Decodable { let clips: [Clip]? }
+
+    let data: Contents
+    let meta: ClipResponse.Meta
 }
 
 struct ClipTopicResponse: Decodable { let topics: [ClipTopic] }
