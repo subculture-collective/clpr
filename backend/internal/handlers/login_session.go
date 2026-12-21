@@ -130,11 +130,14 @@ func isReleaseMode(cfg *config.Config) bool {
 	return cfg != nil && cfg.Server.GinMode == "release"
 }
 
+// accessTokenSeconds is how long an access token lasts (see pkg/jwt).
+const accessTokenSeconds = 900
+
 // setSessionCookies sets the HttpOnly access and refresh token cookies.
 func setSessionCookies(c *gin.Context, cfg *config.Config, accessToken, refreshToken string) {
 	secure := isReleaseMode(cfg)
-	c.SetCookie("access_token", accessToken, 900, "/", "", secure, true)      // 15 minutes
-	c.SetCookie("refresh_token", refreshToken, 604800, "/", "", secure, true) // 7 days
+	c.SetCookie("access_token", accessToken, accessTokenSeconds, "/", "", secure, true) // 15 minutes
+	c.SetCookie("refresh_token", refreshToken, 604800, "/", "", secure, true)           // 7 days
 }
 
 // clearSessionCookies removes the access and refresh token cookies.

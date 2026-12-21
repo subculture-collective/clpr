@@ -517,24 +517,61 @@
           "Authentication"
         ],
         "summary": "Initiate Twitch OAuth",
-        "description": "Redirects to Twitch OAuth authorization (rate limited - 30/minute)",
+        "description": "Redirects to Twitch OAuth authorization (rate limited - 30/minute). The iOS and Android apps send `client` with their own `state` and an S256 `code_challenge`; Twitch's answer then goes to `https://clpr.tv/app/signed-in` with `state` and either `code` or `error` (`access_denied`, `sign_in_failed` or `temporarily_unavailable`).",
         "operationId": "initiateTwitchOAuth",
         "security": [],
         "parameters": [
           {
-            "name": "redirect_uri",
+            "name": "client",
             "in": "query",
+            "description": "Set only by the CLPR apps. Any other value is refused.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ios",
+                "android"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Random value from the client. Required with `client`, where it is 32 to 128 URL-safe characters and works once within 5 minutes.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "description": "PKCE challenge. Required with `client`.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "description": "Must be `S256` with `client`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
             }
           }
         ],
         "responses": {
-          "302": {
-            "description": "Redirect to Twitch OAuth"
-          },
           "303": {
             "description": "Browser returns to the login page with a temporary sign-in outage message"
+          },
+          "307": {
+            "description": "Redirect to Twitch, or to the app when sign-in is unavailable"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest",
+            "description": "The app sent an unknown client, a weak or reused state, or no S256 challenge"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -552,7 +589,7 @@
           "Authentication"
         ],
         "summary": "Twitch OAuth callback",
-        "description": "Handles OAuth callback from Twitch (rate limited - 50/minute). PKCE sign-ins are redirected to the frontend to finish the exchange. Other sign-ins redirect to `/auth/success?success=true`, or to `/auth/success?mfa_required=true` with an HttpOnly `mfa_challenge` cookie when the user has MFA enabled on an untrusted device; the session is then issued by `POST /api/v1/auth/mfa/verify-login`.",
+        "description": "Handles OAuth callback from Twitch (rate limited - 50/minute). PKCE sign-ins are redirected to the frontend to finish the exchange. Other sign-ins redirect to `/auth/success?success=true`, or to `/auth/success?mfa_required=true` with an HttpOnly `mfa_challenge` cookie when the user has MFA enabled on an untrusted device; the session is then issued by `POST /api/v1/auth/mfa/verify-login`. Sign-ins that an app started are redirected to `https://clpr.tv/app/signed-in`, also when the person cancels.",
         "operationId": "handleTwitchCallback",
         "security": [],
         "parameters": [
@@ -604,7 +641,7 @@
           "Authentication"
         ],
         "summary": "PKCE OAuth callback",
-        "description": "Handles PKCE OAuth callback (rate limited - 50/minute). When the user has MFA enabled on an untrusted device, no session cookies are set: the response has `mfa_required: true` and an HttpOnly `mfa_challenge` cookie, and the session is issued by `POST /api/v1/auth/mfa/verify-login`.",
+        "description": "Handles PKCE OAuth callback (rate limited - 50/minute). When the user has MFA enabled on an untrusted device, no session cookies are set: the response has `mfa_required: true` and an HttpOnly `mfa_challenge` cookie, and the session is issued by `POST /api/v1/auth/mfa/verify-login`. A sign-in that an app started sets no cookies: the body holds a `NativeSession`, or a `NativeMFAChallenge` when a code is needed. Send no cookies with it.",
         "operationId": "handlePKCECallback",
         "security": [],
         "requestBody": {
@@ -639,19 +676,30 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "message",
-                    "mfa_required"
-                  ],
-                  "properties": {
-                    "message": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "title": "WebSignInStep",
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "mfa_required"
+                      ],
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "mfa_required": {
+                          "type": "boolean"
+                        }
+                      }
                     },
-                    "mfa_required": {
-                      "type": "boolean"
+                    {
+                      "$ref": "#/components/schemas/NativeSession"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NativeMFAChallenge"
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -722,7 +770,7 @@
           "Authentication"
         ],
         "summary": "Refresh access token",
-        "description": "Refresh JWT access token using refresh token (rate limited - 50/minute)",
+        "description": "Replaces a refresh token with a new token pair (rate limited - 50/minute). A token sent in the body sets no cookies. The old refresh token keeps working for 10 seconds, so a lost response can be retried. Only 401 means the session is over; keep the token on a 503.",
         "operationId": "refreshToken",
         "security": [],
         "requestBody": {
@@ -762,6 +810,10 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/SessionUnavailable",
+            "description": "The session store is temporarily unavailable. Keep the refresh token and try again later."
           }
         }
       }
@@ -793,6 +845,43 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign out everywhere",
+        "description": "Ends every session of the signed-in user, in browsers and apps, and clears this browser's session cookies. Access tokens already issued keep working for up to 15 minutes.",
+        "operationId": "logoutEverywhere",
+        "responses": {
+          "200": {
+            "description": "Every session was ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError",
+            "description": "No session was ended. Try again later."
           }
         }
       }
@@ -1143,7 +1232,7 @@
           "MFA"
         ],
         "summary": "Verify MFA login",
-        "description": "Completes a sign-in that stopped for an MFA code (rate limited - 10/minute). The pending sign-in is identified by the HttpOnly `mfa_challenge` cookie set by the OAuth callback; it expires after 5 minutes and allows 5 wrong codes. On success the challenge is consumed and the access and refresh token cookies are set.",
+        "description": "Completes a sign-in that stopped for an MFA code (rate limited - 10/minute). The pending sign-in is identified by the HttpOnly `mfa_challenge` cookie set by the OAuth callback; it expires after 5 minutes and allows 5 wrong codes. On success the challenge is consumed and the access and refresh token cookies are set. The apps send the `mfa_challenge` they received in the body instead; the session then comes back in the body and no cookies are set.",
         "operationId": "verifyMFALogin",
         "security": [],
         "requestBody": {
@@ -1162,7 +1251,11 @@
                   },
                   "trust_device": {
                     "type": "boolean",
-                    "description": "Skip MFA on this browser for 30 days"
+                    "description": "Skip MFA on this browser for 30 days. Ignored for the apps."
+                  },
+                  "mfa_challenge": {
+                    "type": "string",
+                    "description": "Only for a sign-in that an app started"
                   }
                 }
               }
@@ -1171,23 +1264,31 @@
         },
         "responses": {
           "200": {
-            "description": "MFA verification successful; session cookies are set",
+            "description": "MFA verification successful; session cookies are set, or an app gets its session",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "message",
-                    "user"
-                  ],
-                  "properties": {
-                    "message": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "title": "WebSession",
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "user"
+                      ],
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "user": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
                     },
-                    "user": {
-                      "$ref": "#/components/schemas/User"
+                    {
+                      "$ref": "#/components/schemas/NativeSession"
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -24177,6 +24278,60 @@
           },
           "has_prev": {
             "type": "boolean"
+          }
+        }
+      },
+      "NativeSession": {
+        "type": "object",
+        "description": "Signs an app in. Never sent to a website sign-in.",
+        "required": [
+          "mfa_required",
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "properties": {
+          "mfa_required": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "access_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds until the access token expires",
+            "example": 900
+          }
+        }
+      },
+      "NativeMFAChallenge": {
+        "type": "object",
+        "description": "The app must send a code before it gets a session",
+        "required": [
+          "mfa_required",
+          "mfa_challenge",
+          "expires_in"
+        ],
+        "properties": {
+          "mfa_required": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "mfa_challenge": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds until the challenge expires",
+            "example": 300
           }
         }
       },

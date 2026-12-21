@@ -20,16 +20,19 @@ type AuthHandler struct {
 	authService *services.AuthService
 	cfg         *config.Config
 	session     *loginSession
+	native      *nativeLogin
 }
 
 // NewAuthHandler creates a new auth handler. mfaGate and challenges enforce
 // the second sign-in step for users with MFA enabled; every sign-in path
-// issues its session through them.
-func NewAuthHandler(authService *services.AuthService, cfg *config.Config, mfaGate loginMFAGate, challenges mfaChallengeStore) *AuthHandler {
+// issues its session through them. nativeChallenges holds the same step for the
+// iOS and Android apps.
+func NewAuthHandler(authService *services.AuthService, cfg *config.Config, mfaGate loginMFAGate, challenges, nativeChallenges mfaChallengeStore) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
 		cfg:         cfg,
 		session:     newLoginSession(cfg, authService, mfaGate, challenges),
+		native:      &nativeLogin{tokens: authService, mfa: mfaGate, challenges: nativeChallenges},
 	}
 }
 
@@ -56,7 +59,13 @@ func (h *AuthHandler) signInUnavailable(c *gin.Context) {
 
 // InitiateOAuth handles GET /auth/twitch
 // Supports PKCE (code_challenge, code_challenge_method parameters)
+// The apps add client=ios or client=android.
 func (h *AuthHandler) InitiateOAuth(c *gin.Context) {
+	if client, ok := c.GetQuery("client"); ok {
+		h.initiateNative(c, client)
+		return
+	}
+
 	// Get PKCE parameters if provided
 	codeChallenge := c.Query("code_challenge")
 	codeChallengeMethod := c.Query("code_challenge_method")
@@ -84,6 +93,18 @@ func (h *AuthHandler) InitiateOAuth(c *gin.Context) {
 func (h *AuthHandler) HandleCallback(c *gin.Context) {
 	code := c.Query("code")
 	state := c.Query("state")
+
+	if state != "" {
+		native, err := h.authService.IsNativeSignIn(c.Request.Context(), state)
+		if err != nil {
+			h.signInUnavailable(c)
+			return
+		}
+		if native {
+			h.returnToApp(c, code, state)
+			return
+		}
+	}
 
 	if code == "" || state == "" {
 		c.JSON(http.StatusBadRequest, gin.H{
@@ -185,8 +206,12 @@ func (h *AuthHandler) HandlePKCECallback(c *gin.Context) {
 		return
 	}
 
-	// Handle OAuth callback with PKCE
-	user, err := h.authService.AuthenticateCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
+	// An app's sign-in and a website's never share a state.
+	user, err := h.authService.AuthenticateNativeCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
+	native := !errors.Is(err, services.ErrInvalidState)
+	if !native {
+		user, err = h.authService.AuthenticateCallback(c.Request.Context(), body.Code, body.State, body.CodeVerifier)
+	}
 	if errors.Is(err, services.ErrOAuthUnavailable) {
 		h.signInUnavailable(c)
 		return
@@ -213,6 +238,12 @@ func (h *AuthHandler) HandlePKCECallback(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Authentication failed",
 		})
+		return
+	}
+	if native {
+		if err := h.native.begin(c, user); err != nil {
+			h.writeSessionError(c, err)
+		}
 		return
 	}
 
@@ -303,9 +334,10 @@ func (h *AuthHandler) TestLogin(c *gin.Context) {
 
 // RefreshToken handles POST /auth/refresh
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
-	// Get refresh token from cookie or body
+	// The website sends its cookie; the apps send the token in the body.
 	refreshToken, err := c.Cookie("refresh_token")
-	if err != nil {
+	fromCookie := err == nil
+	if !fromCookie {
 		var body struct {
 			RefreshToken string `json:"refresh_token"`
 		}
@@ -320,15 +352,27 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 
 	// Refresh tokens
 	newAccessToken, newRefreshToken, err := h.authService.RefreshAccessToken(c.Request.Context(), refreshToken)
-	if err != nil {
+	c.Header("Cache-Control", "no-store")
+	if errors.Is(err, services.ErrRefreshRejected) || errors.Is(err, services.ErrUserBanned) {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Failed to refresh token",
 		})
 		return
 	}
+	if err != nil {
+		// Not the token's fault: a 401 here would sign the user out.
+		_ = c.Error(err)
+		c.Header("Retry-After", "30")
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"code":  "temporarily_unavailable",
+			"error": "Your session could not be refreshed. Please try again shortly.",
+		})
+		return
+	}
 
-	// Set new cookies
-	setSessionCookies(c, h.cfg, newAccessToken, newRefreshToken)
+	if fromCookie {
+		setSessionCookies(c, h.cfg, newAccessToken, newRefreshToken)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"access_token":  newAccessToken,
@@ -361,6 +405,25 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Logged out successfully",
 	})
+}
+
+// LogoutEverywhere handles POST /auth/logout-all
+// Ends every session of the signed-in user, in browsers and in the apps.
+func (h *AuthHandler) LogoutEverywhere(c *gin.Context) {
+	value, _ := c.Get("user")
+	user, ok := value.(*models.User)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
+		return
+	}
+	if err := h.authService.LogoutEverywhere(c.Request.Context(), user); err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to sign out everywhere"})
+		return
+	}
+	clearSessionCookies(c, h.cfg)
+	clearChallengeCookie(c, h.cfg)
+	c.JSON(http.StatusOK, gin.H{"message": "Signed out everywhere"})
 }
 
 // GetCurrentUser handles GET /auth/me

@@ -756,6 +756,13 @@
     "contract_level": "route-specific"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/auth/logout-all",
+    "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*AuthHandler).LogoutEverywhere-fm",
+    "operation_id": "logoutEverywhere",
+    "contract_level": "route-specific"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/auth/me",
     "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*AuthHandler).GetCurrentUser-fm",
@@ -2900,7 +2907,7 @@
   {
     "method": "GET",
     "path": "/internal/operations/metrics",
-    "handler": "git.subcult.tv/subculture-collective/clpr/cmd/api.registerPublicRoutes.WrapH.func9",
+    "handler": "github.com/gin-gonic/gin.WrapH.func1",
     "operation_id": "getInternalOperationsMetrics",
     "contract_level": "route-specific"
   },

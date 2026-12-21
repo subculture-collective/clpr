@@ -355,6 +355,9 @@ func (r *UserRepository) UnbanUser(ctx context.Context, userID uuid.UUID) error 
 	return err
 }
 
+// ErrRefreshTokenNotFound is returned when no session has this refresh token.
+var ErrRefreshTokenNotFound = errors.New("refresh token not found")
+
 // RefreshTokenRepository handles refresh token database operations
 type RefreshTokenRepository struct {
 	db *pgxpool.Pool
@@ -387,7 +390,7 @@ func (r *RefreshTokenRepository) GetByHash(ctx context.Context, tokenHash string
 	err = r.db.QueryRow(ctx, query, tokenHash).Scan(&userID, &expiresAt, &isRevoked)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, time.Time{}, false, errors.New("refresh token not found")
+			return uuid.Nil, time.Time{}, false, ErrRefreshTokenNotFound
 		}
 		return uuid.Nil, time.Time{}, false, err
 	}
@@ -452,16 +455,37 @@ func (r *RefreshTokenRepository) RevokedWithin(ctx context.Context, tokenHash st
 	return recent, nil
 }
 
-// RevokeAllForUser revokes all refresh tokens for a user
-func (r *RefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	query := `
-		UPDATE refresh_tokens
-		SET is_revoked = true, revoked_at = NOW()
-		WHERE user_id = $1 AND is_revoked = false
-	`
+// CreateSuccessor stores the token that replaces previousHash. It reports false
+// when RevokeAllForUser removed previousHash first. Both lock the user's row, so
+// a refresh that is still running cannot outlive a sign-out everywhere.
+func (r *RefreshTokenRepository) CreateSuccessor(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time) (bool, error) {
+	stored := false
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, userID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+			SELECT $1, $3, $4
+			WHERE EXISTS (SELECT 1 FROM refresh_tokens WHERE token_hash = $2 AND user_id = $1)
+		`, userID, previousHash, tokenHash, expiresAt)
+		stored = err == nil && tag.RowsAffected() == 1
+		return err
+	})
+	return stored, err
+}
 
-	_, err := r.db.Exec(ctx, query, userID)
-	return err
+// RevokeAllForUser ends every session of a user. It deletes the rows instead of
+// marking them: a marked token still has the rotation grace, and signing in
+// again right away would look like its successor.
+func (r *RefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)
+		return err
+	})
 }
 
 // GetUserIDsActiveSince returns the IDs of users who are not banned and have

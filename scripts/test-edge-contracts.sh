@@ -70,6 +70,7 @@ require_literal Caddyfile 'header Content-Type "application/manifest+json"'
 require_literal frontend/nginx.conf 'location = /manifest.webmanifest {'
 require_literal frontend/nginx.conf 'include /etc/nginx/edge-routes.conf;'
 require_literal frontend/nginx.conf 'location @spa_route {'
+require_literal frontend/nginx.conf 'location = /app/signed-in {'
 require_literal frontend/Dockerfile 'cp /usr/share/nginx/html/favicon_io/favicon.ico /usr/share/nginx/html/favicon.ico'
 require_literal frontend/Dockerfile 'COPY --chmod=0444 frontend/nginx.conf /etc/nginx/nginx.conf'
 require_literal frontend/Dockerfile 'COPY --from=builder --chmod=0444 /app/edge-routes.conf /etc/nginx/edge-routes.conf'
@@ -182,6 +183,15 @@ if link["relation"] != ["delegate_permission/common.handle_all_urls"] or target[
 if not all(re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", f) for f in target["sha256_cert_fingerprints"]):
     raise SystemExit("assetlinks.json holds a malformed certificate fingerprint")
 ET.parse(root / "sitemap.xml")
+
+# This page's address holds a sign-in code. The edge adds an analytics script to
+# every page, and only a policy ahead of it blocks it.
+page = (root / "app/signed-in.html").read_text()
+head = re.sub(r"<!--.*?-->", "", page.split("<head>", 1)[1], flags=re.S).lstrip()
+if not head.startswith('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\';'):
+    raise SystemExit("app/signed-in.html must start with a policy that blocks scripts")
+if "<script" in page or 'name="referrer" content="no-referrer"' not in page:
+    raise SystemExit("app/signed-in.html must hold no script and send no referrer")
 
 fields = {}
 for line in (root / ".well-known/security.txt").read_text().splitlines():
@@ -570,6 +580,14 @@ assert_header Content-Type 'application/manifest\+json'
 assert_status 200 "http://127.0.0.1:$edge_port/.well-known/assetlinks.json"
 assert_header Content-Type application/json
 python3 -m json.tool "$tmp_dir/body" >/dev/null
+
+# A native sign-in's code must not be cached or logged.
+assert_status 200 "http://127.0.0.1:$edge_port/app/signed-in?code=edge-contract-code&state=s"
+grep -Fq 'Return to the CLPR app' "$tmp_dir/body" || fail "the native sign-in page is missing"
+assert_header Cache-Control no-store
+if docker logs "$frontend_container" 2>&1 | grep -Fq edge-contract-code; then
+  fail "nginx logged a native sign-in code"
+fi
 
 assert_status 308 "http://127.0.0.1:$edge_port/ready"
 assert_header Location /health/ready

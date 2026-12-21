@@ -128,6 +128,7 @@ type fakeRefreshTokenStore struct {
 	revokedAt time.Time
 	created   int
 	revokeErr error
+	signedOut bool
 }
 
 func (f *fakeRefreshTokenStore) Create(context.Context, uuid.UUID, string, time.Time) error {
@@ -136,6 +137,15 @@ func (f *fakeRefreshTokenStore) Create(context.Context, uuid.UUID, string, time.
 	f.created++
 	return nil
 }
+
+func (f *fakeRefreshTokenStore) CreateSuccessor(ctx context.Context, id uuid.UUID, _, hash string, at time.Time) (bool, error) {
+	if f.signedOut {
+		return false, nil
+	}
+	return true, f.Create(ctx, id, hash, at)
+}
+
+func (f *fakeRefreshTokenStore) RevokeAllForUser(context.Context, uuid.UUID) error { return nil }
 
 func (f *fakeRefreshTokenStore) GetByHash(context.Context, string) (uuid.UUID, time.Time, bool, error) {
 	f.mu.Lock()
@@ -216,8 +226,8 @@ func TestRefreshAccessTokenConcurrentTabsBothSucceed(t *testing.T) {
 func TestRefreshAccessTokenRejectsOldRevokedToken(t *testing.T) {
 	tokens := &fakeRefreshTokenStore{revoked: true, revokedAt: time.Now().Add(-time.Minute)}
 	svc, refresh := newRefreshTestService(t, tokens)
-	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); err == nil {
-		t.Fatal("expected error for a token revoked a minute ago")
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("token revoked a minute ago: err = %v, want ErrRefreshRejected", err)
 	}
 	if tokens.created != 0 {
 		t.Fatal("issued a refresh token for a revoked one")
@@ -228,10 +238,18 @@ func TestRefreshAccessTokenReportsRevokeError(t *testing.T) {
 	boom := errors.New("db down")
 	tokens := &fakeRefreshTokenStore{revokeErr: boom}
 	svc, refresh := newRefreshTestService(t, tokens)
-	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want %v", err, boom)
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, boom) || errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("err = %v, want a temporary %v", err, boom)
 	}
 	if tokens.created != 0 {
 		t.Fatal("stored a new token although revoke failed")
+	}
+}
+
+func TestRefreshAccessTokenLosesToSignOutEverywhere(t *testing.T) {
+	tokens := &fakeRefreshTokenStore{signedOut: true}
+	svc, refresh := newRefreshTestService(t, tokens)
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("err = %v, want ErrRefreshRejected", err)
 	}
 }

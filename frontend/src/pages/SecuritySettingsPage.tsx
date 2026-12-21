@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Card, CardBody, CardHeader, Container, Input, Spinner, Stack } from '../components';
+import { useAuth } from '../context/AuthContext';
+import { logoutEverywhere } from '../lib/auth-api';
 import {
     disableMFA,
     getMFAStatus,
@@ -228,6 +230,26 @@ function EnabledSettings() {
     );
 }
 
+function SignOutEverywhere() {
+    const { logout } = useAuth();
+    // logout() clears what this browser still remembers about the session.
+    const signOut = useMutation({ mutationFn: logoutEverywhere, onSuccess: logout });
+
+    return (
+        <Stack direction='vertical' gap={3}>
+            <p className='text-muted-foreground'>
+                Sign out of CLPR in every browser and app, including this one. Use this if you lost a phone or signed in on someone else's computer. It can take up to 15 minutes to reach every device.
+            </p>
+            {signOut.isError && <Alert variant='error'>Could not sign you out everywhere. Please try again.</Alert>}
+            <div>
+                <Button variant='danger' loading={signOut.isPending} onClick={() => signOut.mutate()}>
+                    Sign out everywhere
+                </Button>
+            </div>
+        </Stack>
+    );
+}
+
 export function SecuritySettingsPage() {
     const status = useQuery({ queryKey: statusKey, queryFn: getMFAStatus });
     const [justEnabled, setJustEnabled] = useState(false);
@@ -267,6 +289,14 @@ export function SecuritySettingsPage() {
                                 <EnabledSettings />
                             </Stack>
                         )}
+                    </CardBody>
+                </Card>
+                <Card className='mt-6'>
+                    <CardHeader>
+                        <h2 className='text-xl font-semibold'>Sessions</h2>
+                    </CardHeader>
+                    <CardBody>
+                        <SignOutEverywhere />
                     </CardBody>
                 </Card>
             </div>

@@ -5,6 +5,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SecuritySettingsPage } from './SecuritySettingsPage';
 import * as mfa from '@/lib/mfa-api';
+import { logoutEverywhere } from '@/lib/auth-api';
+
+const logout = vi.hoisted(() => vi.fn());
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ logout }) }));
+vi.mock('@/lib/auth-api', () => ({ logoutEverywhere: vi.fn() }));
 
 vi.mock('@/lib/mfa-api', async importOriginal => {
     const actual = await importOriginal<typeof import('@/lib/mfa-api')>();
@@ -101,4 +106,25 @@ it('manages backup codes, trusted browsers and disabling when MFA is on', async 
     await user.type(disableInput, '222222');
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
     await waitFor(() => expect(mfa.disableMFA).toHaveBeenCalledWith('222222'));
+});
+
+it('signs out everywhere, then forgets this session', async () => {
+    vi.mocked(mfa.getMFAStatus).mockResolvedValue(disabledStatus);
+    vi.mocked(logoutEverywhere).mockResolvedValue(undefined);
+    const user = setup();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
+
+    await waitFor(() => expect(logout).toHaveBeenCalledOnce());
+});
+
+it('keeps this session when signing out everywhere fails', async () => {
+    vi.mocked(mfa.getMFAStatus).mockResolvedValue(disabledStatus);
+    vi.mocked(logoutEverywhere).mockRejectedValue(new Error('unavailable'));
+    const user = setup();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
+
+    expect(await screen.findByText(/Could not sign you out everywhere/)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
 });

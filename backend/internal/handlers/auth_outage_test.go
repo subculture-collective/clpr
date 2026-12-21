@@ -22,11 +22,14 @@ func (s *unavailableStateStore) GetDel(context.Context, string) (string, error) 
 func (s *unavailableStateStore) Set(context.Context, string, interface{}, time.Duration) error {
 	return s.err
 }
+func (s *unavailableStateStore) SetNX(context.Context, string, interface{}, time.Duration) (bool, error) {
+	return false, s.err
+}
 
 func TestOAuthStateUnavailable(t *testing.T) {
 	client := &unavailableStateStore{err: goredis.Nil}
 	cfg := &config.Config{}
-	h := NewAuthHandler(services.NewAuthService(cfg, nil, nil, client, nil), cfg, nil, nil)
+	h := NewAuthHandler(services.NewAuthService(cfg, nil, nil, client, nil), cfg, nil, nil, nil)
 	r := gin.New()
 	r.GET("/login", h.InitiateOAuth)
 	r.GET("/callback", h.HandleCallback)
@@ -48,6 +51,13 @@ func TestOAuthStateUnavailable(t *testing.T) {
 		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || !strings.Contains(w.Body.String(), "temporarily_unavailable") {
 			t.Errorf("%s %s returned %d without a retryable error", req.Method, req.URL.Path, w.Code)
 		}
+	}
+	// An app hears about the outage at its own address, not on the login page.
+	state := strings.Repeat("s", 43)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login?client=android&code_challenge_method=S256&code_challenge="+state+"&state="+state, nil))
+	if w.Code != http.StatusTemporaryRedirect || w.Header().Get("Location") != "http://localhost:3000/app/signed-in?error=temporarily_unavailable&state="+state {
+		t.Errorf("app outage: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	req := httptest.NewRequest(http.MethodGet, callback, nil)
 	req.Header.Set("Accept", "text/html")

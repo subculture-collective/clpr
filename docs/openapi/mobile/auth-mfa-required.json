@@ -1,0 +1,5 @@
+{
+  "mfa_required": true,
+  "mfa_challenge": "example-challenge",
+  "expires_in": 300
+}

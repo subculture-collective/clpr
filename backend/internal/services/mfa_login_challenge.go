@@ -44,22 +44,23 @@ type MFAChallengeKV interface {
 // stores the user ID under a hash of it, so a leaked Redis key cannot be
 // replayed as a token.
 type MFALoginChallengeStore struct {
-	kv  MFAChallengeKV
-	ttl time.Duration
+	kv     MFAChallengeKV
+	ttl    time.Duration
+	prefix string
 }
 
 // NewMFALoginChallengeStore creates a challenge store backed by kv.
 func NewMFALoginChallengeStore(kv MFAChallengeKV) *MFALoginChallengeStore {
-	return &MFALoginChallengeStore{kv: kv, ttl: MFALoginChallengeTTL}
+	return &MFALoginChallengeStore{kv: kv, ttl: MFALoginChallengeTTL, prefix: mfaLoginChallengeKeyPrefix}
 }
 
-func mfaChallengeKey(token string) string {
+func (s *MFALoginChallengeStore) key(token string) string {
 	sum := sha256.Sum256([]byte(token))
-	return mfaLoginChallengeKeyPrefix + hex.EncodeToString(sum[:])
+	return s.prefix + hex.EncodeToString(sum[:])
 }
 
-func mfaChallengeAttemptsKey(token string) string {
-	return mfaChallengeKey(token) + ":attempts"
+func (s *MFALoginChallengeStore) attemptsKey(token string) string {
+	return s.key(token) + ":attempts"
 }
 
 // Create starts a challenge for userID and returns its token.
@@ -69,7 +70,7 @@ func (s *MFALoginChallengeStore) Create(ctx context.Context, userID uuid.UUID) (
 		return "", fmt.Errorf("generate MFA challenge: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
-	if err := s.kv.Set(ctx, mfaChallengeKey(token), userID.String(), s.ttl); err != nil {
+	if err := s.kv.Set(ctx, s.key(token), userID.String(), s.ttl); err != nil {
 		return "", fmt.Errorf("store MFA challenge: %w", err)
 	}
 	return token, nil
@@ -80,14 +81,14 @@ func (s *MFALoginChallengeStore) Resolve(ctx context.Context, token string) (uui
 	if token == "" {
 		return uuid.Nil, ErrMFAChallengeNotFound
 	}
-	value, err := s.kv.Get(ctx, mfaChallengeKey(token))
+	value, err := s.kv.Get(ctx, s.key(token))
 	return parseChallengeValue(value, err)
 }
 
 // RecordFailure counts a wrong code. When the attempt limit is reached the
 // challenge is removed and exhausted is true.
 func (s *MFALoginChallengeStore) RecordFailure(ctx context.Context, token string) (exhausted bool, err error) {
-	attemptsKey := mfaChallengeAttemptsKey(token)
+	attemptsKey := s.attemptsKey(token)
 	attempts, err := s.kv.Increment(ctx, attemptsKey)
 	if err != nil {
 		return false, fmt.Errorf("count MFA attempt: %w", err)
@@ -98,7 +99,7 @@ func (s *MFALoginChallengeStore) RecordFailure(ctx context.Context, token string
 	if attempts < MFALoginChallengeMaxAttempts {
 		return false, nil
 	}
-	_ = s.kv.Delete(ctx, mfaChallengeKey(token))
+	_ = s.kv.Delete(ctx, s.key(token))
 	_ = s.kv.Delete(ctx, attemptsKey)
 	return true, nil
 }
@@ -109,8 +110,8 @@ func (s *MFALoginChallengeStore) Consume(ctx context.Context, token string) (uui
 	if token == "" {
 		return uuid.Nil, ErrMFAChallengeNotFound
 	}
-	value, err := s.kv.GetDel(ctx, mfaChallengeKey(token))
-	_ = s.kv.Delete(ctx, mfaChallengeAttemptsKey(token))
+	value, err := s.kv.GetDel(ctx, s.key(token))
+	_ = s.kv.Delete(ctx, s.attemptsKey(token))
 	return parseChallengeValue(value, err)
 }
 

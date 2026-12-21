@@ -138,6 +138,13 @@ export async function logout(): Promise<void> {
 }
 
 /**
+ * Ends every session of the current user, in browsers and in the apps.
+ */
+export async function logoutEverywhere(): Promise<void> {
+  await apiClient.post('/auth/logout-all');
+}
+
+/**
  * Test-only login helper for E2E/local environments
  */
 export async function testLogin(params: TestLoginParams): Promise<User> {

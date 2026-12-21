@@ -135,6 +135,11 @@ func nativeFixtures(t *testing.T) []nativeFixture {
 	add("playlist-empty", "/api/v1/playlists/{id}", 200, handlers.StandardResponse{Success: true, Data: playlist, Meta: emptyMeta}, "backend/internal/handlers/playlist_handler.go#GetPlaylist")
 	add("playlist-private-or-missing", "/api/v1/playlists/{id}", 404, handlers.StandardResponse{Success: false, Error: &handlers.ErrorInfo{Code: "NOT_FOUND", Message: "Playlist not found"}}, "backend/internal/handlers/playlist_handler.go#GetPlaylist")
 	fixtures[len(fixtures)-1].Provenance = "constructed-negative-case"
+	const signIn = "/api/v1/auth/twitch/callback"
+	add("auth-session", signIn, 200, handlers.NativeSession{AccessToken: "example-access", RefreshToken: "example-refresh", ExpiresIn: 900}, "backend/internal/handlers/native_login.go#NativeSession")
+	fixtures[len(fixtures)-1].Method = http.MethodPost
+	add("auth-mfa-required", signIn, 200, handlers.NativeMFAChallenge{MFARequired: true, MFAChallenge: "example-challenge", ExpiresIn: 300}, "backend/internal/handlers/native_login.go#NativeMFAChallenge")
+	fixtures[len(fixtures)-1].Method = http.MethodPost
 	return fixtures
 }
 
