@@ -3,7 +3,7 @@ title: "Sign-in for the native apps"
 summary: "One Twitch sign-in contract for the iOS and Android apps, built on the login the website already uses."
 tags: ["product", "ios", "android", "auth"]
 area: "product"
-status: "draft"
+status: "stable"
 owner: "team-core"
 version: "1.0"
 last_reviewed: 2026-12-21
@@ -11,10 +11,11 @@ last_reviewed: 2026-12-21
 
 # Sign-in for the native apps
 
-This proposes how both apps sign in, for
-[#1440](https://github.com/subculture-collective/clpr/issues/1440). It waits for
-the project owner's review. Nothing here is built yet; the server work is
-[#1445](https://github.com/subculture-collective/clpr/issues/1445).
+This is how both apps sign in, decided in
+[#1440](https://github.com/subculture-collective/clpr/issues/1440). The project
+owner approved it on December 21, 2026. The server side is
+[#1445](https://github.com/subculture-collective/clpr/issues/1445); neither app
+uses it yet.
 
 ## Decision
 
@@ -50,7 +51,8 @@ together with a state that works once and the verifier that never left the app.
 
 After that the app sends `Authorization: Bearer`, refreshes with
 `POST /api/v1/auth/refresh` and signs out with `POST /api/v1/auth/logout`. Both
-already accept the refresh token in the body.
+accept the refresh token in the body. A refresh that answers 503 leaves the
+session as it was, so the app keeps its token and tries again later.
 
 ## Server changes
 
@@ -61,7 +63,8 @@ already accept the refresh token in the body.
 | Return tokens, or the MFA challenge, in the body for native sign-ins, and set no cookies | The apps keep no cookies. Website sign-ins keep theirs and get no tokens in the body |
 | Accept `mfa_challenge` in the body, only for challenges a native sign-in made | A website challenge must not turn into app tokens |
 | Set no cookies when a refresh token arrives in the body | Same reason |
-| Add "sign out everywhere", using the existing `RevokeAllForUser` | Someone who loses a phone needs a way to end its session from the website |
+| Add `POST /api/v1/auth/logout-all`, and a "Sign out everywhere" button under Settings, Security | Someone who loses a phone needs a way to end its session from the website |
+| Answer 503 instead of 401 when a refresh fails for any reason but the token | A short database outage would otherwise sign every app out |
 | Serve `/app/signed-in` as a page that says to return to the app, without analytics | A phone that doesn't hand the address over would otherwise report the code |
 
 CSRF checks stay as they are: they apply to requests with a session cookie, which
@@ -94,7 +97,13 @@ Sources: [Android Auth Tab](https://developer.chrome.com/docs/android/custom-tab
 [Apple's callback reference](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback),
 [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252).
 
-## Proof required in #1445
+## Proof
+
+`TestNativeSignInProtocol` in
+`backend/cmd/api/native_sign_in_integration_test.go` checks this list against the
+real routes, Postgres and Redis, with a stand-in for Twitch. The last item needs
+a person: `node scripts/native-sign-in-caller.mjs <site address> ios` walks the
+steps an app takes, ends the session it made and prints no codes or tokens.
 
 - Unknown client, missing or plain challenge, reused state, wrong verifier,
   expired state, and the same code sent twice at once: no session.

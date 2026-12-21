@@ -19,6 +19,8 @@ set -e
 
 go test -count=1 -coverprofile="$(dirname "$results")/engagement-repository.cover" -tags=integration ./internal/repository -run TestEngagementContract
 go test -count=1 -tags=integration ./cmd/account-request -run TestAccountRequest
+go test -count=1 -tags=integration ./cmd/api -run TestNativeSignInProtocol
+go test -count=1 -tags=integration ./internal/repository -run RefreshToken
 go test -count=1 ./cmd/api -run TestBillingRetirement
 (cd "$repo_root" && python3 scripts/verify-engagement-coverage.py "$(dirname "$results")/engagement-unit.cover" "$(dirname "$results")/engagement-repository.cover")
 bash "$repo_root/scripts/test-backup-restore-formats.sh"

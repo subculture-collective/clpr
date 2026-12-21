@@ -6,7 +6,7 @@ area: "openapi"
 status: "stable"
 owner: "team-core"
 version: "1.0"
-last_reviewed: 2026-11-17
+last_reviewed: 2026-12-21
 ---
 
 # Native viewer API contract fixtures
@@ -37,6 +37,7 @@ The authoritative schema is [openapi.yaml](../openapi.yaml).
 | Creator rails | `GET /api/v1/broadcasters/discover` | `success`, object `data` containing `trending`, `rising`, `new`; bounded rail limit, without a page cursor |
 | Countdown editions | `GET /api/v1/countdowns` | `success`, array `data`, `meta.next_before`; pass that date as `before` for the next page; null ends paging |
 | Countdown detail | `GET /api/v1/countdowns/{date}/{series}` | `success`, edition `data`; missing or unpublished editions return 404 |
+| Sign-in | `POST /api/v1/auth/twitch/callback` | `mfa_required` selects the shape: a session with `access_token`, `refresh_token` and `expires_in`, or an `mfa_challenge` with `expires_in`; see [Sign-in for the native apps](../../product/native-sign-in.md) |
 | Public playlist detail | `GET /api/v1/playlists/{id}` | `success`, playlist `data` and page metadata; default limit 20; an empty playlist can omit `clips` |
 
 Ordinary timestamps are RFC 3339 strings and may contain fractional seconds.
@@ -71,8 +72,8 @@ duplicate an action.
 A missing, private or removed resource must not reveal its hidden contents.
 The playlist 404 fixture represents both missing and inaccessible playlists.
 Personal libraries, playlist writes and submissions still require authenticated
-authorization. These fixtures grant no access and contain no session response.
-The native authentication/MFA exchange remains a separate prerequisite.
+authorization. These fixtures grant no access: the tokens in the two sign-in examples are
+placeholder words.
 
 ## Provenance and limits
 

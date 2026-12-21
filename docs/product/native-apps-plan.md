@@ -50,7 +50,7 @@ a recorded analytics choice.
   the iOS app wait too.
 - Android is no longer on hold. Build it to the same anonymous scope as iOS:
   feed, playback, search, browsing, links and an installable test build.
-- Design sign-in after that, once for both apps. The proposal is in
+- Design sign-in after that, once for both apps. The contract is approved:
   [Sign-in for the native apps](./native-sign-in.md).
 
 Contact, clip reports and privacy open pages on clpr.tv, and the apps have no
@@ -116,16 +116,10 @@ refresh-token bodies and a shared MFA gate:
 - `backend/internal/middleware/csrf_middleware.go`
 - `backend/cmd/api/routes_auth.go`
 
-The browser callback currently redirects to the configured web frontend. PKCE
-completion sets session cookies, and MFA uses a pending browser challenge.
-Those pieces are not evidence of a complete native sign-in flow.
-
-The spike must record and test the smallest extension needed to return control
-to each app and establish its own CLPR session. Prefer the system browser, a
-verified HTTPS callback and a one-use, short-lived code bound to PKCE/state;
-keep long-lived credentials out of URLs and Twitch client secrets on the server.
-Do not assume provider support for a new OAuth parameter from CLPR's own PKCE
-implementation. Prove the actual Twitch exchange in staging.
+[Sign-in for the native apps](./native-sign-in.md) adds the smallest extension to
+these that returns control to each app and gives it its own CLPR session. Its
+server side is tested without Twitch. Prove the actual Twitch exchange in staging
+before an app ships it.
 
 Acceptance: cold/warm callback, cancellation, invalid state/verifier, replay,
 expired code, MFA enabled and disabled, refresh rotation, revoked credentials,

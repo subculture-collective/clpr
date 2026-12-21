@@ -111,7 +111,7 @@ func (n *nativeCaller) send(method, path string, body any, edit ...func(*http.Re
 func (n *nativeCaller) want(w *httptest.ResponseRecorder, status int) map[string]any {
 	n.t.Helper()
 	if w.Code != status {
-		n.t.Fatalf("status %d, want %d: %s", w.Code, status, w.Body.String())
+		n.t.Fatalf("status %d, want %d", w.Code, status) // the body may hold tokens
 	}
 	var body map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &body)

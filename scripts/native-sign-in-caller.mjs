@@ -31,8 +31,11 @@ async function call(path, { body, token, method = body ? 'POST' : 'GET' } = {}) 
     },
     body: body && JSON.stringify(body),
   });
-  const cookies = response.headers.getSetCookie().map((cookie) => cookie.split('=')[0]);
-  const leaked = cookies.filter((name) => ['access_token', 'refresh_token', 'mfa_challenge'].includes(name));
+  // Clearing a cookie, as signing out does, leaves its value empty.
+  const cookies = response.headers.getSetCookie().map((cookie) => cookie.split(';')[0].split('='));
+  const leaked = cookies
+    .filter(([name, value]) => value && ['access_token', 'refresh_token', 'mfa_challenge'].includes(name))
+    .map(([name]) => name);
   check(`${path.split('?')[0]} sets no session cookie`, leaked.length === 0, leaked.join(', '));
   return { status: response.status, body: await response.json().catch(() => ({})) };
 }
