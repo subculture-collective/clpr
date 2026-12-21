@@ -6,8 +6,10 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.disableAccessibilityChecks
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -16,7 +18,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.then
@@ -148,6 +152,34 @@ class AppTest {
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
     }
 
+    @Test
+    fun searchesRecoversAndOpensAResult() {
+        val api = launch(
+            200 to fixture("clips-populated"), 200 to fixture("search-empty"), 429 to fixture("search-rate-limited"),
+            200 to fixture("search-populated"), 200 to fixture("clip-detail"),
+        )
+        openTab("Search")
+        waitFor(hasText("Find a clip"))
+        rule.onNode(hasSetTextAction()).performTextInput("fixture")
+        rule.onNode(hasSetTextAction()).performImeAction()
+        waitFor(hasText("No clips found"))
+        rule.onNodeWithText("Said in clip").performClick()
+        waitFor(hasText("Too many requests"))
+        rule.onNodeWithText("Try again").performClick()
+        val result = hasContentDescription("$fixtureClip, Transcript: A fixture phrase")
+        waitFor(result)
+        rule.onRoot().tryPerformAccessibilityChecks()
+        assertEquals("fixture", api.requests.last().queryParameter("said"))
+        rule.onNode(result).performClick()
+        waitFor(hasText("Clipped by Fixture creator"))
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(result)
+        openTab("Hot")
+        waitFor(hasContentDescription("Number 1, $fixtureClip"))
+        openTab("Search")
+        waitFor(result)
+    }
+
     /** Loads the real feed and its second page. */
     @Test
     fun showsTheLiveFeed() {
@@ -161,6 +193,20 @@ class AppTest {
         rule.onNodeWithContentDescription("Play clip").performClick()
         rule.waitUntilDoesNotExist(hasContentDescription("Play clip"))
     }
+
+    /** Searches the real API for a spoken phrase. */
+    @Test
+    fun searchesLive() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        rule.setContent { ClprApp(ApiClient.live()) }
+        openTab("Search")
+        rule.onNodeWithText("Said in clip").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("okay")
+        rule.onNode(hasSetTextAction()).performImeAction()
+        waitFor(hasContentDescription("Transcript: ", substring = true), 30_000)
+    }
+
+    private fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()
 
     private fun openFixtureClip() {
         waitFor(hasContentDescription("Number 1, $fixtureClip"))

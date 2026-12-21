@@ -19,13 +19,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +38,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -73,7 +69,6 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClipScreen(model: ClipModel, onBack: () -> Unit) = BoxWithConstraints {
     val clip = model.clip
@@ -85,15 +80,7 @@ fun ClipScreen(model: ClipModel, onBack: () -> Unit) = BoxWithConstraints {
     Scaffold(
         topBar = {
             if (clip == null || !isLandscape) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            clip?.broadcasterName ?: "Clip", Modifier.semantics { heading() },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = Theme.title,
-                        )
-                    },
-                    navigationIcon = { BackButton(onBack) },
-                )
+                TitleBar(clip?.broadcasterName ?: "Clip", onBack)
             }
         },
         // Side insets from landscape last a frame too long, which would also restart the player.
@@ -178,9 +165,4 @@ private fun ClipDetails(clip: Clip) {
             border = BorderStroke(1.dp, Theme.link),
         ) { Text("Watch on Twitch", color = Theme.link, style = Theme.title) }
     }
-}
-
-@Composable
-private fun BackButton(onClick: () -> Unit) {
-    IconButton(onClick) { Icon(painterResource(R.drawable.ic_back), "Back", tint = Theme.textPrimary) }
 }
