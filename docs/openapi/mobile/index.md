@@ -31,6 +31,8 @@ The authoritative schema is [openapi.yaml](../openapi.yaml).
 | Text and spoken phrases | `GET /api/v1/search?q=...&said=...` | `query`, `results`, `counts`, `meta`; all five result arrays exist, including empty arrays; paging uses `total_items` rather than `total` |
 | Tags and taxonomy lanes | `GET /api/v1/tags` | nullable `tags`, `total`, `page`, `limit`, `has_more`; default limit 50; retain the server's lane/display labels |
 | Twitch categories | `GET /api/v1/games/trending` | Legacy route and nullable `games` key; `page`, `limit`, `has_more`; default limit 20 |
+| Topics | `GET /api/v1/categories?type=topic&public=true` | array `categories`, unpaged; only `public=true` leaves out internal topics |
+| Clips in a topic | `GET /api/v1/categories/{slug}/clips` | `clips`, `page`, `limit`, `total`, `has_more`; default limit 20; an unknown slug returns 404 |
 | Clip topics | `GET /api/v1/clips/{id}/topics` | `topics` array with topic identity, confidence, evidence and dates |
 | Creator rails | `GET /api/v1/broadcasters/discover` | `success`, object `data` containing `trending`, `rising`, `new`; bounded rail limit, without a page cursor |
 | Countdown editions | `GET /api/v1/countdowns` | `success`, array `data`, `meta.next_before`; pass that date as `before` for the next page; null ends paging |

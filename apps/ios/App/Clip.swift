@@ -7,7 +7,10 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let title: String
     let creatorName: String
     let broadcasterName: String
+    let broadcasterId: String?
     let gameName: String?
+    /// Twitch's category identifier.
+    let gameId: String?
     let thumbnailUrl: URL?
     let duration: Double?
     let viewCount: Int
@@ -18,28 +21,24 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let transcriptSnippet: String?
 }
 
-struct ClipPage: Decodable, Sendable {
-    struct Meta: Decodable, Sendable {
-        let page: Int
-        let hasNext: Bool
-    }
+typealias ClipPage = Page<Clip, Int>
+
+struct ClipResponse: Decodable {
+    struct Meta: Decodable { let hasNext: Bool }
 
     let data: [Clip]
     let meta: Meta
 }
 
-struct ClipSearchPage: Decodable, Sendable {
-    struct Results: Decodable, Sendable { let clips: [Clip] }
-    struct Meta: Decodable, Sendable {
-        let page: Int
-        let totalPages: Int
-    }
+struct ClipSearchResponse: Decodable {
+    struct Results: Decodable { let clips: [Clip] }
+    struct Meta: Decodable { let totalPages: Int }
 
     let results: Results
     let meta: Meta
 }
 
-struct ClipDetail: Decodable, Sendable {
+struct ClipDetail: Decodable {
     let data: Clip
 }
 

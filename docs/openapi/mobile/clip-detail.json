@@ -8,6 +8,7 @@
     "title": "Native contract fixture",
     "creator_name": "Fixture creator",
     "broadcaster_name": "Fixture channel",
+    "broadcaster_id": "fixture-channel",
     "game_id": "fixture-category",
     "game_name": "Fixture category",
     "view_count": 42,
