@@ -34,6 +34,9 @@ struct ClipDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesBar && !isRemoved ? .hidden : .automatic, for: .navigationBar)
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { hidesBar = $0 }
+        .toolbar(.hidden, for: .tabBar)
+        // Another tab can cover this screen without closing it.
+        .onDisappear { isPlaying = false }
         .task {
             do {
                 clip = try await refresh()

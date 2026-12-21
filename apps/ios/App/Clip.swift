@@ -14,6 +14,8 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let voteScore: Int
     let createdAt: Date
     let isNsfw: Bool
+    /// A transcript excerpt, on search results only. U+E000 and U+E001 surround each match.
+    let transcriptSnippet: String?
 }
 
 struct ClipPage: Decodable, Sendable {
@@ -23,6 +25,17 @@ struct ClipPage: Decodable, Sendable {
     }
 
     let data: [Clip]
+    let meta: Meta
+}
+
+struct ClipSearchPage: Decodable, Sendable {
+    struct Results: Decodable, Sendable { let clips: [Clip] }
+    struct Meta: Decodable, Sendable {
+        let page: Int
+        let totalPages: Int
+    }
+
+    let results: Results
     let meta: Meta
 }
 

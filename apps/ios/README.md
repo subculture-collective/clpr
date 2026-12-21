@@ -1,7 +1,8 @@
 # clpr for iOS
 
 SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
-API and plays clips in Twitch's own player, without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
+API, searches clips by text or by what was said in them, and plays clips in
+Twitch's own player, without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
 ## Build and test
