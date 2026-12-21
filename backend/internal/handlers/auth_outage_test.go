@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/config"
+	"git.subcult.tv/subculture-collective/clpr/internal/repository"
 	"git.subcult.tv/subculture-collective/clpr/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 )
 
@@ -68,5 +70,31 @@ func TestOAuthStateUnavailable(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "/login?error=Sign") {
 		t.Errorf("expected login recovery page, got %d", w.Code)
+	}
+}
+
+// A sign-out that could not reach the database must not look finished.
+func TestLogoutUnavailable(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://u@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	cfg := &config.Config{}
+	h := NewAuthHandler(services.NewAuthService(cfg, nil, repository.NewRefreshTokenRepository(pool), nil, nil), cfg, nil, nil, nil)
+	r := gin.New()
+	r.POST("/logout", h.Logout)
+
+	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
+	req.AddCookie(&http.Cookie{Name: "refresh_token", Value: "token"})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || len(w.Result().Cookies()) == 0 {
+		t.Errorf("failed logout: %d, %d cookies cleared", w.Code, len(w.Result().Cookies()))
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/logout", nil))
+	if w.Code != http.StatusOK {
+		t.Errorf("logout without a session: %d", w.Code)
 	}
 }

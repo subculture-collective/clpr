@@ -407,7 +407,7 @@ func (r *RefreshTokenRepository) Revoke(ctx context.Context, tokenHash string) e
 		err := tx.QueryRow(ctx, `
 			SELECT id FROM users
 			WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1)
-			FOR UPDATE
+			FOR NO KEY UPDATE
 		`, tokenHash).Scan(&userID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -433,7 +433,7 @@ func (r *RefreshTokenRepository) Revoke(ctx context.Context, tokenHash string) e
 func (r *RefreshTokenRepository) Rotate(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time, grace time.Duration) (bool, error) {
 	rotated := false
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, userID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID); err != nil {
 			return err
 		}
 		// A second refresh waits here until the first has committed.
@@ -474,7 +474,7 @@ func (r *RefreshTokenRepository) Rotate(ctx context.Context, userID uuid.UUID, p
 // again right away would look like its successor.
 func (r *RefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM refresh_tokens WHERE user_id = $1`, userID)

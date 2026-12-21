@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/config"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
@@ -392,12 +394,24 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		}
 	}
 
-	// Revoke refresh token
+	// Revoke the refresh token, even if the caller has closed the page.
+	var failed error
 	if refreshToken != "" {
-		_ = h.authService.Logout(c.Request.Context(), refreshToken)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
+		defer cancel()
+		failed = h.authService.Logout(ctx, refreshToken)
 	}
 
 	h.forgetBrowser(c)
+	if failed != nil {
+		_ = c.Error(failed)
+		c.Header("Retry-After", "30")
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"code":  "temporarily_unavailable",
+			"error": "Your session could not be ended. Please try again shortly.",
+		})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Logged out successfully",

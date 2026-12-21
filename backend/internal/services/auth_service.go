@@ -196,7 +196,12 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 
 	// Store state in Redis with 5 minute expiration
 	stateKey := fmt.Sprintf("oauth:state:%s", state)
-	stateValue := "1"
+	// Without PKCE the value is random, so that starting the state again makes
+	// a different sign-in. PKCE values are the ones with a colon.
+	stateValue, err := generateRandomState()
+	if err != nil {
+		return "", fmt.Errorf("failed to generate state: %w", err)
+	}
 
 	// If PKCE is used, store code challenge with the state
 	if codeChallenge != "" && codeChallengeMethod != "" {

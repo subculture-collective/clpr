@@ -321,6 +321,10 @@ func TestNativeSignInProtocol(t *testing.T) {
 				}
 			}
 		}
+		// Nor may an app take over a website sign-in that is still waiting.
+		waiting := n.start("")
+		n.want(n.send(http.MethodGet, signIn{state: waiting.state, verifier: newSignIn().verifier}.query("ios"), nil), http.StatusBadRequest)
+		n.want(n.finish(waiting, account()), http.StatusOK)
 		// A code that came back too late belongs to nobody.
 		late, code := n.start("ios"), account()
 		if err := n.infra.Redis.Delete(context.Background(), "oauth:native-state:"+late.state); err != nil {

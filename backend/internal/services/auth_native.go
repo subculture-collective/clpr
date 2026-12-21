@@ -45,6 +45,12 @@ func (s *AuthService) GenerateNativeAuthURL(ctx context.Context, client, state, 
 		codeChallengeMethod != "S256" || !nativeChallenge.MatchString(codeChallenge) {
 		return "", ErrInvalidNativeSignIn
 	}
+	// Taking over a state the website is using would send its code to the app.
+	if _, err := oauthState(s.redis.Get(ctx, "oauth:state:"+state)); err == nil {
+		return "", ErrInvalidNativeSignIn
+	} else if !errors.Is(err, ErrInvalidState) {
+		return "", err
+	}
 	unused, err := s.redis.SetNX(ctx, nativeOAuthSeenPrefix+state, client, nativeOAuthSeenTTL)
 	if err != nil {
 		return "", ErrOAuthUnavailable

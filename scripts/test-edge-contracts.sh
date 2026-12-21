@@ -601,4 +601,20 @@ assert_status 500 "http://127.0.0.1:$edge_port/api/v1/fail"
 assert_header X-Frame-Options DENY
 assert_header Content-Security-Policy '.*'
 
+# With the API down, Caddy logs the failed request. The code must not be in it.
+kill "$backend_pid"
+wait "$backend_pid" 2>/dev/null || true
+backend_pid=""
+assert_status 502 "http://127.0.0.1:$edge_port/api/v1/auth/twitch/callback?code=edge-contract-code&state=edge-contract-state" \
+  -H 'Referer: https://clpr.tv/auth/success?code=edge-contract-code&state=edge-contract-state'
+sleep 1
+docker logs "$caddy_container" >"$tmp_dir/caddy.log" 2>&1
+docker cp "$caddy_container:/tmp/access.log" "$tmp_dir/caddy-access.log" >/dev/null
+for log in caddy.log caddy-access.log; do
+  grep -Fq 'twitch/callback?code=REDACTED' "$tmp_dir/$log" || fail "$log misses the redacted failed request"
+  if grep -Eq 'edge-contract-(code|state)' "$tmp_dir/$log"; then
+    fail "$log holds a sign-in code or state"
+  fi
+done
+
 echo "edge contract: runtime HTTP and configuration checks passed"

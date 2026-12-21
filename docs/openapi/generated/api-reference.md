@@ -5,7 +5,7 @@ tags: ["api", "reference", "openapi"]
 area: "openapi"
 status: "stable"
 version: "1.0.0"
-generated: 2026-12-21T20:07:28.322Z
+generated: 2026-12-21T20:39:46.390Z
 ---
 
 # Clipper API
@@ -1670,6 +1670,8 @@ Invalidates current session and refresh tokens
 **200** - Logout successful
 
 **401** - Success
+
+**503** - The session was not ended. Wait for Retry-After before trying again.
 
 #### Code Examples
 

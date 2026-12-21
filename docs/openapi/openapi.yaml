@@ -598,6 +598,9 @@ paths:
                     example: Logged out successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
+          description: The session was not ended. Wait for Retry-After before trying again.
 
   /api/v1/auth/logout-all:
     post:

@@ -2,7 +2,18 @@
     admin localhost:2019
     log {
         output stdout
-        format json
+        # Failed requests are logged here with their address.
+        format filter {
+            wrap json
+            request>uri query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+            request>headers>Referer query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+        }
         level INFO
     }
 }
