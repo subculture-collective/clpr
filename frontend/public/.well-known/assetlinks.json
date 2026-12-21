@@ -1,23 +1,12 @@
 [
   {
-    "relation": [
-      "delegate_permission/common.handle_all_urls"
-    ],
+    "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.subculture.clpr",
+      "package_name": "tv.clpr.app",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_YOUR_APP_SHA256_FINGERPRINT"
+        "7F:3B:8B:55:C5:B8:57:0B:F1:2A:30:66:1B:7B:A5:8B:74:71:D0:50:21:24:85:20:75:39:06:6A:1F:A0:D0:31"
       ]
-    }
-  },
-  {
-    "relation": [
-      "delegate_permission/common.handle_all_urls"
-    ],
-    "target": {
-      "namespace": "web",
-      "site": "https://clpr.onnwee.me"
     }
   }
 ]
