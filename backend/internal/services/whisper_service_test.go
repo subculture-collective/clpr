@@ -3,9 +3,11 @@ package services
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"git.subcult.tv/subculture-collective/clpr/internal/countdownrender"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,6 +33,40 @@ func TestWhisperServiceTranscribesThroughPackagedRunner(t *testing.T) {
 	assert.Equal(t, "en", result.Language)
 	require.Len(t, result.Segments, 1)
 	assert.Equal(t, 1.2, result.Segments[0].End)
+}
+
+// The real runner must keep the space Whisper puts before each word:
+// transcriptFromWords joins the words without adding any (#1564).
+func TestWhisperRunnerWordsMakeAReadableTranscript(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 is not installed")
+	}
+	dir := t.TempDir()
+	fakeWhisper := `
+from types import SimpleNamespace as N
+
+class WhisperModel:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def transcribe(self, *args, **kwargs):
+        words = [N(start=i, end=i + 1, word=w) for i, w in enumerate([" Oh", " my", " un", "believ", "able", " "])]
+        segment = N(start=0, end=6, text=" Oh my unbelievable", avg_logprob=-0.1, no_speech_prob=0.0, words=words)
+        return [segment], N(language="en")
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "faster_whisper.py"), []byte(fakeWhisper), 0644))
+	t.Setenv("PYTHONPATH", dir)
+
+	result, err := NewWhisperService(python, "../../whisper").TranscribeWords(context.Background(), "clip.wav")
+	require.NoError(t, err)
+	require.Len(t, result.Segments, 1)
+	var words []countdownrender.Word
+	for _, w := range result.Segments[0].Words {
+		words = append(words, countdownrender.Word{Start: w.Start, End: w.End, Text: w.Word})
+	}
+	text, _ := transcriptFromWords(words)
+	assert.Equal(t, "Oh my unbelievable", text)
 }
 
 func TestWhisperService_TranscribeAudio(t *testing.T) {

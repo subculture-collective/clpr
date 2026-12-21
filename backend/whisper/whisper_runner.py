@@ -49,8 +49,9 @@ def main() -> int:
             "no_speech_prob": segment.no_speech_prob,
         }
         if words:
+            # Keep the space before each word; it says where words begin.
             entry["words"] = [
-                {"start": w.start, "end": w.end, "word": w.word.strip()}
+                {"start": w.start, "end": w.end, "word": w.word}
                 for w in segment.words or []
                 if w.word.strip()
             ]
