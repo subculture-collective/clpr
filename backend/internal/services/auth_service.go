@@ -208,19 +208,22 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 		stateValue = fmt.Sprintf("%s:%s", codeChallenge, codeChallengeMethod)
 	}
 
-	stored, err := s.redis.SetNX(ctx, stateKey, stateValue, oauthStateTTL)
+	unused, err := s.redis.SetNX(ctx, oauthSeenPrefix+state, "web|"+stateValue, oauthSeenTTL)
 	if err != nil {
 		return "", ErrOAuthUnavailable
 	}
-	if !stored {
+	if !unused {
 		// Reloading the same request is fine; changing its challenge is not.
-		current, err := oauthState(s.redis.Get(ctx, stateKey))
+		first, err := oauthState(s.redis.Get(ctx, oauthSeenPrefix+state))
 		if err != nil {
 			return "", err
 		}
-		if clientState == "" || current != stateValue {
+		if first != "web|"+stateValue {
 			return "", ErrInvalidState
 		}
+	}
+	if err := s.redis.Set(ctx, stateKey, stateValue, oauthStateTTL); err != nil {
+		return "", ErrOAuthUnavailable
 	}
 
 	return s.twitchAuthURL(state), nil

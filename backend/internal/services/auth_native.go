@@ -14,11 +14,12 @@ const (
 	// read as a native one, whatever values its request carried.
 	nativeOAuthStatePrefix = "oauth:native-state:"
 
-	// nativeOAuthSeenPrefix remembers that an app used a state, for longer than
-	// the sign-in lasts. A late answer still returns to the app, and the state
-	// cannot be used again.
-	nativeOAuthSeenPrefix = "oauth:native-seen:"
-	nativeOAuthSeenTTL    = time.Hour
+	// oauthSeenPrefix remembers which sign-in first used a state, for longer
+	// than the sign-in lasts: "ios", "android" or "web|" and its stored value.
+	// No other sign-in can use the state, and a late answer still returns to
+	// the app.
+	oauthSeenPrefix = "oauth:seen:"
+	oauthSeenTTL    = time.Hour
 
 	// nativeMFALoginChallengeKeyPrefix keeps challenges whose token goes to an
 	// app apart from the ones held in a website cookie.
@@ -45,13 +46,7 @@ func (s *AuthService) GenerateNativeAuthURL(ctx context.Context, client, state, 
 		codeChallengeMethod != "S256" || !nativeChallenge.MatchString(codeChallenge) {
 		return "", ErrInvalidNativeSignIn
 	}
-	// Taking over a state the website is using would send its code to the app.
-	if _, err := oauthState(s.redis.Get(ctx, "oauth:state:"+state)); err == nil {
-		return "", ErrInvalidNativeSignIn
-	} else if !errors.Is(err, ErrInvalidState) {
-		return "", err
-	}
-	unused, err := s.redis.SetNX(ctx, nativeOAuthSeenPrefix+state, client, nativeOAuthSeenTTL)
+	unused, err := s.redis.SetNX(ctx, oauthSeenPrefix+state, client, oauthSeenTTL)
 	if err != nil {
 		return "", ErrOAuthUnavailable
 	}
@@ -67,11 +62,11 @@ func (s *AuthService) GenerateNativeAuthURL(ctx context.Context, client, state, 
 // IsNativeSignIn reports whether an app started the sign-in with this state,
 // even if that sign-in has ended.
 func (s *AuthService) IsNativeSignIn(ctx context.Context, state string) (bool, error) {
-	_, err := oauthState(s.redis.Get(ctx, nativeOAuthSeenPrefix+state))
+	client, err := oauthState(s.redis.Get(ctx, oauthSeenPrefix+state))
 	if errors.Is(err, ErrInvalidState) {
 		return false, nil
 	}
-	return err == nil, err
+	return client == "ios" || client == "android", err
 }
 
 func nativeSignIn(state, codeChallenge string) string { return "native|" + state + "|" + codeChallenge }

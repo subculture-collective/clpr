@@ -321,7 +321,31 @@ func TestNativeSignInProtocol(t *testing.T) {
 				}
 			}
 		}
-		// Nor may an app take over a website sign-in that is still waiting.
+		// A state stays with its first sign-in while that one waits, after a
+		// stranger has used it up, and after it has expired.
+		for _, owner := range []string{"android", ""} {
+			for _, client := range []string{"ios", ""} {
+				for _, ended := range []string{"waiting", "used up", "expired"} {
+					n.resetLimits()
+					victim, code := n.start(owner), account()
+					thief := signIn{state: victim.state, verifier: newSignIn().verifier}
+					switch ended {
+					case "used up":
+						n.want(n.send(http.MethodPost, "/twitch/callback", thief.exchange("junk")), http.StatusBadRequest)
+					case "expired":
+						for _, key := range []string{"oauth:state:", "oauth:native-state:"} {
+							if err := n.infra.Redis.Delete(context.Background(), key+victim.state); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					n.want(n.send(http.MethodGet, thief.query(client), nil), http.StatusBadRequest)
+					n.twitchReturns(victim, code)
+					n.want(n.send(http.MethodPost, "/twitch/callback", thief.exchange(code)), http.StatusBadRequest)
+				}
+			}
+		}
+		n.resetLimits()
 		waiting := n.start("")
 		n.want(n.send(http.MethodGet, signIn{state: waiting.state, verifier: newSignIn().verifier}.query("ios"), nil), http.StatusBadRequest)
 		n.want(n.finish(waiting, account()), http.StatusOK)
