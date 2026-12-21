@@ -3,20 +3,26 @@ package tv.clpr.app
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.accessibility.disableAccessibilityChecks
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.then
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
@@ -27,7 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
-class FeedTest {
+class AppTest {
     @get:Rule
     val rule = createComposeRule()
 
@@ -94,6 +100,54 @@ class FeedTest {
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
+    @Test
+    fun opensAClipAndGoesBack() {
+        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"))
+        openFixtureClip()
+        waitFor(hasText("Clipped by Fixture creator"))
+        waitFor(hasText("Watch on Twitch"))
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasContentDescription("Number 1, $fixtureClip"))
+    }
+
+    @Test
+    fun showsARemovedClip() {
+        launch(200 to fixture("clips-populated"), 404 to fixture("clip-removed"))
+        openFixtureClip()
+        waitFor(hasText("Clip unavailable"))
+        rule.onNodeWithContentDescription("Play clip").assertDoesNotExist()
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun anOfflineClipKeepsWhatTheListKnew() {
+        launch(200 to fixture("clips-populated"), 0 to "")
+        openFixtureClip()
+        waitFor(hasText("Clipped by Fixture creator"))
+    }
+
+    @Test
+    fun narrowPhonesPlayOnlySideways() {
+        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"), size = DpSize(360.dp, 740.dp))
+        openFixtureClip()
+        waitFor(hasText("Turn your phone sideways to play this clip here."))
+        rule.onNodeWithContentDescription("Play clip").assertDoesNotExist()
+        rule.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    @Test
+    fun aPhoneOnItsSideShowsThePlayerAndBack() {
+        // The layout is shrunk to fit the emulator, so touch targets measure too small.
+        rule.disableAccessibilityChecks()
+        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"), size = DpSize(740.dp, 480.dp))
+        openFixtureClip()
+        waitFor(hasContentDescription("Play clip"))
+        rule.onNodeWithText("Clipped by Fixture creator").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasContentDescription("Number 1, $fixtureClip"))
+    }
+
     /** Loads the real feed and its second page. */
     @Test
     fun showsTheLiveFeed() {
@@ -102,12 +156,22 @@ class FeedTest {
         waitFor(hasContentDescription("Number 1, ", substring = true), 30_000)
         rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Loading more clips"))
         waitFor(hasContentDescription("Number 26, ", substring = true), 30_000)
+        rule.onNode(hasContentDescription("Number 26, ", substring = true)).performClick()
+        waitFor(hasText("Watch on Twitch"))
+        rule.onNodeWithContentDescription("Play clip").performClick()
+        rule.waitUntilDoesNotExist(hasContentDescription("Play clip"))
     }
 
-    private fun launch(vararg responses: Pair<Int, String>, fontScale: Float = 1f): StubApi {
+    private fun openFixtureClip() {
+        waitFor(hasContentDescription("Number 1, $fixtureClip"))
+        rule.onNodeWithContentDescription("Number 1, $fixtureClip").performClick()
+    }
+
+    private fun launch(vararg responses: Pair<Int, String>, fontScale: Float = 1f, size: DpSize? = null): StubApi {
         val api = StubApi(*responses)
         rule.setContent {
-            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) { ClprApp(api.client) }
+            val sized = size?.let { DeviceConfigurationOverride.ForcedSize(it) } ?: DeviceConfigurationOverride { it() }
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale) then sized) { ClprApp(api.client) }
         }
         return api
     }

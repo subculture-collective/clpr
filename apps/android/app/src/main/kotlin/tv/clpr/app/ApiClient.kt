@@ -39,6 +39,8 @@ class ApiClient(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
         return Page(found.data, if (found.meta.hasNext) page + 1 else null)
     }
 
+    suspend fun clip(id: String): Clip = get<ClipDetailResponse>("clips/$id").data
+
     private suspend inline fun <reified T> get(path: String, vararg query: Pair<String, String>): T {
         val url = baseUrl.newBuilder().addPathSegments(path)
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }

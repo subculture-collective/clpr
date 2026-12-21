@@ -33,6 +33,16 @@ class ApiClientTest {
     }
 
     @Test
+    fun decodesTheSharedClipDetail() = runBlocking {
+        val api = StubApi(200 to fixture("clip-detail"))
+        val clip = api.client.clip("some-id")
+        assertEquals("CLPRNativeFixture", clip.twitchClipId)
+        assertEquals("https://clips.twitch.tv/CLPRNativeFixture", clip.twitchClipUrl)
+        assertEquals("Fixture creator", clip.creatorName)
+        assertEquals("/api/v1/clips/some-id", api.requests.single().encodedPath)
+    }
+
+    @Test
     fun reportsBothErrorShapes() {
         assertEquals(ApiError.RateLimited(60), failure(429, fixture("search-rate-limited")))
         assertEquals(
