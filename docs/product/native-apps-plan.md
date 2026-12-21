@@ -19,7 +19,8 @@ playback, saved clips/playlists and submitting an existing clip. Creator tools
 and clip-room workflows come later, after that journey is qualified.
 
 The iOS app in `apps/ios` has every screen of the anonymous build; its README
-covers building and testing. There is no Android app yet. The earlier React Native
+covers building and testing. The Android app in `apps/android` shows the feed and
+plays clips in the emulator. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
@@ -163,6 +164,15 @@ and keeps playing through rotation. Twitch refuses the same page under another
 domain. Phones narrower than 400 points fit it only in landscape. Twitch's embed
 documentation does not mention apps or web views, so its acceptance is still
 unconfirmed, and the physical-phone checks above remain open.
+
+**Android emulator result, December 21, 2026:** the same page plays with sound
+after one tap in an Android web view, keeps playing through rotation and pauses
+in the background. The web view must fill its space: with wrap-content sizing the
+page is 0 pixels tall and Twitch doesn't start the clip. Physical phones are still
+to be checked.
+
+In the iOS 27.2 simulator, Twitch's player shows error 4000 for every clip, in
+Safari on twitch.tv too. Check playback there with iOS 26.5 or a real iPhone.
 
 ## Proposed delivery sequence
 

@@ -1,7 +1,8 @@
 # clpr for Android
 
 Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
-ranked clip feed from the public API without an account.
+ranked clip feed from the public API and plays clips in Twitch's own player,
+without an account.
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 
@@ -24,6 +25,15 @@ on Linux). To also check the feed against the live API, run
 production, and the app only sends GET requests. Tests read the shared responses
 in [`docs/openapi/mobile`](../../docs/openapi/mobile/index.md), which the iOS app
 is tested with too.
+
+## Playback
+
+`TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
+Play. Twitch requires at least 400 by 300 dp and nothing drawn over its player,
+so phones narrower than 400 dp play in landscape only. Every clip also has a
+Watch on Twitch button.
+
+`MainActivity` handles rotation itself, so a playing clip doesn't restart.
 
 ## Signing
 

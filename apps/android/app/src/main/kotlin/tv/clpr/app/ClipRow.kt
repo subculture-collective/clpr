@@ -3,6 +3,7 @@ package tv.clpr.app
 import android.icu.text.CompactDecimalFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,10 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun ClipRow(clip: Clip, rank: Int?, modifier: Modifier = Modifier) {
+fun ClipRow(clip: Clip, rank: Int?, onClick: () -> Unit) {
     Column(
-        modifier.fillMaxWidth().padding(bottom = 16.dp).clearAndSetSemantics { contentDescription = clip.spokenLabel(rank) },
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(bottom = 16.dp)
+            .clearAndSetSemantics { contentDescription = clip.spokenLabel(rank) },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ClipThumbnail(clip)

@@ -87,7 +87,7 @@ private fun PagingFooter(model: PagedListModel<*, *>, items: String) {
 }
 
 @Composable
-private fun Loading(description: String, modifier: Modifier = Modifier) {
+fun Loading(description: String, modifier: Modifier = Modifier) {
     CircularProgressIndicator(modifier.semantics { contentDescription = description }, color = Theme.link)
 }
 
@@ -106,7 +106,7 @@ fun Message(title: String, advice: String, action: @Composable () -> Unit = {}) 
 }
 
 @Composable
-private fun Notice(text: String) {
+fun Notice(text: String) {
     Text(text, Modifier.fillMaxWidth().padding(16.dp), Theme.warning, style = Theme.body)
 }
 
