@@ -14,13 +14,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/tagtaxonomy"
@@ -63,88 +60,12 @@ type visionProviderPause struct {
 	until  time.Time
 }
 
-var nonWordTitleCharacters = regexp.MustCompile(`[^\p{L}\p{N}]+`)
-
-// ClipThumbnailEnrichment is the model's evidence-bound interpretation of a
-// Twitch clip thumbnail and Twitch-provided metadata.
+// ClipThumbnailEnrichment holds the content tags a model found for a clip and
+// the evidence for them. Models never supply clip titles: they invented names
+// and scenes, so a clip keeps the title Twitch or its submitter gave it.
 type ClipThumbnailEnrichment struct {
-	SuggestedTitle string   `json:"suggested_title"`
-	Confidence     float64  `json:"confidence"`
-	Basis          string   `json:"basis"`
-	Evidence       []string `json:"evidence"`
-	Tags           []string `json:"tags"`
-}
-
-// ShouldApplySuggestedTitle is the deterministic safety gate between a model
-// suggestion and the public clip title. It only repairs weak automated titles;
-// an informative Twitch or human title always wins.
-func ShouldApplySuggestedTitle(clip *models.Clip, result *ClipThumbnailEnrichment) bool {
-	if clip == nil || result == nil || clip.SubmittedByUserID != nil {
-		return false
-	}
-	if !isWeakSourceTitle(clip.Title) || result.Confidence < 0.90 {
-		return false
-	}
-	// Only weak source titles reach this point, so a suggestion cannot be
-	// grounded in the source title; in production that basis produced
-	// invented titles such as "Gonzoop - Just Resubscribed!" for "cba".
-	basis := strings.ToLower(strings.TrimSpace(result.Basis))
-	if basis != "visible" && basis != "metadata" && basis != "transcript" {
-		return false
-	}
-	candidate := strings.TrimSpace(result.SuggestedTitle)
-	if len([]rune(candidate)) < 8 || len([]rune(candidate)) > 100 {
-		return false
-	}
-	if strings.ContainsAny(candidate, `"“”`) && !strings.ContainsAny(clip.Title, `"“”`) {
-		return false
-	}
-	return !isWeakSourceTitle(candidate) && !namesSomethingUnknown(clip, candidate)
-}
-
-// namesSomethingUnknown reports whether a title has a capitalized word that is
-// not in the clip's metadata. The prompt asks for capitals only on names, so
-// such a word is a person or game the model guessed from the picture. It named
-// "Ninja" in about 200 titles of other streamers' clips.
-func namesSomethingUnknown(clip *models.Clip, title string) bool {
-	known := strings.ToLower(nonWordTitleCharacters.ReplaceAllString(
-		clip.Title+clip.BroadcasterName+clip.CreatorName+gameName(clip), ""))
-	for _, word := range strings.Fields(nonWordTitleCharacters.ReplaceAllString(title, " ")) {
-		lower := strings.ToLower(word)
-		if word != lower && !strings.Contains(known, lower) {
-			return true
-		}
-	}
-	return false
-}
-
-// CapitalizeTitle gives an accepted lowercase suggestion its capital letter,
-// unless it starts with the streamer's own name.
-func CapitalizeTitle(clip *models.Clip, title string) string {
-	if strings.HasPrefix(title, clip.BroadcasterName) {
-		return title
-	}
-	first, size := utf8.DecodeRuneInString(title)
-	return string(unicode.ToUpper(first)) + title[size:]
-}
-
-func isWeakSourceTitle(title string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(title))
-	words := strings.Fields(nonWordTitleCharacters.ReplaceAllString(normalized, " "))
-	if len(words) == 0 {
-		return true
-	}
-	weak := map[string]bool{
-		"clip": true, "twitch": true, "lol": true, "lmao": true,
-		"wow": true, "omg": true, "wtf": true, "pog": true, "poggers": true,
-	}
-	if len(words) == 1 {
-		return weak[words[0]] || len([]rune(words[0])) < 4
-	}
-	if len(words) == 2 {
-		return weak[words[0]] && weak[words[1]]
-	}
-	return false
+	Evidence []string `json:"evidence"`
+	Tags     []string `json:"tags"`
 }
 
 // ThumbnailService handles thumbnail extraction via ffmpeg and content
@@ -438,15 +359,14 @@ func (ts *ThumbnailService) analyzeClip(ctx context.Context, clip *models.Clip, 
 	if err != nil {
 		return nil, err
 	}
-	result := &ClipThumbnailEnrichment{SuggestedTitle: clip.Title, Basis: "insufficient"}
+	result := &ClipThumbnailEnrichment{}
 	for _, tag := range visible {
 		result.Tags = append(result.Tags, tag.slug)
 		result.Evidence = append(result.Evidence, fmt.Sprintf("%s: %s %.2f", visibleTaggerModel, tag.slug, tag.probability))
 	}
-	if transcript != "" || (clip.SubmittedByUserID == nil && isWeakSourceTitle(clip.Title)) {
+	if transcript != "" {
 		// The visible tags stand on their own, so a vision model that is
-		// paused or fails on this clip costs only its title and transcript
-		// tags.
+		// paused or fails on this clip costs only its transcript tags.
 		enrichment, enrichErr := ts.enrichWithVisionModel(ctx, clip, transcript, thumbnailDataURL)
 		if enrichErr != nil {
 			utils.Warn("Vision model enrichment skipped", map[string]interface{}{
@@ -454,9 +374,6 @@ func (ts *ThumbnailService) analyzeClip(ctx context.Context, clip *models.Clip, 
 				"error":   enrichErr.Error(),
 			})
 		} else {
-			result.SuggestedTitle = enrichment.SuggestedTitle
-			result.Confidence = enrichment.Confidence
-			result.Basis = enrichment.Basis
 			result.Evidence = append(result.Evidence, enrichment.Evidence...)
 			for _, slug := range enrichment.Tags {
 				if tag, ok := tagtaxonomy.LookupContent(slug); ok && tag.Evidence != visibleTag {
@@ -469,7 +386,7 @@ func (ts *ThumbnailService) analyzeClip(ctx context.Context, clip *models.Clip, 
 	return result, nil
 }
 
-// enrichWithVisionModel asks the configured vision model for a title and tags.
+// enrichWithVisionModel asks the configured vision model for tags.
 func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *models.Clip, transcript, thumbnailDataURL string) (*ClipThumbnailEnrichment, error) {
 	if err := ts.availabilityError(); err != nil {
 		return nil, err
@@ -491,13 +408,7 @@ func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *mod
 		return nil, fmt.Errorf("marshalling clip metadata: %w", err)
 	}
 
-	// Offer transcript as a basis only when one is supplied; otherwise the
-	// model cites it for evidence it never saw.
-	basisChoices := "source_title|visible|metadata|insufficient"
-	if transcript != "" {
-		basisChoices = "source_title|transcript|visible|metadata|insufficient"
-	}
-	systemPrompt := `You enrich Twitch clip metadata using only the supplied Twitch metadata, authorized transcript when present, and thumbnail. Do not invent dialogue, identities, events, causes, or outcomes. Describe what the thumbnail shows, not who it shows: you cannot recognize people from a picture. The only streamer is broadcaster_name; never name any other person, and name a game only when game_name gives it. Write suggested_title in lowercase, with capital letters only for names that appear in the metadata. A transcript is evidence of spoken words but not proof that an event occurred; a thumbnail is weak visual evidence. Prefer a cleaned version of the source title when it is informative. confidence and basis describe the suggested title only. Evaluate tags independently: an insufficient title does not require empty tags when the thumbnail directly supports a visible tag. For tags, source-title wording alone is never sufficient evidence. Prefer the most specific supported tag and do not add broad synonyms for the same evidence. Return exactly one JSON object matching this schema: {"suggested_title":"string","confidence":0.0,"basis":"` + basisChoices + `","evidence":["short string"],"tags":["allowed-slug"]}. basis is one of those values, not several. confidence must be a JSON number from 0 to 1; evidence and tags must be JSON arrays of strings. Evidence must briefly support every returned tag. Use empty tags only when no catalog tag is supported.`
+	systemPrompt := `You tag Twitch clips using only the supplied Twitch metadata, authorized transcript when present, and thumbnail. Do not invent dialogue, identities, events, causes, or outcomes. A transcript is evidence of spoken words but not proof that an event occurred; a thumbnail is weak visual evidence. Source-title wording alone is never sufficient evidence. Prefer the most specific supported tag and do not add broad synonyms for the same evidence. Return exactly one JSON object matching this schema: {"evidence":["short string"],"tags":["allowed-slug"]}. evidence and tags must be JSON arrays of strings. Evidence must briefly support every returned tag. Use empty tags only when no catalog tag is supported.`
 	transcriptContext := "No authorized transcript is available."
 	if transcript != "" {
 		runes := []rune(transcript)
@@ -507,7 +418,7 @@ func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *mod
 		transcriptContext = "Authorized Whisper transcript: " + string(runes)
 	}
 	userPrompt := fmt.Sprintf(
-		"Twitch metadata: %s. %s Suggest an accurate concise title and 0-5 tags chosen only from the evidence-aware catalog below. If title evidence is insufficient, preserve the source title, set confidence to 0, and use basis \"insufficient\". Independently return any directly supported tags with short evidence; return empty tags only when none are supported.\n\n%s",
+		"Twitch metadata: %s. %s Suggest 0-5 tags chosen only from the evidence-aware catalog below, with short evidence for each. Return empty tags only when none are supported.\n\n%s",
 		string(metadataJSON), transcriptContext, contentTagPromptCatalog(),
 	)
 
@@ -529,19 +440,7 @@ func (ts *ThumbnailService) enrichWithVisionModel(ctx context.Context, clip *mod
 	if err != nil {
 		return nil, err
 	}
-	result, err := ts.parseClipEnrichmentResponse(body)
-	if err != nil {
-		return nil, err
-	}
-	if result.Basis == "transcript" && transcript == "" {
-		// The title claim cites evidence the model never saw. Mark it
-		// unsupported so the title gate rejects it, but keep the independently
-		// validated tags: discarding the whole result fails identically on
-		// every retry at temperature 0.
-		result.Confidence = 0
-		result.Basis = "insufficient"
-	}
-	return result, nil
+	return ts.parseClipEnrichmentResponse(body)
 }
 
 func (ts *ThumbnailService) fetchThumbnailDataURL(ctx context.Context, value string) (string, error) {
@@ -686,22 +585,6 @@ func (ts *ThumbnailService) parseClipEnrichmentResponse(body []byte) (*ClipThumb
 	if err := json.Unmarshal([]byte(content), &result); err != nil {
 		return nil, fmt.Errorf("parsing clip enrichment content: %w (content: %s)", err, content)
 	}
-	result.Basis = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(result.Basis)), "-", "_")
-	if strings.Contains(result.Basis, "|") {
-		// The model copied the list of allowed values instead of choosing one,
-		// so the title claim has no stated basis.
-		result.Basis = "insufficient"
-		result.Confidence = 0
-	}
-	validBasis := result.Basis == "source_title" || result.Basis == "transcript" ||
-		result.Basis == "visible" || result.Basis == "metadata" || result.Basis == "insufficient"
-	if !validBasis {
-		return nil, fmt.Errorf("vision API returned unsupported evidence basis %q", result.Basis)
-	}
-	if result.Confidence < 0 || result.Confidence > 1 {
-		return nil, fmt.Errorf("vision API returned confidence outside 0..1: %f", result.Confidence)
-	}
-	result.SuggestedTitle = strings.TrimSpace(result.SuggestedTitle)
 	result.Tags = filterContentTags(result.Tags)
 	return &result, nil
 }

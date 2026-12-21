@@ -217,17 +217,13 @@ func (c Clip) MarshalJSON() ([]byte, error) {
 	return json.Marshal(clipWireValue(c))
 }
 
-// ClipEnrichment records the model output and whether the deterministic title
-// policy accepted it. Keeping this separate from Clip preserves provenance.
+// ClipEnrichment records the model's tags and evidence. Keeping this separate
+// from Clip preserves provenance.
 type ClipEnrichment struct {
-	ClipID         uuid.UUID
-	SourceTitle    string
-	SuggestedTitle string
-	Confidence     float64
-	Basis          string
-	Evidence       []string
-	Tags           []string
-	TitleAccepted  bool
+	ClipID      uuid.UUID
+	SourceTitle string
+	Evidence    []string
+	Tags        []string
 }
 
 type ClipTranscript struct {

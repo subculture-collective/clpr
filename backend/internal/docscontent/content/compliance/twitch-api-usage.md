@@ -128,7 +128,7 @@ When `VISION_SUBQ_API_KEY` is set, SubQ answers that question
 thumbnail, the clip title and the Twitch category. It does not receive
 transcripts, streamer or viewer names, or account data, and requests ask SubQ
 not to store them. The model configured by `VISION_API_URL` then runs only for
-clips with a weak title or an authorized transcript.
+clips with an authorized transcript. Neither model changes a clip's title.
 
 ## Countdown media
 
