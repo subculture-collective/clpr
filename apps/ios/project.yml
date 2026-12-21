@@ -1,0 +1,71 @@
+name: CLPR
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    TARGETED_DEVICE_FAMILY: "1"
+    CLPR_API_BASE_URL: https://clpr.tv/api/v1
+targets:
+  CLPR:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        # Not registered with Apple yet; see docs/product/native-apps-plan.md.
+        PRODUCT_BUNDLE_IDENTIFIER: tv.clpr.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: clpr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CLPRAPIBaseURL: $(CLPR_API_BASE_URL)
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIAppFonts:
+          - Barlow-Regular.ttf
+          - BarlowCondensed-Bold.ttf
+          - BarlowCondensed-ExtraBold.ttf
+          - IBMPlexMono-Medium.ttf
+  CLPRTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - &fixtures
+        path: ../../docs/openapi/mobile
+        name: Fixtures
+        includes: ["*.json"]
+        excludes: [manifest.json]
+        buildPhase: resources
+    dependencies: [{target: CLPR}]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.clpr.app.tests
+        GENERATE_INFOPLIST_FILE: true
+  CLPRUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests, *fixtures]
+    dependencies: [{target: CLPR}]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.clpr.app.uitests
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  CLPR:
+    build:
+      targets: {CLPR: all}
+    test:
+      targets: [CLPRTests, CLPRUITests]

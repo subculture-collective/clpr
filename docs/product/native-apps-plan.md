@@ -18,7 +18,8 @@ The owner confirmed a viewer-first private beta: discovery, search, Twitch
 playback, saved clips/playlists and submitting an existing clip. Creator tools
 and clip-room workflows come later, after that journey is qualified.
 
-There is no buildable native app in this repository. The earlier React Native
+The iOS app in `apps/ios` shows the anonymous clip feed in the simulator; its
+README covers building and testing. There is no Android app. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)

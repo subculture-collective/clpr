@@ -468,6 +468,16 @@ tasks:
       - node --test scripts/tests/mobile-contracts.test.mjs
       - node scripts/verify-mobile-contracts.mjs
 
+  mobile:ios:verify:
+    desc: Build the iOS app and run its unit tests in a simulator (macOS only)
+    cmds:
+      - bash apps/ios/test.sh unit
+
+  mobile:ios:ui:
+    desc: Run the iOS UI tests on CLPR_IOS_DESTINATION, or the first available iPhone simulator (macOS only)
+    cmds:
+      - bash apps/ios/test.sh ui
+
   openapi:serve:
     desc: Start Swagger UI server on http://localhost:8081
     aliases: [openapi-serve]
