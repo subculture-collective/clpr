@@ -30,6 +30,14 @@ struct APIClientTests {
         }
     }
 
+    @Test func decodesTheSharedSearchFixtures() async throws {
+        let search = ClipSearch(text: "fixture", scope: .everything)!
+        let page = try await client(200, fixture("search-populated")).search(search, page: 1)
+        #expect(page.data.first?.transcriptSnippet == "A \u{E000}fixture\u{E001} phrase")
+        #expect(!page.meta.hasNext)
+        #expect(try await client(200, fixture("search-empty")).search(search, page: 1).data.isEmpty)
+    }
+
     @Test func decodesAnEmptyFeed() async throws {
         #expect(try await client(200, fixture("clips-empty")).clips(page: 1).data.isEmpty)
     }

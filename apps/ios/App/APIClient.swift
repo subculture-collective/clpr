@@ -29,6 +29,16 @@ struct APIClient: Sendable {
         try await get("clips", query: ["sort": "hot", "page": String(page), "limit": "25"])
     }
 
+    func search(_ search: ClipSearch, page: Int) async throws -> ClipPage {
+        let found: ClipSearchPage = try await get("search", query: [
+            search.scope.rawValue: search.text, "type": "clips", "page": String(page), "limit": "20",
+        ])
+        return ClipPage(
+            data: found.results.clips,
+            meta: .init(page: found.meta.page, hasNext: found.meta.page < found.meta.totalPages)
+        )
+    }
+
     func clip(id: UUID) async throws -> Clip {
         let detail: ClipDetail = try await get("clips/\(id.uuidString.lowercased())")
         return detail.data

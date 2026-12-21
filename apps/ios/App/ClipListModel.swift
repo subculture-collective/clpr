@@ -2,7 +2,7 @@ import Observation
 
 @MainActor
 @Observable
-final class FeedModel {
+final class ClipListModel {
     enum Phase: Equatable {
         case loading
         case loaded

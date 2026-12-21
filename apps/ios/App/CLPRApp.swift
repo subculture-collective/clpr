@@ -10,7 +10,10 @@ struct CLPRApp: App {
 
     var body: some Scene {
         WindowGroup {
-            FeedView(api: api)
+            TabView {
+                Tab("Hot", systemImage: "flame") { FeedView(api: api) }
+                Tab("Search", systemImage: "magnifyingglass") { SearchView(api: api) }
+            }
                 .tint(Theme.link)
         }
     }

@@ -58,6 +58,54 @@ final class FeedUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Play clip"].exists)
     }
 
+    func testSearchesRecoversAndOpensAResult() throws {
+        let app = try launch([
+            (200, fixture("clips-populated")), (200, fixture("search-empty")), (429, fixture("search-rate-limited")),
+            (200, fixture("search-populated")), (200, fixture("clip-detail")),
+        ])
+        search(for: "fixture", in: app)
+        XCTAssertTrue(app.staticTexts["No clips found"].waitForExistence(timeout: 10))
+        capture("search empty")
+        app.buttons["Said in clip"].tap()
+        XCTAssertTrue(app.staticTexts["Too many requests"].waitForExistence(timeout: 10))
+        app.buttons["Try again"].tap()
+        let result = clip(startingWith: "Native contract fixture, Fixture channel", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertTrue(result.label.hasSuffix("Transcript: A fixture phrase"), result.label)
+        capture("search results")
+        // The system search field doesn't grow with the text size.
+        try app.performAccessibilityAudit { $0.auditType == .textClipped && $0.element?.elementType == .searchField }
+        result.tap()
+        XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "Going back lost the search")
+    }
+
+    /// Searches the real API for a spoken phrase and opens a result.
+    func testSearchesLive() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
+        let app = XCUIApplication()
+        app.launch()
+        search(for: "okay", in: app)
+        app.buttons["Said in clip"].tap()
+        let result = clip(containing: "Transcript: ", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 30))
+        sleep(3) // Thumbnails.
+        capture("live search")
+        result.tap()
+        XCTAssertTrue(app.buttons["Watch on Twitch"].waitForExistence(timeout: 10) || app.links["Watch on Twitch"].exists)
+    }
+
+    private func search(for text: String, in app: XCUIApplication) {
+        let tab = app.tabBars.buttons["Search"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 20))
+        tab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText(text + "\n")
+    }
+
     /// Reads the real API. Run with TEST_RUNNER_CLPR_LIVE=1; CI does not depend on the network.
     func testShowsTheLiveFeed() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CLPR_LIVE"] == "1", "Set TEST_RUNNER_CLPR_LIVE=1 to run")
@@ -131,6 +179,10 @@ final class FeedUITests: XCTestCase {
 
     private func clip(startingWith prefix: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    private func clip(containing text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     private func capture(_ name: String) {
