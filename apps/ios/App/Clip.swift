@@ -1,0 +1,43 @@
+import Foundation
+
+struct Clip: Decodable, Identifiable, Sendable, Equatable {
+    let id: UUID
+    let title: String
+    let broadcasterName: String
+    let gameName: String?
+    let thumbnailUrl: URL?
+    let duration: Double?
+    let viewCount: Int
+    let voteScore: Int
+    let createdAt: Date
+    let isNsfw: Bool
+}
+
+struct ClipPage: Decodable, Sendable {
+    struct Meta: Decodable, Sendable {
+        let page: Int
+        let hasNext: Bool
+    }
+
+    let data: [Clip]
+    let meta: Meta
+}
+
+extension JSONDecoder {
+    /// Decodes snake_case keys and RFC 3339 dates with or without fractional seconds.
+    static var clpr: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            let plain = Date.ISO8601FormatStyle()
+            let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            if let date = (try? plain.parse(text)) ?? (try? fractional.parse(text)) {
+                return date
+            }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not an RFC 3339 date")
+        }
+        return decoder
+    }
+}

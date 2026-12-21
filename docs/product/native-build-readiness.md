@@ -70,7 +70,8 @@ private operations receipt, not this public repository.
 
 ## Verification tasks to implement
 
-The foundation issues introduce these commands; they do not exist yet:
+The iOS commands exist since issue #1447. The Android foundation still has to
+introduce its two:
 
 | Task | Required behavior |
 | --- | --- |

@@ -1,0 +1,65 @@
+name: Native iOS
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'apps/ios/**'
+      - 'docs/openapi/mobile/**'
+      - 'Taskfile.yml'
+      - '.github/workflows/native-ios.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Mobile API contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      - run: task mobile:contracts
+
+  # Unsigned simulator builds. No signing identity or App Store access is configured here.
+  simulator:
+    name: iOS ${{ matrix.suite }} tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, ui]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app
+      CLPR_IOS_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=26.5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: bash apps/ios/test.sh ${{ matrix.suite }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ matrix.suite }}-results
+          path: apps/ios/.build/${{ matrix.suite }}.xcresult
+          retention-days: 7

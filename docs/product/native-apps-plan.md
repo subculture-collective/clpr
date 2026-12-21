@@ -5,8 +5,8 @@ tags: ["product", "mobile", "planning"]
 area: "product"
 status: "draft"
 owner: "team-core"
-version: "1.0"
-last_reviewed: 2026-11-16
+version: "1.1"
+last_reviewed: 2026-12-20
 ---
 
 # Separate native iOS and Android apps
@@ -18,12 +18,31 @@ The owner confirmed a viewer-first private beta: discovery, search, Twitch
 playback, saved clips/playlists and submitting an existing clip. Creator tools
 and clip-room workflows come later, after that journey is qualified.
 
-There is no buildable native app in this repository. The earlier React Native
+The iOS app in `apps/ios` shows the anonymous clip feed in the simulator; its
+README covers building and testing. There is no Android app. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 tracks the shared prerequisites and separate platform issues. Implementation
 issues remain blocked until the relevant spikes settle their contracts.
+
+## Owner decisions, December 20, 2026
+
+- Keep two native apps. iOS has priority; Android work waits and its issues stay
+  open.
+- Ship iOS in two stages. The first TestFlight build is anonymous: ranked feed,
+  search, creator/topic/category/countdown pages, clip detail and playback, and
+  links that open the app. Sign-in, library, playlists and submission follow in
+  later builds.
+- Play in the app wherever Twitch's player fits. Where it does not fit in
+  portrait, show the poster with a prompt to rotate and a Watch on Twitch button.
+  The playback spike still has to prove this on a physical iPhone.
+- There is no paid Apple Developer Program membership yet. Simulator work can
+  proceed unsigned. TestFlight and verified links wait for enrollment.
+
+The anonymous build does not depend on the native session contract. It needs a
+real way to contact support and report a clip, an accurate privacy statement and
+a recorded analytics choice.
 
 ## Architecture decisions
 
@@ -178,7 +197,7 @@ Official guidance checked November 16, 2026:
 - [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 
 The first beta audience is confirmed: viewers, with creator tools later.
-Remaining decisions: supported OS/device range,
-signing/distribution ownership, the native session callback contract, and the
-qualified playback approach. The first two spikes turn the technical unknowns
+Remaining decisions: who enrolls in the Apple Developer Program, the iOS bundle
+identifier, and the native session callback contract. Physical-iPhone playback
+evidence is also outstanding. The first two spikes turn the technical unknowns
 into evidence before implementation dates are committed.
