@@ -106,7 +106,7 @@ ownership/access for the following accounts and assets remains unverified:
 | --- | --- |
 | Apple account and team | Authorized signing owner, Developer Program/App Store Connect access and the public team identifier |
 | iOS app identity | Owner-approved bundle identifier, registered app, required capabilities and matching development/distribution profiles |
-| Android identity | Owner-approved application ID, app-specific signing ownership and the public certificate fingerprint |
+| Android identity | Done on December 21, 2026: `tv.clpr.app`, signed with a key described in the [Android README](../../apps/android/README.md) |
 | Verified links | The approved public identities, callback/content paths and staging association-file readback from issue #1446 |
 | Private channels | TestFlight app/tester setup and any required beta review; an authorized private APK destination, tester list and delivery/revocation instructions |
 | Device matrix | This thread's supported iOS device route, an available physical Android phone, and dated pass/fail results for the required journeys |

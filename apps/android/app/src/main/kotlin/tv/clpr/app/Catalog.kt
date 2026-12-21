@@ -127,5 +127,5 @@ class PlaylistResponse(val data: List<Playlist>, val meta: PageMeta)
 @Serializable
 class PlaylistClips(val data: Contents, val meta: PageMeta) {
     @Serializable
-    class Contents(val clips: List<Clip>?)
+    class Contents(val title: String, val clips: List<Clip>?)
 }

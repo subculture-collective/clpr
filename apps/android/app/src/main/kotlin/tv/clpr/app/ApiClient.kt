@@ -29,8 +29,11 @@ sealed class ApiError : Exception() {
     data class Server(val status: Int, override val message: String?) : ApiError()
 }
 
-/** One page of a list. [next] asks for the page after it; null on the last page. */
-data class Page<out Item, out Cursor>(val items: List<Item>, val next: Cursor?)
+/**
+ * One page of a list. [next] asks for the page after it; null on the last page.
+ * [title] is the list's own name, when the response has one.
+ */
+data class Page<out Item, out Cursor>(val items: List<Item>, val next: Cursor?, val title: String? = null)
 
 /** The public CLPR API. OkHttp keeps no cookies unless told to. */
 class ApiClient(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
@@ -50,7 +53,7 @@ class ApiClient(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
             }
             ClipCollection.Kind.Playlist -> {
                 val found = get<PlaylistClips>("playlists/${collection.id}", *paging)
-                return Page(found.data.clips.orEmpty(), if (found.meta.hasNext) page + 1 else null)
+                return Page(found.data.clips.orEmpty(), if (found.meta.hasNext) page + 1 else null, found.data.title)
             }
             ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
             ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")

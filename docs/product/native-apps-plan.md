@@ -20,7 +20,7 @@ and clip-room workflows come later, after that journey is qualified.
 
 The iOS app in `apps/ios` has every screen of the anonymous build; its README
 covers building and testing. The Android app in `apps/android` has the feed,
-search, browsing and playback, checked in the emulator only. The earlier React Native
+search, browsing, playback and links, checked in the emulator only. The earlier React Native
 and Expo material is [historical planning](../archive/mobile/index.md). This
 document starts a new effort; it does not establish a release date or authorize
 store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)

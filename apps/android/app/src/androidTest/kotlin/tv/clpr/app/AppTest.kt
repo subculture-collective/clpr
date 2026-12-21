@@ -1,5 +1,9 @@
 package tv.clpr.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
@@ -254,6 +258,41 @@ class AppTest {
         waitFor(hasContentDescription("Public fixture playlist, 1 clip"))
         rule.onNodeWithContentDescription("Public fixture playlist, 1 clip").performClick()
         waitFor(hasContentDescription(fixtureClip))
+    }
+
+    @Test
+    fun opensLinksOverTheCurrentScreen() {
+        val clip = "https://clpr.tv/clip/00000000-0000-4000-8000-000000000001"
+        val playlist = "https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
+        var link by mutableStateOf<String?>(clip)
+        // The feed and the clip load at once in either order, so every request gets the same answer.
+        val opened = mutableListOf<String>()
+        val api = StubApi(0 to "")
+        rule.setContent { ClprApp(api.client, link) { link?.let(opened::add); link = null } }
+        waitFor(hasText("Clip") and isHeading())
+        // The same link again changes nothing, and an address the app doesn't know is ignored.
+        for (next in listOf(clip, "https://clpr.tv/admin", playlist)) {
+            link = next
+            rule.waitForIdle()
+        }
+        assertEquals(listOf(clip, clip, "https://clpr.tv/admin", playlist), opened)
+        waitFor(hasText("Playlist") and isHeading())
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasText("Clip") and isHeading())
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasText("Hot clips") and isHeading())
+    }
+
+    @Test
+    fun aLinkedPlaylistShowsItsNameUnlessItIsPrivate() {
+        val link = "https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
+        var answer by mutableStateOf(StubApi(200 to fixture("playlist-populated")))
+        rule.setContent { key(answer) { ClprApp(answer.client, link) } }
+        waitFor(hasText("Public fixture playlist") and isHeading())
+        waitFor(hasContentDescription(fixtureClip))
+        answer = StubApi(404 to fixture("playlist-private-or-missing"))
+        waitFor(hasText("Page unavailable"))
+        waitFor(hasText("Playlist") and isHeading())
     }
 
     @Test
