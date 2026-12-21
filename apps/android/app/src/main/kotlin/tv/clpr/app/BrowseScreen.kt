@@ -1,0 +1,113 @@
+package tv.clpr.app
+
+import android.icu.text.NumberFormat
+import androidx.annotation.Keep
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Keep
+enum class BrowseSection(val title: String, val summary: String) {
+    Countdowns("Daily countdowns", "The clips that drew views fastest each day."),
+    Playlists("Playlists", "Sets of clips to watch in order."),
+    Creators("Creators", "Who is trending, who is climbing and who just showed up."),
+    Categories("Categories", "Clips by the game or category being streamed."),
+    Topics("Topics", "Clips by what they're about, whatever the category."),
+}
+
+@Composable
+fun BrowseScreen(onOpen: (BrowseSection) -> Unit, onHelp: () -> Unit) = Screen("Browse") { modifier ->
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        BrowseSection.entries.forEach { section ->
+            LinkRow(section.title, section.summary) { onOpen(section) }
+            HorizontalDivider(color = Theme.border)
+        }
+        LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
+    }
+}
+
+/** The list behind one entry of [BrowseScreen]. */
+@Composable
+fun SectionScreen(
+    section: BrowseSection,
+    api: ApiClient,
+    onBack: () -> Unit,
+    onOpen: (ClipCollection) -> Unit,
+    onOpenCountdown: (CountdownEdition) -> Unit,
+) = Screen(section.title, onBack) { modifier ->
+    when (section) {
+        BrowseSection.Countdowns -> PagedList(
+            viewModel { PagedListModel({ "${it.editionDate}/${it.seriesSlug}" }, api::countdowns) },
+            ListCopy("countdowns", "No countdowns yet", "Pull down to check again."), modifier,
+            heading = CountdownEdition::day,
+        ) { _, edition ->
+            val first = edition.clips.firstOrNull()
+            LinkRow(
+                edition.title,
+                first?.let { "#${it.position}: ${it.title} · ${it.broadcasterName}" }
+                    ?: "Its clips are no longer available.",
+                image = RowImage(first?.thumbnailUrl),
+            ) { onOpenCountdown(edition) }
+        }
+        BrowseSection.Playlists -> PagedList(
+            viewModel { PagedListModel(Playlist::id) { page: Int? -> api.playlists(page ?: 1) } },
+            ListCopy("playlists", "No playlists yet", "Pull down to check again."), modifier,
+        ) { _, playlist ->
+            LinkRow(
+                playlist.title,
+                listOfNotNull(count(playlist.clipCount, "clip"), playlist.description).joinToString(" · "),
+                image = RowImage(playlist.image),
+            ) { onOpen(playlist.collection) }
+        }
+        BrowseSection.Creators -> PagedList(
+            viewModel { PagedListModel({ "${it.heading}/${it.creator.broadcasterId}" }) { _: Int? -> Page(api.creators(), null) } },
+            ListCopy("creators", "No creators to rank yet", "Pull down to check again."), modifier,
+            heading = CreatorListing::heading,
+        ) { _, listing ->
+            val creator = listing.creator
+            LinkRow(
+                creator.broadcasterName,
+                listOfNotNull(count(creator.totalClips, "clip"), creator.twitchCategoryName).joinToString(" · "),
+                image = RowImage(creator.latestClipThumbnail),
+            ) { onOpen(creator.collection) }
+        }
+        BrowseSection.Categories -> PagedList(
+            viewModel { PagedListModel(Category::id) { page: Int? -> api.categories(page ?: 1) } },
+            ListCopy("categories", "No categories yet", "Pull down to check again."), modifier,
+        ) { _, category ->
+            LinkRow(category.name, count(category.recentClipCount, "recent clip")) { onOpen(category.collection) }
+        }
+        BrowseSection.Topics -> PagedList(
+            viewModel { PagedListModel(Topic::id) { _: Int? -> Page(api.topics(), null) } },
+            ListCopy("topics", "No topics yet", "Pull down to check again."), modifier,
+        ) { _, topic -> LinkRow(topic.name, topic.description) { onOpen(topic.collection) } }
+    }
+}
+
+/** Counts down from the lowest rank to number 1. Ranks have gaps where a clip is gone. */
+@Composable
+fun CountdownScreen(title: String, day: String, series: String, api: ApiClient, onBack: () -> Unit, onOpen: (id: String) -> Unit) =
+    Screen(title, onBack) { modifier ->
+        PagedList(
+            viewModel {
+                PagedListModel({ it.second.clipId }) { _: Int? ->
+                    val edition = api.countdown(day, series)
+                    Page(edition.clips.sortedByDescending(CountdownClip::position).map { edition to it }, null)
+                }
+            },
+            ListCopy("clips", "No clips left", "The clips in this countdown are no longer available."), modifier,
+            heading = { (edition, _) ->
+                if (edition.clips.size == edition.size) edition.day
+                else "${edition.day} · ${edition.clips.size} of ${edition.size} still available"
+            },
+        ) { _, (_, clip) ->
+            LinkRow(clip.title, clip.broadcasterName, clip.position, RowImage(clip.thumbnailUrl)) { onOpen(clip.clipId) }
+        }
+    }
+
+private fun count(number: Int, noun: String) =
+    "${NumberFormat.getInstance().format(number)} $noun${if (number == 1) "" else "s"}"

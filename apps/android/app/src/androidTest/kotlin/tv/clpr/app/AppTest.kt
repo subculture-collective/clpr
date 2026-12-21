@@ -11,14 +11,17 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.accessibility.disableAccessibilityChecks
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -30,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -180,6 +185,86 @@ class AppTest {
         waitFor(result)
     }
 
+    @Test
+    fun browsesCountdownsToAClip() {
+        launch(
+            200 to fixture("clips-populated"), 0 to "", 200 to fixture("countdowns-populated"), 0 to "",
+            200 to fixture("countdown-detail"), 200 to fixture("clip-detail"), 200 to fixture("clip-topics"),
+            200 to fixture("topic-clips"),
+        )
+        browse("Daily countdowns")
+        waitFor(hasText("You're offline"))
+        rule.onNodeWithText("Try again").performClick()
+        val edition = hasContentDescription("Top 10: Overall, #2: Native contract fixture · Fixture channel")
+        waitFor(edition)
+        // The next page fails, which must not hide the first.
+        waitFor(hasText("Try again"))
+        waitFor(hasText("November 16, 2026"))
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNode(edition).performClick()
+        val entry = hasContentDescription("Number 2, Native contract fixture, Fixture channel")
+        waitFor(entry)
+        waitFor(hasText("November 16, 2026 · 1 of 10 still available"))
+        rule.onNode(entry).performClick()
+        waitFor(hasContentDescription("Topic, Fixture topic"))
+        waitFor(hasText("Report this clip"))
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithContentDescription("Topic, Fixture topic").performClick()
+        waitFor(hasText("Fixture topic") and isHeading())
+        waitFor(hasContentDescription(fixtureClip))
+        repeat(2) { rule.onNodeWithContentDescription("Back").performClick() }
+        waitFor(entry)
+    }
+
+    @Test
+    fun browsesCreatorsCategoriesAndTopics() {
+        val api = launch(
+            200 to fixture("clips-populated"), 200 to fixture("creators-populated"), 200 to fixture("clips-empty"),
+            200 to fixture("categories-populated"), 200 to fixture("clips-populated"),
+            200 to fixture("topics-populated"), 404 to fixture("countdown-unavailable"),
+        )
+        browse("Creators")
+        waitFor(hasText("Moving now"))
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithContentDescription("Fixture channel, 1 clip").performClick()
+        waitFor(hasText("No clips here"))
+        assertEquals("fixture-channel", api.requests.last().queryParameter("broadcaster_id"))
+        // Tapping the tab again returns to its first screen.
+        openTab("Browse")
+
+        openRow("Categories")
+        waitFor(hasContentDescription("Fixture category, 1 recent clip"))
+        rule.onNodeWithContentDescription("Fixture category, 1 recent clip").performClick()
+        waitFor(hasContentDescription(fixtureClip))
+        openTab("Browse")
+
+        openRow("Topics")
+        waitFor(hasContentDescription("Fixture topic, Clips about fixtures"))
+        rule.onNodeWithContentDescription("Fixture topic, Clips about fixtures").performClick()
+        waitFor(hasText("Page unavailable"))
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun opensAPlaylist() {
+        val playlist = JSONObject(fixture("playlist-populated"))
+        val list = JSONObject(playlist.toString()).put("data", JSONArray().put(playlist.getJSONObject("data")))
+        launch(200 to fixture("clips-populated"), 200 to list.toString(), 200 to fixture("playlist-populated"))
+        browse("Playlists")
+        waitFor(hasContentDescription("Public fixture playlist, 1 clip"))
+        rule.onNodeWithContentDescription("Public fixture playlist, 1 clip").performClick()
+        waitFor(hasContentDescription(fixtureClip))
+    }
+
+    @Test
+    fun helpFitsTheLargestText() {
+        launch(200 to fixture("clips-populated"), fontScale = 2f)
+        browse("Help and privacy")
+        waitFor(hasText("What this app sends"))
+        rule.onRoot().tryPerformAccessibilityChecks()
+        rule.onNodeWithText("Read the privacy policy").performScrollTo().assertIsDisplayed()
+    }
+
     /** Loads the real feed and its second page. */
     @Test
     fun showsTheLiveFeed() {
@@ -204,6 +289,34 @@ class AppTest {
         rule.onNode(hasSetTextAction()).performTextInput("okay")
         rule.onNode(hasSetTextAction()).performImeAction()
         waitFor(hasContentDescription("Transcript: ", substring = true), 30_000)
+    }
+
+    /** Opens the first page in every list of the real API. */
+    @Test
+    fun browsesLive() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        rule.setContent { ClprApp(ApiClient.live()) }
+        for (section in BrowseSection.entries) {
+            openTab("Browse")
+            openRow(section.title)
+            val row = hasClickAction() and hasContentDescription(", ", substring = true)
+            waitFor(hasText(section.title) and isHeading())
+            waitFor(row, 30_000)
+            rule.onAllNodes(row).onFirst().performClick()
+            rule.waitUntilDoesNotExist(hasText(section.title) and isHeading())
+            waitFor(row, 30_000)
+        }
+    }
+
+    private fun browse(section: String) {
+        openTab("Browse")
+        openRow(section)
+    }
+
+    private fun openRow(title: String) {
+        val row = hasContentDescription("$title, ", substring = true)
+        waitFor(row)
+        rule.onNode(row).performScrollTo().performClick()
     }
 
     private fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()

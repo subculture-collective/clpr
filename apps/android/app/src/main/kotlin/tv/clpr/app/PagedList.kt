@@ -31,13 +31,14 @@ import androidx.compose.ui.unit.dp
 /** [items] says what the list holds, in lowercase and plural: "clips". */
 data class ListCopy(val items: String, val emptyTitle: String, val emptyAdvice: String)
 
-/** A list that loads more as it scrolls and refreshes when pulled down. */
+/** A list, optionally under [heading]s, that loads more as it scrolls and refreshes when pulled down. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <Item> PagedList(
     model: PagedListModel<Item, *>,
     copy: ListCopy,
     modifier: Modifier = Modifier,
+    heading: ((Item) -> String)? = null,
     row: @Composable (index: Int, item: Item) -> Unit,
 ) {
     val items = model.items
@@ -58,6 +59,13 @@ fun <Item> PagedList(
                         item { Notice("Couldn't refresh. These ${copy.items} may be out of date. ${it.advice}") }
                     }
                     itemsIndexed(items, key = { _, item -> model.id(item) }) { index, item ->
+                        // Items under the same heading are next to each other.
+                        heading?.invoke(item)?.takeIf { index == 0 || it != heading(items[index - 1]) }?.let {
+                            Text(
+                                it, Modifier.fillMaxWidth().padding(16.dp, 24.dp, 16.dp, 8.dp).semantics { heading() },
+                                Theme.textSecondary, style = Theme.title,
+                            )
+                        }
                         row(index, item)
                         HorizontalDivider(color = Theme.border)
                     }

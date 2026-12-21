@@ -11,7 +11,10 @@ data class Clip(
     val title: String,
     val creatorName: String,
     val broadcasterName: String,
+    val broadcasterId: String?,
     val gameName: String?,
+    /** Twitch's category identifier. */
+    val gameId: String?,
     val thumbnailUrl: String?,
     val duration: Double?,
     val viewCount: Int,

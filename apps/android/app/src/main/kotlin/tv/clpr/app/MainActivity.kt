@@ -54,15 +54,31 @@ class MainActivity : ComponentActivity() {
 private data object HotTab
 
 @Serializable
+private data object BrowseTab
+
+@Serializable
 private data object SearchTab
 
 private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
     Hot(HotTab, "Hot", R.drawable.ic_hot),
+    Browse(BrowseTab, "Browse", R.drawable.ic_browse),
     Search(SearchTab, "Search", R.drawable.ic_search),
 }
 
 @Serializable
 private data object Feed
+
+@Serializable
+private data object Browse
+
+@Serializable
+private data class SectionRoute(val section: BrowseSection)
+
+@Serializable
+private data class CountdownRoute(val day: String, val series: String, val title: String)
+
+@Serializable
+private data object Help
 
 @Serializable
 private data object Search
@@ -78,16 +94,27 @@ fun ClprApp(api: ApiClient) = Theme {
     // The list's copy of the clip, so its screen doesn't start empty.
     var opened by remember { mutableStateOf<Clip?>(null) }
 
-    fun open(clip: Clip) {
+    // A double tap opens one screen, not two.
+    fun open(route: Any) = nav.navigate(route) { launchSingleTop = true }
+
+    fun openClip(clip: Clip) {
         opened = clip
-        nav.navigate(ClipRoute(clip.id)) { launchSingleTop = true }
+        open(ClipRoute(clip.id))
     }
 
     /** The screens that every tab can open. */
     fun NavGraphBuilder.sharedScreens() {
         composable<ClipRoute> { entry ->
             val id = entry.toRoute<ClipRoute>().id
-            ClipScreen(viewModel { ClipModel(id, opened?.takeIf { it.id == id }, api) }, onBack = nav::navigateUp)
+            ClipScreen(viewModel { ClipModel(id, opened?.takeIf { it.id == id }, api) }, nav::navigateUp, ::open)
+        }
+        composable<ClipCollection> { entry ->
+            val collection = entry.toRoute<ClipCollection>()
+            Screen(collection.title, nav::navigateUp) { modifier ->
+                ClipList("No clips here", "${collection.title} has no public clips right now.", modifier, ::openClip) {
+                    api.clips(collection, it)
+                }
+            }
         }
     }
 
@@ -98,15 +125,29 @@ fun ClprApp(api: ApiClient) = Theme {
             navigation<HotTab>(startDestination = Feed) {
                 composable<Feed> {
                     Screen("Hot clips") { modifier ->
-                        ClipList("No clips yet", "Pull down to check again.", modifier, ::open, showsRanks = true) {
+                        ClipList("No clips yet", "Pull down to check again.", modifier, ::openClip, showsRanks = true) {
                             api.clips(it)
                         }
                     }
                 }
                 sharedScreens()
             }
+            navigation<BrowseTab>(startDestination = Browse) {
+                composable<Browse> { BrowseScreen({ open(SectionRoute(it)) }, onHelp = { open(Help) }) }
+                composable<Help> { HelpScreen(nav::navigateUp) }
+                composable<SectionRoute> { entry ->
+                    SectionScreen(entry.toRoute<SectionRoute>().section, api, nav::navigateUp, ::open) {
+                        open(CountdownRoute(it.editionDate, it.seriesSlug, it.title))
+                    }
+                }
+                composable<CountdownRoute> { entry ->
+                    val route = entry.toRoute<CountdownRoute>()
+                    CountdownScreen(route.title, route.day, route.series, api, nav::navigateUp) { open(ClipRoute(it)) }
+                }
+                sharedScreens()
+            }
             navigation<SearchTab>(startDestination = Search) {
-                composable<Search> { SearchScreen(viewModel { SearchModel(api) }, ::open) }
+                composable<Search> { SearchScreen(viewModel { SearchModel(api) }, ::openClip) }
                 sharedScreens()
             }
         }
