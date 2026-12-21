@@ -73,8 +73,14 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         XCTAssertTrue(result.label.hasSuffix("Transcript: A fixture phrase"), result.label)
         capture("search results")
-        // The system search field doesn't grow with the text size.
-        try app.performAccessibilityAudit { $0.auditType == .textClipped && $0.element?.elementType == .searchField }
+        // Apple's search field doesn't grow with the text size, and its clear button is small on iOS 26.
+        try app.performAccessibilityAudit { issue in
+            switch issue.auditType {
+            case .textClipped: issue.element?.elementType == .searchField
+            case .hitRegion: issue.element?.label == "Clear text"
+            default: false
+            }
+        }
         result.tap()
         XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
