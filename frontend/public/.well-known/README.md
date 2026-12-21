@@ -15,13 +15,10 @@ iOS Universal Links configuration. Required for opening the app from web links o
 
 ### assetlinks.json
 
-Android App Links configuration. Required for opening the app from web links on Android devices.
-
-**Before deployment:**
-
-- Replace `REPLACE_WITH_YOUR_APP_SHA256_FINGERPRINT` with your app's certificate fingerprint
-- Update `package_name` if different
-- Update domain in your AndroidManifest.xml intent filters
+Lets the Android app `tv.clpr.app` open clip and playlist links. The fingerprint
+is the app's release certificate, which is public. The app's manifest decides
+which paths it takes, so nothing here lists them. If Google Play ever re-signs
+the app, add Play's certificate beside this one.
 
 ## Deployment Requirements
 
@@ -38,19 +35,11 @@ Both files MUST be:
 ### iOS
 
 ```bash
-curl -v https://yourdomain.com/.well-known/apple-app-site-association
+curl -v https://clpr.tv/.well-known/apple-app-site-association
 ```
 
 ### Android
 
 ```bash
-curl -v https://yourdomain.com/.well-known/assetlinks.json
+curl -v https://clpr.tv/.well-known/assetlinks.json
 ```
-
-## Documentation
-
-See the following for complete setup instructions and troubleshooting:
-
-- `/docs/MOBILE_IMPLEMENTATION_GUIDE.md` - Mobile app deep linking setup
-- `/docs/DEEP_LINKING.md` - General deep linking documentation
-- `/docs/DEEP_LINKING_TEST_CASES.md` - Comprehensive test cases
