@@ -11,6 +11,7 @@ struct ClipDetailView: View {
     @State private var hidesBar = false
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let id: UUID
     private let api: APIClient
 
@@ -181,7 +182,10 @@ struct ClipDetailView: View {
 
     private func collectionLink(_ kind: String, _ collection: ClipCollection) -> some View {
         NavigationLink(value: collection) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
                 Text(kind).font(Theme.data).foregroundStyle(Theme.textTertiary)
                 Text(collection.title).font(Theme.body).foregroundStyle(Theme.link)
             }
