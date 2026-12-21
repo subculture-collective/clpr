@@ -118,7 +118,7 @@ func main() {
 	repo := search.NewRepository(pool)
 	h := search.NewHandler(repo)
 	r.GET("/api/v1/search", h.Search)
-	// Production's configured path when OpenSearch is reachable at startup: hybrid, no Postgres fallback.
+	// Production's configured path when OpenSearch is reachable at startup: hybrid, falling back to Postgres.
 	hybrid := search.NewHandlerWithHybridProvider(repo, failingProvider{})
 	r.GET("/demo/fault/hybrid", hybrid.Search)
 

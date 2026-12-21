@@ -26,6 +26,6 @@ node scripts/search-wasm-test/smoke.mjs dist/search-wasm
 Local manifests say `builtInClprCI: false` and record whether source changes are
 uncommitted. CI refuses a dirty source tree. The smoke test verifies the file hashes,
 applies every bundled migration with vector, pg_trgm, ltree and pgcrypto, then checks
-real search responses, repeated asynchronous requests, validation and hybrid failure.
+real search responses, repeated asynchronous requests, validation and hybrid failover to PostgreSQL.
 This is artifact validation, not proof of a production deployment or complete
 native-versus-browser parity.

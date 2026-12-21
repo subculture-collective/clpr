@@ -46,8 +46,10 @@ for (let i = 0; i < 30; i++) {
 }
 assert.equal((await goHandle('GET', '/api/v1/search')).status, 400)
 assert.equal((await goHandle('GET', '/api/v1/search?q=world&min_votes=x')).status, 400)
-const failure = await goHandle('GET', '/demo/fault/hybrid?q=world')
-assert.equal(failure.status, 503)
-assert.equal(failure.headers['Retry-After'], '60')
-console.log(`PASS: ${migrations.length} migrations, real pgx searches, repeated requests, validation and hybrid failure`)
+// With OpenSearch unreachable, hybrid search answers from PostgreSQL and says so.
+const failover = await goHandle('GET', '/demo/fault/hybrid?q=world+record&type=clips')
+assert.equal(failover.status, 200)
+assert.equal(failover.headers['X-Search-Failover'], 'true')
+assert.deepEqual(JSON.parse(failover.body).results.clips.map(c => c.title), ['speedrun world record attempt', 'chat reacts to the world record'])
+console.log(`PASS: ${migrations.length} migrations, real pgx searches, repeated requests, validation and hybrid failover`)
 process.exit(0) // The Go program deliberately waits for more requests; this process owns it.

@@ -48,29 +48,7 @@ func initInfrastructure(cfg *config.Config) *Infrastructure {
 		log.Printf("Redis unavailable at startup (%T), continuing with degraded service", err)
 	}
 
-	// Initialize OpenSearch client
-	var osClient *opensearchpkg.Client
-	client, osErr := opensearchpkg.NewClient(&opensearchpkg.Config{
-		URL:                cfg.OpenSearch.URL,
-		Username:           cfg.OpenSearch.Username,
-		Password:           cfg.OpenSearch.Password,
-		InsecureSkipVerify: cfg.OpenSearch.InsecureSkipVerify,
-	})
-	if osErr != nil {
-		log.Printf("WARNING: Failed to initialize OpenSearch client: %v", osErr)
-		log.Printf("Search features will use PostgreSQL FTS fallback")
-	} else {
-		// Test connection
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if pingErr := client.Ping(ctx); pingErr != nil {
-			log.Printf("WARNING: OpenSearch ping failed: %v", pingErr)
-			log.Printf("Search features will use PostgreSQL FTS fallback")
-		} else {
-			log.Println("OpenSearch connection established")
-			osClient = client
-		}
-	}
+	osClient := connectOpenSearch(cfg)
 
 	// Initialize Twitch client
 	twitchClient, err := twitch.NewClient(&cfg.Twitch, redisClient)
@@ -90,6 +68,33 @@ func initInfrastructure(cfg *config.Config) *Infrastructure {
 		Config:       cfg,
 		IsProduction: isProduction,
 	}
+}
+
+// connectOpenSearch returns the OpenSearch client, or nil when it is not
+// configured. A server that does not answer yet keeps its client: after a host
+// reboot OpenSearch needs over a minute longer than the API to start, and
+// searches use PostgreSQL until it answers.
+func connectOpenSearch(cfg *config.Config) *opensearchpkg.Client {
+	client, err := opensearchpkg.NewClient(&opensearchpkg.Config{
+		URL:                cfg.OpenSearch.URL,
+		Username:           cfg.OpenSearch.Username,
+		Password:           cfg.OpenSearch.Password,
+		InsecureSkipVerify: cfg.OpenSearch.InsecureSkipVerify,
+	})
+	if err != nil {
+		log.Printf("WARNING: Failed to initialize OpenSearch client: %v", err)
+		log.Printf("Search features will use PostgreSQL FTS fallback")
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.Ping(ctx); err != nil {
+		log.Printf("WARNING: OpenSearch ping failed: %v", err)
+		log.Printf("Search features will use PostgreSQL FTS fallback until it answers")
+	} else {
+		log.Println("OpenSearch connection established")
+	}
+	return client
 }
 
 func initializeJWTManager(cfg *config.Config) (*jwtpkg.Manager, error) {
