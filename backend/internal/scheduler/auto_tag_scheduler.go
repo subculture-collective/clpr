@@ -363,17 +363,10 @@ func (s *AutoTagScheduler) processVisionClips(ctx context.Context) {
 			continue
 		}
 		enrichment := &models.ClipEnrichment{
-			ClipID:         clip.ID,
-			SourceTitle:    clip.Title,
-			SuggestedTitle: result.SuggestedTitle,
-			Confidence:     result.Confidence,
-			Basis:          result.Basis,
-			Evidence:       result.Evidence,
-			Tags:           result.Tags,
-			TitleAccepted:  services.ShouldApplySuggestedTitle(clip, result),
-		}
-		if enrichment.TitleAccepted {
-			enrichment.SuggestedTitle = services.CapitalizeTitle(clip, enrichment.SuggestedTitle)
+			ClipID:      clip.ID,
+			SourceTitle: clip.Title,
+			Evidence:    result.Evidence,
+			Tags:        result.Tags,
 		}
 		if recordErr := s.clipRepo.RecordThumbnailEnrichment(ctx, enrichment); recordErr != nil {
 			utils.Error("Failed to store thumbnail enrichment", recordErr, map[string]interface{}{

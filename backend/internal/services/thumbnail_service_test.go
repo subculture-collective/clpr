@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -266,20 +265,14 @@ func TestAnalyzeClipThumbnail_UsesTwitchThumbnailAndMetadata(t *testing.T) {
 		assert.Contains(t, requestText, "ClipperTwo")
 		assert.Contains(t, requestText, gameName)
 		assert.Contains(t, requestText, language)
-		assert.Contains(t, requestText, `\"confidence\":0.0`)
+		assert.NotContains(t, requestText, "suggested_title")
 		assert.Contains(t, requestText, `\"evidence\":[\"short string\"]`)
-		assert.Contains(t, requestText, "confidence must be a JSON number")
-		assert.Contains(t, requestText, `use basis \"insufficient\"`)
-		assert.Contains(t, requestText, "Evaluate tags independently")
-		assert.Contains(t, requestText, "return empty tags only when none are supported")
+		assert.Contains(t, requestText, "Return empty tags only when none are supported")
 
 		resp := map[string]interface{}{
 			"choices": []map[string]interface{}{
 				{"message": map[string]string{"content": `{
-					"suggested_title":"Ranked Demon Gets Humbled",
-					"confidence":0.94,
-					"basis":"source_title",
-					"evidence":["The source title already identifies the moment."],
+					"evidence":["A laughing face is visible."],
 					"tags":["funny","unknown_tag"]
 				}`}},
 			},
@@ -301,75 +294,11 @@ func TestAnalyzeClipThumbnail_UsesTwitchThumbnailAndMetadata(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, "Ranked Demon Gets Humbled", result.SuggestedTitle)
-	assert.Equal(t, 0.94, result.Confidence)
-	assert.Equal(t, "source_title", result.Basis)
-	assert.Equal(t, []string{"The source title already identifies the moment."}, result.Evidence)
+	assert.Equal(t, []string{"A laughing face is visible."}, result.Evidence)
 	assert.Equal(t, []string{"funny"}, result.Tags)
 }
 
-func TestAnalyzeClipThumbnail_DowngradesTranscriptBasisWithoutTranscript(t *testing.T) {
-	thumbnailURL := testThumbnailDataURL
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resp := map[string]interface{}{
-			"choices": []map[string]interface{}{
-				{"message": map[string]string{"content": `{
-					"suggested_title":"An Invented Outcome",
-					"confidence":0.99,
-					"basis":"transcript",
-					"evidence":[],
-					"tags":[]
-				}`}},
-			},
-		}
-		require.NoError(t, json.NewEncoder(w).Encode(resp))
-	}))
-	defer server.Close()
-
-	svc := newTestThumbnailService("ffmpeg", t.TempDir(), "test-api-key", server.URL, "gpt-4o-mini", true)
-	clip := &models.Clip{Title: "clip", ThumbnailURL: &thumbnailURL}
-	result, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
-
-	require.NoError(t, err)
-	assert.Equal(t, "insufficient", result.Basis)
-	assert.Zero(t, result.Confidence)
-	assert.False(t, ShouldApplySuggestedTitle(clip, result))
-}
-
-func TestAnalyzeClipThumbnail_TreatsCopiedBasisListAsInsufficient(t *testing.T) {
-	thumbnailURL := testThumbnailDataURL
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-		encoded, err := json.Marshal(body)
-		require.NoError(t, err)
-		assert.Contains(t, string(encoded), `\"basis\":\"source_title|visible|metadata|insufficient\"`)
-		require.NoError(t, json.NewEncoder(w).Encode(map[string]interface{}{
-			"choices": []map[string]interface{}{
-				{"message": map[string]string{"content": `{
-					"suggested_title":"Player Clutches A Round",
-					"confidence":0.95,
-					"basis":"source_title|transcript|visible",
-					"evidence":["A scoreboard is visible."],
-					"tags":["highlights"]
-				}`}},
-			},
-		}))
-	}))
-	defer server.Close()
-
-	svc := newTestThumbnailService("ffmpeg", t.TempDir(), "test-api-key", server.URL, "gpt-4o-mini", true)
-	clip := &models.Clip{Title: "clip", ThumbnailURL: &thumbnailURL}
-	result, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
-
-	require.NoError(t, err)
-	assert.Equal(t, "insufficient", result.Basis)
-	assert.Zero(t, result.Confidence)
-	assert.Equal(t, []string{"highlights"}, result.Tags)
-	assert.False(t, ShouldApplySuggestedTitle(clip, result))
-}
-
-func TestAnalyzeClipWithTranscriptUsesSpokenWordsAsTitleEvidence(t *testing.T) {
+func TestAnalyzeClipWithTranscriptSendsSpokenWords(t *testing.T) {
 	thumbnailURL := testThumbnailDataURL
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]interface{}
@@ -381,9 +310,6 @@ func TestAnalyzeClipWithTranscriptUsesSpokenWordsAsTitleEvidence(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(map[string]interface{}{
 			"choices": []map[string]interface{}{
 				{"message": map[string]string{"content": `{
-					"suggested_title":"cannot believe that final save",
-					"confidence":0.97,
-					"basis":"transcript",
 					"evidence":["The speaker reacts to a final save."],
 					"tags":["reaction","highlights"]
 				}`}},
@@ -398,65 +324,7 @@ func TestAnalyzeClipWithTranscriptUsesSpokenWordsAsTitleEvidence(t *testing.T) {
 	}, "I cannot believe that final save")
 
 	require.NoError(t, err)
-	assert.Equal(t, "transcript", result.Basis)
-	assert.True(t, ShouldApplySuggestedTitle(&models.Clip{Title: "clip"}, result))
-}
-
-func TestShouldApplySuggestedTitle_PreservesInformativeTwitchTitle(t *testing.T) {
-	clip := &models.Clip{Title: "Ranked demon gets humbled on the final round"}
-	result := &ClipThumbnailEnrichment{
-		SuggestedTitle: "Streamer Wins the Final Round",
-		Confidence:     0.99,
-		Basis:          "visible",
-	}
-
-	assert.False(t, ShouldApplySuggestedTitle(clip, result))
-}
-
-func TestShouldApplySuggestedTitle_RepairsWeakAutomatedTitle(t *testing.T) {
-	clip := &models.Clip{Title: "lol"}
-	result := &ClipThumbnailEnrichment{
-		SuggestedTitle: "a surprised reaction on stream",
-		Confidence:     0.94,
-		Basis:          "visible",
-	}
-
-	assert.True(t, ShouldApplySuggestedTitle(clip, result))
-}
-
-func TestShouldApplySuggestedTitle_RejectsInsufficientOrUncertainSuggestion(t *testing.T) {
-	clip := &models.Clip{Title: "clip"}
-
-	assert.False(t, ShouldApplySuggestedTitle(clip, &ClipThumbnailEnrichment{
-		SuggestedTitle: "An Exciting Moment on Stream",
-		Confidence:     0.99,
-		Basis:          "insufficient",
-	}))
-	assert.False(t, ShouldApplySuggestedTitle(clip, &ClipThumbnailEnrichment{
-		SuggestedTitle: "An Exciting Moment on Stream",
-		Confidence:     0.89,
-		Basis:          "visible",
-	}))
-}
-
-func TestShouldApplySuggestedTitle_RejectsSourceTitleBasisForWeakTitle(t *testing.T) {
-	assert.False(t, ShouldApplySuggestedTitle(&models.Clip{Title: "cba"}, &ClipThumbnailEnrichment{
-		SuggestedTitle: "Gonzoop - Just Resubscribed!",
-		Confidence:     0.95,
-		Basis:          "source_title",
-	}))
-}
-
-func TestShouldApplySuggestedTitle_NeverChangesUserSubmittedClip(t *testing.T) {
-	userID := uuid.New()
-	clip := &models.Clip{Title: "lol", SubmittedByUserID: &userID}
-	result := &ClipThumbnailEnrichment{
-		SuggestedTitle: "A Surprised Reaction on Stream",
-		Confidence:     0.99,
-		Basis:          "visible",
-	}
-
-	assert.False(t, ShouldApplySuggestedTitle(clip, result))
+	assert.Equal(t, []string{"reaction", "highlights"}, result.Tags)
 }
 
 func TestClassifyThumbnails_WithMockAPI_SingleTag(t *testing.T) {
@@ -687,21 +555,4 @@ func TestExtractThumbnails_InvalidVideo(t *testing.T) {
 	_, err := svc.ExtractThumbnails(ctx, badPath, 10.0)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "extracting thumbnail")
-}
-
-func TestShouldApplySuggestedTitle_RejectsNamesNotInTheMetadata(t *testing.T) {
-	game := "Family Feud"
-	clip := &models.Clip{Title: "rdj", BroadcasterName: "KaiCenat", CreatorName: "kaitae24", GameName: &game}
-	for title, want := range map[string]bool{
-		"Ninja's Christmas Stream":           false,
-		"streamer plays Valorant":            false,
-		"KaiCenat plays Family Feud":         true,
-		"Kai Cenat by a decorated fireplace": true,
-		"two people in front of a tree":      true,
-	} {
-		got := ShouldApplySuggestedTitle(clip, &ClipThumbnailEnrichment{SuggestedTitle: title, Confidence: 0.95, Basis: "visible"})
-		assert.Equal(t, want, got, title)
-	}
-	assert.Equal(t, "Two people in front of a tree", CapitalizeTitle(clip, "two people in front of a tree"))
-	assert.Equal(t, "caseoh_ plays a quiz", CapitalizeTitle(&models.Clip{BroadcasterName: "caseoh_"}, "caseoh_ plays a quiz"))
 }

@@ -1864,8 +1864,10 @@ func (r *ClipRepository) MarkAutoTagged(ctx context.Context, clipID uuid.UUID) e
 	return nil
 }
 
-// RecordThumbnailEnrichment atomically stores model provenance, optionally
-// applies an accepted title, and marks the vision stage complete.
+// RecordThumbnailEnrichment atomically stores model provenance and marks the
+// vision stage complete. It never changes the clip's title. The title columns
+// of clip_enrichments date from when models wrote titles; an existing row keeps
+// them, because they hold the original title of each clip a model renamed.
 func (r *ClipRepository) RecordThumbnailEnrichment(ctx context.Context, enrichment *models.ClipEnrichment) error {
 	if enrichment == nil {
 		return fmt.Errorf("clip enrichment is required")
@@ -1876,19 +1878,6 @@ func (r *ClipRepository) RecordThumbnailEnrichment(ctx context.Context, enrichme
 	}
 	defer tx.Rollback(ctx)
 
-	accepted := false
-	if enrichment.TitleAccepted {
-		result, updateErr := tx.Exec(ctx, `
-			UPDATE clips
-			SET title = $2, title_source = 'ai'
-			WHERE id = $1 AND title_source = 'twitch' AND submitted_by_user_id IS NULL
-		`, enrichment.ClipID, enrichment.SuggestedTitle)
-		if updateErr != nil {
-			return fmt.Errorf("applying suggested title: %w", updateErr)
-		}
-		accepted = result.RowsAffected() == 1
-	}
-
 	evidence, err := json.Marshal(enrichment.Evidence)
 	if err != nil {
 		return fmt.Errorf("marshalling enrichment evidence: %w", err)
@@ -1897,18 +1886,12 @@ func (r *ClipRepository) RecordThumbnailEnrichment(ctx context.Context, enrichme
 		INSERT INTO clip_enrichments (
 			clip_id, source_title, suggested_title, confidence, basis,
 			evidence, tags, title_accepted
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		) VALUES ($1, $2, $2, 0, 'insufficient', $3, $4, FALSE)
 		ON CONFLICT (clip_id) DO UPDATE SET
-			source_title = EXCLUDED.source_title,
-			suggested_title = EXCLUDED.suggested_title,
-			confidence = EXCLUDED.confidence,
-			basis = EXCLUDED.basis,
 			evidence = EXCLUDED.evidence,
 			tags = EXCLUDED.tags,
-			title_accepted = EXCLUDED.title_accepted,
 			updated_at = NOW()
-	`, enrichment.ClipID, enrichment.SourceTitle, enrichment.SuggestedTitle,
-		enrichment.Confidence, enrichment.Basis, evidence, enrichment.Tags, accepted)
+	`, enrichment.ClipID, enrichment.SourceTitle, evidence, enrichment.Tags)
 	if err != nil {
 		return fmt.Errorf("storing clip enrichment: %w", err)
 	}

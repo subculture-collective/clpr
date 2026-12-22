@@ -62,7 +62,7 @@ func answerVisibleTags(t *testing.T, w http.ResponseWriter, request visibleTagRe
 
 func unexpectedVisionCall(t *testing.T) http.HandlerFunc {
 	return func(http.ResponseWriter, *http.Request) {
-		t.Error("the vision model must not run for an informative title without a transcript")
+		t.Error("the vision model must not run without a transcript")
 	}
 }
 
@@ -83,12 +83,9 @@ func TestVisibleTagger_TagsClipWithoutVisionModel(t *testing.T) {
 		answerVisibleTags(t, w, request, map[string]float64{"gameplay": 0.81, "facecam": 0.97, "vtuber": 0.79})
 	}, unexpectedVisionCall(t))
 
-	clip := testTaggedClip(t, "Ceiling shot to win the series")
-	result, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
+	result, err := svc.AnalyzeClipThumbnail(context.Background(), testTaggedClip(t, "lol"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"facecam", "gameplay"}, result.Tags)
-	assert.False(t, ShouldApplySuggestedTitle(clip, result))
-	assert.Equal(t, clip.Title, result.SuggestedTitle)
 
 	require.NotNil(t, request.Store)
 	assert.False(t, *request.Store)
@@ -106,21 +103,19 @@ func TestVisibleTagger_TagsClipWithoutVisionModel(t *testing.T) {
 	assert.Equal(t, 544, config.Height)
 }
 
-func TestVisibleTagger_WeakTitleStillUsesVisionModel(t *testing.T) {
+func TestVisibleTagger_TranscriptUsesVisionModel(t *testing.T) {
 	svc := newTaggedThumbnailService(t, func(w http.ResponseWriter, r *http.Request) {
 		var request visibleTagRequest
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
 		answerVisibleTags(t, w, request, map[string]float64{"gameplay": 0.99})
 	}, func(w http.ResponseWriter, _ *http.Request) {
-		content := `{"suggested_title":"Rocket League overtime goal","confidence":0.95,"basis":"visible","evidence":["scoreboard"],"tags":["facecam","tutorial"]}`
+		content := `{"evidence":["scoreboard"],"tags":["facecam","tutorial"]}`
 		require.NoError(t, json.NewEncoder(w).Encode(map[string]interface{}{
 			"choices": []map[string]interface{}{{"message": map[string]string{"content": content}}},
 		}))
 	})
-	clip := testTaggedClip(t, "lol")
-	result, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
+	result, err := svc.AnalyzeClipWithTranscript(context.Background(), testTaggedClip(t, "lol"), "here is how you do it")
 	require.NoError(t, err)
-	assert.True(t, ShouldApplySuggestedTitle(clip, result))
 	assert.Equal(t, []string{"gameplay", "tutorial"}, result.Tags, "only Snap may add visible tags")
 }
 
@@ -133,13 +128,11 @@ func TestVisibleTagger_KeepsTagsWhenVisionModelIsDown(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	})
 	for range 2 {
-		clip := testTaggedClip(t, "lol")
-		result, err := svc.AnalyzeClipThumbnail(context.Background(), clip)
+		result, err := svc.AnalyzeClipWithTranscript(context.Background(), testTaggedClip(t, "lol"), "nice shot")
 		require.NoError(t, err)
 		assert.Equal(t, []string{"gameplay"}, result.Tags)
-		assert.False(t, ShouldApplySuggestedTitle(clip, result))
 	}
-	assert.True(t, svc.Operational(), "a paused title model must not stop tagging")
+	assert.True(t, svc.Operational(), "a paused vision model must not stop tagging")
 }
 
 func TestVisibleTagger_PausesOnlyForProviderFailures(t *testing.T) {
