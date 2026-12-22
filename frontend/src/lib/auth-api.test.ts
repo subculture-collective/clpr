@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./api', () => ({ apiClient: { get: mocks.get, post: mocks.post } }));
 vi.mock('./secure-storage', () => mocks);
 vi.mock('./pkce', () => ({ generatePKCEParams: mocks.generatePKCEParams }));
-import { getCurrentUser, handleOAuthCallback, logout, initiateOAuth, testLogin } from './auth-api';
+import { getCurrentUser, handleOAuthCallback, logout, logoutEverywhere, initiateOAuth, testLogin } from './auth-api';
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -81,6 +81,14 @@ describe('authentication boundary', () => {
         else await expect(result).resolves.toBeUndefined();
         expect(mocks.post).toHaveBeenCalledWith('/auth/logout');
         expect(mocks.clearSecureStorage).toHaveBeenCalledOnce();
+    });
+
+    it('reports a failed sign-out everywhere and keeps this session', async () => {
+        await expect(logoutEverywhere()).resolves.toBeUndefined();
+        expect(mocks.post).toHaveBeenCalledWith('/auth/logout-all');
+        mocks.post.mockRejectedValue(new Error('Offline'));
+        await expect(logoutEverywhere()).rejects.toThrow('Offline');
+        expect(mocks.clearSecureStorage).not.toHaveBeenCalled();
     });
 
     it.each(['', '/api/v1', 'https://api.example.test/api/v1'])('persists PKCE credentials before handing off with API base "%s"', async apiBase => {

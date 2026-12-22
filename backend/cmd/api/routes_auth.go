@@ -24,6 +24,7 @@ func registerAuthRoutes(v1 *gin.RouterGroup, h *Handlers, svcs *Services, infra 
 		auth.POST("/logout", h.Auth.Logout)
 
 		// Protected auth endpoints
+		auth.POST("/logout-all", middleware.AuthMiddleware(svcs.Auth), h.Auth.LogoutEverywhere)
 		auth.GET("/me", middleware.AuthMiddleware(svcs.Auth), h.Auth.GetCurrentUser)
 		auth.POST("/twitch/reauthorize", middleware.AuthMiddleware(svcs.Auth), middleware.RateLimitMiddleware(infra.Redis, 3, time.Hour), h.Auth.ReauthorizeTwitch)
 

@@ -54,82 +54,169 @@ func TestUserRepository_CreateReportsUniqueViolationForSameTwitchID(t *testing.T
 	}
 }
 
-func TestRefreshTokenRepository_RevokeIfActiveHasOneWinner(t *testing.T) {
+func TestRefreshTokenRepository_Rotate(t *testing.T) {
 	pool := testutil.SetupTestDB(t)
 	ctx := context.Background()
-	users := NewUserRepository(pool)
 	tokens := NewRefreshTokenRepository(pool)
 
 	userID := uuid.New()
 	tid := "tw-rt-" + userID.String()
-	if err := users.Create(ctx, &models.User{ID: userID, TwitchID: &tid, Username: "rt-" + userID.String()[:18], DisplayName: "RT", Role: "user"}); err != nil {
+	if err := NewUserRepository(pool).Create(ctx, &models.User{ID: userID, TwitchID: &tid, Username: "rt-" + userID.String()[:18], DisplayName: "RT", Role: "user"}); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
 
-	hash := "hash-" + uuid.NewString()
-	if err := tokens.Create(ctx, userID, hash, time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("create token: %v", err)
+	const grace = 10 * time.Second
+	expires := time.Now().Add(time.Hour)
+	session := func() string {
+		hash := "hash-" + uuid.NewString()
+		if err := tokens.Create(ctx, userID, hash, expires); err != nil {
+			t.Fatal(err)
+		}
+		return hash
 	}
-	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
-		t.Fatalf("active token: RevokedWithin = %v, %v; want false, nil", recent, err)
+	rotate := func(hash string) (string, bool) {
+		next := "hash-" + uuid.NewString()
+		rotated, err := tokens.Rotate(ctx, userID, hash, next, expires, grace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return next, rotated
 	}
-
-	const callers = 8
-	var wg sync.WaitGroup
-	won := make([]bool, callers)
-	for i := 0; i < callers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			var err error
-			if won[i], err = tokens.RevokeIfActive(ctx, hash); err != nil {
-				t.Errorf("RevokeIfActive: %v", err)
-			}
-		}()
-	}
-	wg.Wait()
-	n := 0
-	for _, w := range won {
-		if w {
-			n++
+	want := func(name, hash string, want bool) {
+		t.Helper()
+		if _, got := rotate(hash); got != want {
+			t.Fatalf("%s: rotated = %v, want %v", name, got, want)
 		}
 	}
-	if n != 1 {
-		t.Fatalf("winners = %d, want 1", n)
+
+	// Refreshes with one token at once must all succeed.
+	for round := 0; round < 25; round++ {
+		hash := session()
+		var wg sync.WaitGroup
+		results := make([]bool, 4)
+		for i := range results {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				var err error
+				if results[i], err = tokens.Rotate(ctx, userID, hash, "hash-"+uuid.NewString(), expires, grace); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		wg.Wait()
+		for _, ok := range results {
+			if !ok {
+				t.Fatalf("round %d: a concurrent refresh was refused", round)
+			}
+		}
 	}
 
-	// Revoked by logout: no replacement token, so no grace.
-	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
-		t.Fatalf("revoked without replacement: RevokedWithin = %v, %v; want false, nil", recent, err)
+	// A failed insert must leave the old token usable.
+	hash, taken := session(), session()
+	if _, err := tokens.Rotate(ctx, userID, hash, taken, expires, grace); err == nil {
+		t.Fatal("reused a token hash")
+	}
+	if _, _, revoked, err := tokens.GetByHash(ctx, hash); err != nil || revoked {
+		t.Fatalf("after a failed rotation: revoked = %v, %v", revoked, err)
 	}
 
-	// Rotation: the replacement is created after the revoke.
-	successor := "hash-" + uuid.NewString()
-	if err := tokens.Create(ctx, userID, successor, time.Now().Add(time.Hour)); err != nil {
-		t.Fatalf("create successor: %v", err)
-	}
-	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || !recent {
-		t.Fatalf("just rotated: RevokedWithin = %v, %v; want true, nil", recent, err)
-	}
-
-	// Logging out the replacement ends the grace for the old token too.
-	if err := tokens.Revoke(ctx, successor); err != nil {
-		t.Fatalf("revoke successor: %v", err)
-	}
-	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
-		t.Fatalf("replacement logged out: RevokedWithin = %v, %v; want false, nil", recent, err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET is_revoked = false, revoked_at = NULL WHERE token_hash = $1`, successor); err != nil {
+	// Signing out ends the token and the one it replaced, and another session
+	// that starts right after must not bring either back.
+	old := session()
+	middle, _ := rotate(old)
+	current, _ := rotate(middle)
+	if err := tokens.Revoke(ctx, current); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() - interval '1 minute' WHERE token_hash = $1`, hash); err != nil {
+	device := session()
+	want("signed out", current, false)
+	want("replaced, then signed out", middle, false)
+	want("another device", device, true)
+	want("replaced twice, then signed out", old, false)
+
+	late := session()
+	rotate(late)
+	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() - interval '1 minute' WHERE token_hash = $1`, late); err != nil {
 		t.Fatal(err)
 	}
-	if recent, err := tokens.RevokedWithin(ctx, hash, 10*time.Second); err != nil || recent {
-		t.Fatalf("revoked a minute ago: RevokedWithin = %v, %v; want false, nil", recent, err)
+	want("replaced a minute ago", late, false)
+	want("unknown", "missing-"+late, false)
+}
+
+func TestRefreshTokenRepository_RevokeAllForUserEndsEverySession(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	tokens := NewRefreshTokenRepository(pool)
+	newUser := func() uuid.UUID {
+		id := uuid.New()
+		tid := "tw-all-" + id.String()
+		if err := NewUserRepository(pool).Create(ctx, &models.User{ID: id, TwitchID: &tid, Username: "all-" + id.String()[:18], DisplayName: "All", Role: "user"}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, id) })
+		return id
 	}
-	if recent, err := tokens.RevokedWithin(ctx, "missing-"+hash, 10*time.Second); err != nil || recent {
-		t.Fatalf("unknown token: RevokedWithin = %v, %v; want false, nil", recent, err)
+	userID, other := newUser(), newUser()
+	active := func(id uuid.UUID) (n int) {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM refresh_tokens WHERE user_id = $1 AND NOT is_revoked`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	expires := time.Now().Add(time.Hour)
+	if err := tokens.Create(ctx, other, "other-"+other.String(), expires); err != nil {
+		t.Fatal(err)
+	}
+
+	// Refreshes that race a sign-out everywhere must not leave a session behind.
+	for round := 0; round < 25; round++ {
+		const sessions = 4
+		hashes := make([]string, sessions)
+		for i := range hashes {
+			hashes[i] = "all-" + uuid.NewString()
+			if err := tokens.Create(ctx, userID, hashes[i], expires); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var wg sync.WaitGroup
+		for _, hash := range hashes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := tokens.Rotate(ctx, userID, hash, "next-"+uuid.NewString(), expires, 10*time.Second); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		if err := tokens.RevokeAllForUser(ctx, userID); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		if n := active(userID); n != 0 {
+			t.Fatalf("round %d: %d sessions survived", round, n)
+		}
+	}
+	if n := active(other); n != 1 {
+		t.Fatalf("another user's sessions = %d, want 1", n)
+	}
+
+	// Signing in again at once must not revive a token that rotated just before.
+	old := "all-" + uuid.NewString()
+	if err := tokens.Create(ctx, userID, old, expires); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokens.Rotate(ctx, userID, old, "all-"+uuid.NewString(), expires, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := tokens.RevokeAllForUser(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tokens.Create(ctx, userID, "all-"+uuid.NewString(), expires); err != nil {
+		t.Fatal(err)
+	}
+	if rotated, err := tokens.Rotate(ctx, userID, old, "all-"+uuid.NewString(), expires, 10*time.Second); err != nil || rotated {
+		t.Fatalf("old token after sign-out everywhere: rotated = %v, %v; want false, nil", rotated, err)
 	}
 }

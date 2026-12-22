@@ -756,6 +756,13 @@
     "contract_level": "route-specific"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/auth/logout-all",
+    "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*AuthHandler).LogoutEverywhere-fm",
+    "operation_id": "logoutEverywhere",
+    "contract_level": "route-specific"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/auth/me",
     "handler": "git.subcult.tv/subculture-collective/clpr/internal/handlers.(*AuthHandler).GetCurrentUser-fm",

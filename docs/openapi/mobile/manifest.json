@@ -264,5 +264,25 @@
     "sources": [
       "backend/internal/handlers/playlist_handler.go#GetPlaylist"
     ]
+  },
+  {
+    "file": "auth-session.json",
+    "method": "POST",
+    "path": "/api/v1/auth/twitch/callback",
+    "status": 200,
+    "provenance": "constructed-from-wire-types",
+    "sources": [
+      "backend/internal/handlers/native_login.go#NativeSession"
+    ]
+  },
+  {
+    "file": "auth-mfa-required.json",
+    "method": "POST",
+    "path": "/api/v1/auth/twitch/callback",
+    "status": 200,
+    "provenance": "constructed-from-wire-types",
+    "sources": [
+      "backend/internal/handlers/native_login.go#NativeMFAChallenge"
+    ]
   }
 ]

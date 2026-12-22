@@ -128,6 +128,7 @@ type fakeRefreshTokenStore struct {
 	revokedAt time.Time
 	created   int
 	revokeErr error
+	signedOut bool
 }
 
 func (f *fakeRefreshTokenStore) Create(context.Context, uuid.UUID, string, time.Time) error {
@@ -137,6 +138,8 @@ func (f *fakeRefreshTokenStore) Create(context.Context, uuid.UUID, string, time.
 	return nil
 }
 
+func (f *fakeRefreshTokenStore) RevokeAllForUser(context.Context, uuid.UUID) error { return nil }
+
 func (f *fakeRefreshTokenStore) GetByHash(context.Context, string) (uuid.UUID, time.Time, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -145,23 +148,20 @@ func (f *fakeRefreshTokenStore) GetByHash(context.Context, string) (uuid.UUID, t
 
 func (f *fakeRefreshTokenStore) Revoke(context.Context, string) error { return nil }
 
-func (f *fakeRefreshTokenStore) RevokeIfActive(context.Context, string) (bool, error) {
+func (f *fakeRefreshTokenStore) Rotate(_ context.Context, _ uuid.UUID, _, _ string, _ time.Time, grace time.Duration) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.revokeErr != nil {
 		return false, f.revokeErr
 	}
-	if f.revoked {
+	if f.signedOut || f.revoked && time.Since(f.revokedAt) >= grace {
 		return false, nil
 	}
-	f.revoked, f.revokedAt = true, time.Now()
+	if !f.revoked {
+		f.revoked, f.revokedAt = true, time.Now()
+	}
+	f.created++
 	return true, nil
-}
-
-func (f *fakeRefreshTokenStore) RevokedWithin(_ context.Context, _ string, w time.Duration) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.revoked && time.Since(f.revokedAt) < w, nil
 }
 
 type userByID struct {
@@ -216,8 +216,8 @@ func TestRefreshAccessTokenConcurrentTabsBothSucceed(t *testing.T) {
 func TestRefreshAccessTokenRejectsOldRevokedToken(t *testing.T) {
 	tokens := &fakeRefreshTokenStore{revoked: true, revokedAt: time.Now().Add(-time.Minute)}
 	svc, refresh := newRefreshTestService(t, tokens)
-	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); err == nil {
-		t.Fatal("expected error for a token revoked a minute ago")
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("token revoked a minute ago: err = %v, want ErrRefreshRejected", err)
 	}
 	if tokens.created != 0 {
 		t.Fatal("issued a refresh token for a revoked one")
@@ -228,10 +228,18 @@ func TestRefreshAccessTokenReportsRevokeError(t *testing.T) {
 	boom := errors.New("db down")
 	tokens := &fakeRefreshTokenStore{revokeErr: boom}
 	svc, refresh := newRefreshTestService(t, tokens)
-	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want %v", err, boom)
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, boom) || errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("err = %v, want a temporary %v", err, boom)
 	}
 	if tokens.created != 0 {
 		t.Fatal("stored a new token although revoke failed")
+	}
+}
+
+func TestRefreshAccessTokenLosesToSignOutEverywhere(t *testing.T) {
+	tokens := &fakeRefreshTokenStore{signedOut: true}
+	svc, refresh := newRefreshTestService(t, tokens)
+	if _, _, err := svc.RefreshAccessToken(context.Background(), refresh); !errors.Is(err, ErrRefreshRejected) {
+		t.Fatalf("err = %v, want ErrRefreshRejected", err)
 	}
 }

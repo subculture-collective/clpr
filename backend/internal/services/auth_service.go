@@ -31,6 +31,9 @@ var (
 	ErrInvalidCode = errors.New("invalid authorization code")
 	// ErrUserBanned is returned when a banned user tries to login
 	ErrUserBanned = errors.New("user is banned")
+	// ErrRefreshRejected is returned when a refresh token can no longer be used.
+	// Any other refresh error is temporary and must not sign the user out.
+	ErrRefreshRejected = errors.New("refresh token rejected")
 	// ErrInvalidCodeVerifier is returned when PKCE code verifier validation fails
 	ErrInvalidCodeVerifier = errors.New("invalid code verifier")
 
@@ -77,8 +80,8 @@ type authRefreshTokenStore interface {
 	Create(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time) error
 	GetByHash(ctx context.Context, tokenHash string) (uuid.UUID, time.Time, bool, error)
 	Revoke(ctx context.Context, tokenHash string) error
-	RevokeIfActive(ctx context.Context, tokenHash string) (bool, error)
-	RevokedWithin(ctx context.Context, tokenHash string, window time.Duration) (bool, error)
+	Rotate(ctx context.Context, userID uuid.UUID, previousHash, tokenHash string, expiresAt time.Time, grace time.Duration) (bool, error)
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
 }
 
 // oauthStateStore keeps the short-lived state used in the Twitch redirect.
@@ -86,6 +89,7 @@ type oauthStateStore interface {
 	Get(context.Context, string) (string, error)
 	GetDel(context.Context, string) (string, error)
 	Set(context.Context, string, interface{}, time.Duration) error
+	SetNX(context.Context, string, interface{}, time.Duration) (bool, error)
 }
 
 // AuthService handles authentication logic
@@ -114,12 +118,6 @@ func NewAuthService(
 	}
 }
 
-// GetStateValue retrieves the state value from Redis without consuming it
-// Used by handlers to check if PKCE was used without deleting the state
-func (s *AuthService) GetStateValue(ctx context.Context, stateKey string) (string, error) {
-	return oauthState(s.redis.Get(ctx, stateKey))
-}
-
 func oauthState(value string, err error) (string, error) {
 	if errors.Is(err, goredis.Nil) || (err == nil && value == "") {
 		return "", ErrInvalidState
@@ -128,6 +126,54 @@ func oauthState(value string, err error) (string, error) {
 		return "", ErrOAuthUnavailable
 	}
 	return value, nil
+}
+
+// oauthCodeTTL outlasts any code Twitch issues.
+const oauthCodeTTL = time.Hour
+
+func oauthCodeKey(code string) string {
+	return "oauth:code:" + jwtpkg.HashToken(code)
+}
+
+// endedSignIn owns the codes that arrive after their sign-in ended. No sign-in
+// matches it.
+const endedSignIn = "ended"
+
+func webSignIn(state, stateValue string) string { return "web|" + state + "|" + stateValue }
+
+// BindCode records which website sign-in Twitch returned a code to, and
+// returns that sign-in's stored value. Twitch gets no PKCE challenge from us,
+// so without this a code could finish any other sign-in. It returns
+// ErrInvalidState when the sign-in has ended or the code belongs to another.
+func (s *AuthService) BindCode(ctx context.Context, code, state string) (string, error) {
+	return s.bindCode(ctx, code, "oauth:state:"+state, func(value string) string { return webSignIn(state, value) })
+}
+
+func (s *AuthService) bindCode(ctx context.Context, code, stateKey string, signIn func(string) string) (string, error) {
+	value, stateErr := oauthState(s.redis.Get(ctx, stateKey))
+	if errors.Is(stateErr, ErrOAuthUnavailable) {
+		return "", stateErr
+	}
+	// The whole sign-in, not just its state: the state travels beside the code,
+	// and someone who saw both could start it again with a verifier of theirs.
+	claim := endedSignIn
+	if stateErr == nil {
+		claim = signIn(value)
+	}
+	stored, err := s.redis.SetNX(ctx, oauthCodeKey(code), claim, oauthCodeTTL)
+	if err != nil {
+		return "", ErrOAuthUnavailable
+	}
+	if !stored {
+		owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
+		if err != nil {
+			return "", err
+		}
+		if owner != claim {
+			return "", ErrInvalidState
+		}
+	}
+	return value, stateErr
 }
 
 // GenerateAuthURL generates the Twitch OAuth authorization URL
@@ -150,18 +196,41 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 
 	// Store state in Redis with 5 minute expiration
 	stateKey := fmt.Sprintf("oauth:state:%s", state)
-	stateValue := "1"
+	// Without PKCE the value is random, so that starting the state again makes
+	// a different sign-in. PKCE values are the ones with a colon.
+	stateValue, err := generateRandomState()
+	if err != nil {
+		return "", fmt.Errorf("failed to generate state: %w", err)
+	}
 
 	// If PKCE is used, store code challenge with the state
 	if codeChallenge != "" && codeChallengeMethod != "" {
 		stateValue = fmt.Sprintf("%s:%s", codeChallenge, codeChallengeMethod)
 	}
 
-	if err := s.redis.Set(ctx, stateKey, stateValue, 5*time.Minute); err != nil {
+	unused, err := s.redis.SetNX(ctx, oauthSeenPrefix+state, "web|"+stateValue, oauthSeenTTL)
+	if err != nil {
+		return "", ErrOAuthUnavailable
+	}
+	if !unused {
+		// Reloading the same request is fine; changing its challenge is not.
+		first, err := oauthState(s.redis.Get(ctx, oauthSeenPrefix+state))
+		if err != nil {
+			return "", err
+		}
+		if first != "web|"+stateValue {
+			return "", ErrInvalidState
+		}
+	}
+	if err := s.redis.Set(ctx, stateKey, stateValue, oauthStateTTL); err != nil {
 		return "", ErrOAuthUnavailable
 	}
 
-	// Build authorization URL
+	return s.twitchAuthURL(state), nil
+}
+
+// twitchAuthURL builds the Twitch authorization address for a stored state.
+func (s *AuthService) twitchAuthURL(state string) string {
 	params := url.Values{}
 	params.Add("client_id", s.cfg.Twitch.ClientID)
 	params.Add("redirect_uri", s.cfg.Twitch.RedirectURI)
@@ -169,8 +238,7 @@ func (s *AuthService) GenerateAuthURL(ctx context.Context, codeChallenge, codeCh
 	params.Add("scope", "user:read:email")
 	params.Add("state", state)
 
-	authURL := fmt.Sprintf("https://id.twitch.tv/oauth2/authorize?%s", params.Encode())
-	return authURL, nil
+	return "https://id.twitch.tv/oauth2/authorize?" + params.Encode()
 }
 
 // HandleCallback handles the OAuth callback
@@ -215,6 +283,21 @@ func (s *AuthService) AuthenticateCallback(ctx context.Context, code, state, cod
 				return nil, ErrInvalidCodeVerifier
 			}
 		}
+	}
+
+	return s.authenticateWithTwitch(ctx, code, webSignIn(state, stateValue))
+}
+
+// authenticateWithTwitch exchanges a code for the sign-in that was just
+// consumed and returns the signed-in user.
+func (s *AuthService) authenticateWithTwitch(ctx context.Context, code, signIn string) (*models.User, error) {
+	// Twitch must have returned this code to this very sign-in.
+	owner, err := oauthState(s.redis.Get(ctx, oauthCodeKey(code)))
+	if err != nil {
+		return nil, err
+	}
+	if owner != signIn {
+		return nil, ErrInvalidState
 	}
 
 	// Exchange code for access token
@@ -263,24 +346,29 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 	// Validate refresh token
 	_, err := s.jwtManager.ValidateRefreshToken(refreshToken)
 	if err != nil {
-		return "", "", fmt.Errorf("invalid refresh token: %w", err)
+		return "", "", fmt.Errorf("%w: %w", ErrRefreshRejected, err)
 	}
 
-	// Check if token is revoked
 	tokenHash := jwtpkg.HashToken(refreshToken)
-	userID, expiresAt, isRevoked, err := s.refreshTokenRepo.GetByHash(ctx, tokenHash)
+	userID, expiresAt, _, err := s.refreshTokenRepo.GetByHash(ctx, tokenHash)
+	if errors.Is(err, repository.ErrRefreshTokenNotFound) {
+		return "", "", fmt.Errorf("%w: %w", ErrRefreshRejected, err)
+	}
 	if err != nil {
-		return "", "", fmt.Errorf("refresh token not found: %w", err)
+		return "", "", fmt.Errorf("failed to look up refresh token: %w", err)
 	}
 
 	if time.Now().After(expiresAt) {
-		return "", "", errors.New("refresh token has expired")
+		return "", "", fmt.Errorf("%w: expired", ErrRefreshRejected)
 	}
 
 	// Get user
 	user, err := s.userRepo.GetByID(ctx, userID)
+	if errors.Is(err, repository.ErrUserNotFound) {
+		return "", "", fmt.Errorf("%w: %w", ErrRefreshRejected, err)
+	}
 	if err != nil {
-		return "", "", fmt.Errorf("user not found: %w", err)
+		return "", "", fmt.Errorf("failed to load user: %w", err)
 	}
 
 	if user.IsBanned {
@@ -298,32 +386,13 @@ func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshToken strin
 		return "", "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	// Revoke the old token. Only one of several concurrent rotations wins the
-	// conditional update; the others are accepted only inside the grace window
-	// that follows a rotation, so a second tab does not sign the user out.
-	revoked := false
-	if !isRevoked {
-		var err error
-		revoked, err = s.refreshTokenRepo.RevokeIfActive(ctx, tokenHash)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to revoke refresh token: %w", err)
-		}
-	}
-	if !revoked {
-		recent, err := s.refreshTokenRepo.RevokedWithin(ctx, tokenHash, refreshRotationGrace)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to check refresh token: %w", err)
-		}
-		if !recent {
-			return "", "", errors.New("refresh token has been revoked")
-		}
-	}
-
-	// Store new refresh token
-	newTokenHash := jwtpkg.HashToken(newRefreshToken)
 	newExpiresAt := time.Now().Add(7 * 24 * time.Hour)
-	if err := s.refreshTokenRepo.Create(ctx, user.ID, newTokenHash, newExpiresAt); err != nil {
-		return "", "", fmt.Errorf("failed to store refresh token: %w", err)
+	rotated, err := s.refreshTokenRepo.Rotate(ctx, user.ID, tokenHash, jwtpkg.HashToken(newRefreshToken), newExpiresAt, refreshRotationGrace)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to rotate refresh token: %w", err)
+	}
+	if !rotated {
+		return "", "", fmt.Errorf("%w: revoked", ErrRefreshRejected)
 	}
 
 	return newAccessToken, newRefreshToken, nil

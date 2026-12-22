@@ -21,6 +21,7 @@ type Services struct {
 	Email                    *services.EmailService
 	MFA                      *services.MFAService
 	MFAChallenges            *services.MFALoginChallengeStore
+	NativeMFAChallenges      *services.MFALoginChallengeStore
 	Notification             *services.NotificationService
 	ToxicityClassifier       *services.ToxicityClassifier
 	NSFWDetector             *services.NSFWDetector
@@ -315,6 +316,7 @@ func initServices(cfg *config.Config, repos *Repositories, infra *Infrastructure
 		Email:                    emailService,
 		MFA:                      mfaService,
 		MFAChallenges:            services.NewMFALoginChallengeStore(infra.Redis),
+		NativeMFAChallenges:      services.NewNativeMFALoginChallengeStore(infra.Redis),
 		Notification:             notificationService,
 		ToxicityClassifier:       toxicityClassifier,
 		NSFWDetector:             nsfwDetector,

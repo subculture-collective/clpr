@@ -1,0 +1,6 @@
+{
+  "mfa_required": false,
+  "access_token": "example-access",
+  "refresh_token": "example-refresh",
+  "expires_in": 900
+}

@@ -45,6 +45,11 @@ func TestRedactPII(t *testing.T) {
 		},
 		{
 			name:     "Redact OAuth callback query",
+			input:    "code=oauth-value&scope=user&state=session-state",
+			expected: "code=[REDACTED]&scope=user&state=[REDACTED]",
+		},
+		{
+			name:     "oauth query in an address",
 			input:    "GET /callback?code=oauth-value&state=session-state",
 			expected: "GET /callback?code=[REDACTED]&state=[REDACTED]",
 		},

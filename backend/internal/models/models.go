@@ -2507,6 +2507,9 @@ type VerifyMFAEnrollmentRequest struct {
 type VerifyMFALoginRequest struct {
 	Code        string `json:"code" binding:"required"`
 	TrustDevice *bool  `json:"trust_device,omitempty"`
+	// MFAChallenge identifies a sign-in started by an app. The website's is in
+	// a cookie.
+	MFAChallenge string `json:"mfa_challenge,omitempty"`
 }
 
 // RegenerateBackupCodesRequest represents the request to regenerate backup codes

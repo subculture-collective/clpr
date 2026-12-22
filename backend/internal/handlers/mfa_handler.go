@@ -35,11 +35,13 @@ type MFAHandler struct {
 	users         mfaLoginUsers
 	challenges    mfaChallengeStore
 	session       *loginSession
+	// The same second step for sign-ins started by the apps.
+	native *nativeLogin
 }
 
 // NewMFAHandler creates a new MFA handler. authService and challenges finish
 // sign-ins that AuthHandler paused for an MFA code.
-func NewMFAHandler(mfaService *services.MFAService, cfg *config.Config, authService *services.AuthService, challenges mfaChallengeStore) *MFAHandler {
+func NewMFAHandler(mfaService *services.MFAService, cfg *config.Config, authService *services.AuthService, challenges, nativeChallenges mfaChallengeStore) *MFAHandler {
 	h := &MFAHandler{
 		mfaService: mfaService,
 		cfg:        cfg,
@@ -52,6 +54,7 @@ func NewMFAHandler(mfaService *services.MFAService, cfg *config.Config, authServ
 		h.users = authService
 		// The code was just verified, so this session issuer has no MFA gate.
 		h.session = newLoginSession(cfg, authService, nil, challenges)
+		h.native = &nativeLogin{tokens: authService, challenges: nativeChallenges}
 	}
 	return h
 }
@@ -155,7 +158,8 @@ func (h *MFAHandler) VerifyEnrollment(c *gin.Context) {
 // VerifyLogin handles POST /api/v1/auth/mfa/verify-login
 // Completes a sign-in that AuthHandler paused for an MFA code. The pending
 // sign-in is identified by the mfa_challenge cookie; on success the challenge
-// is consumed and session cookies are issued.
+// is consumed and session cookies are issued. An app has no cookies: it sends
+// mfa_challenge in the body and gets its tokens in the response.
 func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	if h.challenges == nil || h.session == nil || h.loginVerifier == nil || h.users == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MFA sign-in is unavailable"})
@@ -163,8 +167,20 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 
-	token, cookieErr := c.Cookie(mfaChallengeCookie)
-	if cookieErr != nil || token == "" {
+	var req models.VerifyMFALoginRequest
+	bindErr := c.ShouldBindJSON(&req)
+
+	challenges, clearChallenge := h.challenges, func() { clearChallengeCookie(c, h.cfg) }
+	token, _ := c.Cookie(mfaChallengeCookie)
+	native := req.MFAChallenge != ""
+	if native {
+		if h.native == nil || h.native.challenges == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MFA sign-in is unavailable"})
+			return
+		}
+		token, challenges, clearChallenge = req.MFAChallenge, h.native.challenges, func() {}
+	}
+	if token == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "No pending MFA verification",
 			"code":  "MFA_CHALLENGE_MISSING",
@@ -172,10 +188,10 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 		return
 	}
 
-	userID, err := h.challenges.Resolve(ctx, token)
+	userID, err := challenges.Resolve(ctx, token)
 	if err != nil {
 		if errors.Is(err, services.ErrMFAChallengeNotFound) {
-			clearChallengeCookie(c, h.cfg)
+			clearChallenge()
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Your sign-in expired. Please sign in again.",
 				"code":  "MFA_CHALLENGE_EXPIRED",
@@ -186,11 +202,28 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 		return
 	}
 
-	var req models.VerifyMFALoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if bindErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid request body",
 		})
+		return
+	}
+
+	exhausted := func() {
+		_, _ = challenges.Consume(ctx, token)
+		clearChallenge()
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error": "Too many incorrect codes. Please sign in again.",
+			"code":  "MFA_CHALLENGE_EXHAUSTED",
+		})
+	}
+	left, err := challenges.BeginAttempt(ctx, token)
+	if errors.Is(err, services.ErrMFAChallengeExhausted) {
+		exhausted()
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify MFA code"})
 		return
 	}
 
@@ -209,17 +242,8 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrInvalidMFACode), errors.Is(err, services.ErrNoBackupCodesRemaining):
-			exhausted, recordErr := h.challenges.RecordFailure(ctx, token)
-			if recordErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify MFA code"})
-				return
-			}
-			if exhausted {
-				clearChallengeCookie(c, h.cfg)
-				c.JSON(http.StatusTooManyRequests, gin.H{
-					"error": "Too many incorrect codes. Please sign in again.",
-					"code":  "MFA_CHALLENGE_EXHAUSTED",
-				})
+			if left == 0 {
+				exhausted()
 				return
 			}
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -234,8 +258,8 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 		case errors.Is(err, services.ErrMFANotEnabled):
 			// MFA was turned off after this sign-in started; starting over
 			// signs the user in without a code.
-			_, _ = h.challenges.Consume(ctx, token)
-			clearChallengeCookie(c, h.cfg)
+			_, _ = challenges.Consume(ctx, token)
+			clearChallenge()
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Your sign-in expired. Please sign in again.",
 				"code":  "MFA_CHALLENGE_EXPIRED",
@@ -249,28 +273,37 @@ func (h *MFAHandler) VerifyLogin(c *gin.Context) {
 	}
 
 	// Consume atomically: a challenge completes at most one sign-in.
-	consumedID, err := h.challenges.Consume(ctx, token)
+	consumedID, err := challenges.Consume(ctx, token)
 	if err != nil || consumedID != userID {
-		clearChallengeCookie(c, h.cfg)
+		clearChallenge()
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Your sign-in expired. Please sign in again.",
 			"code":  "MFA_CHALLENGE_EXPIRED",
 		})
 		return
 	}
-	clearChallengeCookie(c, h.cfg)
+	clearChallenge()
 
 	user, err := h.users.GetUserByID(ctx, userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to complete sign-in"})
 		return
 	}
-	if _, _, err := h.session.issueTokens(c, user); err != nil {
+	if native {
+		err = h.native.issue(c, user)
+	} else {
+		_, _, err = h.session.issueTokens(c, user)
+	}
+	if err != nil {
 		if errors.Is(err, services.ErrUserBanned) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Your account has been banned"})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to complete sign-in"})
+		return
+	}
+
+	if native {
 		return
 	}
 

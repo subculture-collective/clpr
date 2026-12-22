@@ -13,7 +13,18 @@
     admin localhost:2019
     log {
         output stdout
-        format json
+        # Failed requests are logged here with their address.
+        format filter {
+            wrap json
+            request>uri query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+            request>headers>Referer query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+        }
         level INFO
     }
 }
@@ -51,6 +62,21 @@ clpr.tv {
         output file /var/log/caddy/access.log {
             roll_size 100mb
             roll_keep 10
+        }
+        # Sign-in codes return in the address.
+        format filter {
+            request>uri query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+            resp_headers>Location query {
+                replace code REDACTED
+                replace state REDACTED
+            }
+            request>headers>Referer query {
+                replace code REDACTED
+                replace state REDACTED
+            }
         }
     }
 

@@ -130,18 +130,18 @@ func TestMFALoginChallengeStoreExhaustsAfterMaxAttempts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	for i := 1; i < MFALoginChallengeMaxAttempts; i++ {
-		exhausted, err := store.RecordFailure(ctx, token)
-		if err != nil || exhausted {
-			t.Fatalf("attempt %d: exhausted=%v err=%v", i, exhausted, err)
+	for i := 1; i <= MFALoginChallengeMaxAttempts; i++ {
+		left, err := store.BeginAttempt(ctx, token)
+		if err != nil || left != MFALoginChallengeMaxAttempts-i {
+			t.Fatalf("attempt %d: left=%d err=%v", i, left, err)
 		}
 	}
-	exhausted, err := store.RecordFailure(ctx, token)
-	if err != nil || !exhausted {
-		t.Fatalf("final attempt: exhausted=%v err=%v; want exhausted", exhausted, err)
+	// Ending the challenge must not give requests still running new tries.
+	if _, err := store.Consume(ctx, token); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := store.Resolve(ctx, token); !errors.Is(err, ErrMFAChallengeNotFound) {
-		t.Fatalf("Resolve after exhaustion error = %v", err)
+	if _, err := store.BeginAttempt(ctx, token); !errors.Is(err, ErrMFAChallengeExhausted) {
+		t.Fatalf("attempt past the limit: %v, want ErrMFAChallengeExhausted", err)
 	}
 }
 

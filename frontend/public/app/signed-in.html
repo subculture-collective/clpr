@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <!-- Keep this first: this page's address holds a sign-in code, and nothing
+         added to the page later may read or report it. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Return to the app - clpr</title>
+    <meta name="theme-color" content="#0e0c13" />
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: #0e0c13;
+        color: #eeedf7;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+        text-align: center;
+      }
+      main {
+        max-width: 500px;
+        width: 100%;
+        background: #17141f;
+        border: 1px solid #3b3548;
+        box-shadow: inset 0 3px 0 #8c5cff;
+        padding: 40px;
+      }
+      h1 { font-size: 28px; font-weight: 800; margin-bottom: 16px; }
+      p { font-size: 16px; line-height: 1.6; color: #aca7bb; }
+      p + p { margin-top: 16px; }
+      a { color: #b79bff; }
+      a:focus-visible { outline: 2px solid #b79bff; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Return to the CLPR app</h1>
+      <p>Your phone opened this page instead of the app, so you aren't signed in yet.</p>
+      <p>Close this page, open CLPR and sign in again. You can also <a href="/">use CLPR in your browser</a>.</p>
+    </main>
+  </body>
+</html>

@@ -415,7 +415,7 @@ var (
 	// Bearer tokens
 	bearerPattern = regexp.MustCompile(`(?i)Bearer\s+[A-Za-z0-9\-._~+/]+=*`)
 	// OAuth credentials and tokens in URL query strings
-	oauthQueryPattern = regexp.MustCompile(`(?i)([?&](?:code|state|access_token|refresh_token|id_token)=)[^&\s]+`)
+	oauthQueryPattern = regexp.MustCompile(`(?i)((?:^|[?&])(?:code|state|access_token|refresh_token|id_token)=)[^&\s]+`)
 	// Cookie headers can contain session and CSRF credentials
 	cookiePattern = regexp.MustCompile(`(?i)((?:set-)?cookie\s*[:=]\s*)[^\r\n]+`)
 	// PEM private keys must never enter logs, even inside wrapped errors
