@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -556,6 +557,25 @@ func TestDiscoveryListRepository_ReorderClips(t *testing.T) {
 		if clip.ID != reversedIDs[i] {
 			t.Errorf("Expected clip at position %d to be %s, got %s", i, reversedIDs[i], clip.ID)
 		}
+	}
+
+	// A removed clip is left out of the list, so the rest can still be ordered.
+	if _, err = pool.Exec(ctx, "UPDATE clips SET is_removed = true WHERE id = $1", clipIDs[1]); err != nil {
+		t.Fatalf("Failed to remove clip: %v", err)
+	}
+	remaining := []uuid.UUID{clipIDs[0], clipIDs[2]}
+	if err = repo.ReorderClips(ctx, list.ID, remaining); err != nil {
+		t.Fatalf("Failed to reorder a list with a removed clip: %v", err)
+	}
+	clips, _, err = repo.GetListClips(ctx, list.ID, nil, 10, 0)
+	if err != nil {
+		t.Fatalf("Failed to get list clips: %v", err)
+	}
+	if len(clips) != 2 || clips[0].ID != remaining[0] || clips[1].ID != remaining[1] {
+		t.Errorf("Expected clips %v, got %v", remaining, clips)
+	}
+	if err = repo.ReorderClips(ctx, list.ID, remaining[:1]); !errors.Is(err, ErrDiscoveryListReorderMismatch) {
+		t.Errorf("Expected a mismatch for a missing clip, got %v", err)
 	}
 }
 

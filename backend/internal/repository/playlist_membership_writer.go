@@ -103,9 +103,14 @@ func (w *PlaylistMembershipWriter) Reorder(ctx context.Context, playlistID uuid.
 	}
 	var matches bool
 	if err = tx.QueryRow(ctx, `
-		SELECT COUNT(*) = $2 AND COUNT(*) = (SELECT COUNT(*) FROM playlist_items WHERE playlist_id = $1)
+		WITH members AS (
+			SELECT pi.clip_id FROM playlist_items pi
+			JOIN clips c ON pi.clip_id = c.id
+			WHERE pi.playlist_id = $1 AND c.is_removed = false
+		)
+		SELECT COUNT(*) = $2 AND COUNT(*) = (SELECT COUNT(*) FROM members)
 		FROM (SELECT DISTINCT unnest($3::uuid[]) AS clip_id) requested
-		WHERE clip_id IN (SELECT clip_id FROM playlist_items WHERE playlist_id = $1)
+		WHERE clip_id IN (SELECT clip_id FROM members)
 	`, playlistID, len(clipIDs), clipIDs).Scan(&matches); err != nil {
 		return fmt.Errorf("validate playlist reorder membership: %w", err)
 	}

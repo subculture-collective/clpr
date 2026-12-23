@@ -280,6 +280,7 @@ func (r *PlaylistRepository) ListByUserID(ctx context.Context, userID uuid.UUID,
 			) AS has_processing_clips
 		FROM playlists p
 		LEFT JOIN playlist_items pi ON p.id = pi.playlist_id
+			AND EXISTS (SELECT 1 FROM clips c WHERE c.id = pi.clip_id AND c.is_removed = false)
 		WHERE p.user_id = $1 AND p.deleted_at IS NULL
 		GROUP BY p.id, p.user_id, p.title, p.description, p.cover_url, p.visibility, p.share_token,
 		         p.view_count, p.share_count, p.like_count, p.follower_count, p.bookmark_count,
@@ -344,7 +345,7 @@ func (r *PlaylistRepository) ListByUserID(ctx context.Context, userID uuid.UUID,
 			       c.duration, c.view_count, c.created_at
 			FROM clips c
 			INNER JOIN playlist_items pi ON c.id = pi.clip_id
-			WHERE pi.playlist_id = $1
+			WHERE pi.playlist_id = $1 AND c.is_removed = false
 			ORDER BY pi.order_index ASC
 			LIMIT 4
 		`
@@ -491,7 +492,7 @@ func (r *PlaylistRepository) ListPublic(ctx context.Context, currentUserID *uuid
 			       c.duration, c.view_count, c.created_at
 			FROM clips c
 			INNER JOIN playlist_items pi ON c.id = pi.clip_id
-			WHERE pi.playlist_id = $1
+			WHERE pi.playlist_id = $1 AND c.is_removed = false
 			ORDER BY pi.order_index ASC
 			LIMIT 4
 		`
@@ -558,6 +559,7 @@ func (r *PlaylistRepository) ListBookmarkedByUser(ctx context.Context, userID uu
 		FROM playlists p
 		INNER JOIN playlist_bookmarks pb ON p.id = pb.playlist_id
 		LEFT JOIN playlist_items pi ON p.id = pi.playlist_id
+			AND EXISTS (SELECT 1 FROM clips c WHERE c.id = pi.clip_id AND c.is_removed = false)
 		WHERE pb.user_id = $1 AND p.deleted_at IS NULL
 		GROUP BY p.id, p.user_id, p.title, p.description, p.cover_url, p.visibility, p.share_token,
 		         p.view_count, p.share_count, p.like_count, p.follower_count, p.bookmark_count,
@@ -622,7 +624,7 @@ func (r *PlaylistRepository) ListBookmarkedByUser(ctx context.Context, userID uu
 			       c.duration, c.view_count, c.created_at
 			FROM clips c
 			INNER JOIN playlist_items pi ON c.id = pi.clip_id
-			WHERE pi.playlist_id = $1
+			WHERE pi.playlist_id = $1 AND c.is_removed = false
 			ORDER BY pi.order_index ASC
 			LIMIT 4
 		`
@@ -720,13 +722,15 @@ func (r *PlaylistRepository) RemoveClip(ctx context.Context, playlistID, clipID 
 	return nil
 }
 
-// GetClips retrieves clips in a playlist with pagination
+// GetClips retrieves clips in a playlist with pagination. Removed clips are left
+// out, as they are everywhere else; they come back if the clip is restored.
 func (r *PlaylistRepository) GetClips(ctx context.Context, playlistID uuid.UUID, limit, offset int) ([]models.PlaylistClipRef, int, error) {
 	// Get total count
 	countQuery := `
 		SELECT COUNT(*)
-		FROM playlist_items
-		WHERE playlist_id = $1
+		FROM playlist_items pi
+		JOIN clips c ON pi.clip_id = c.id
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
 	`
 
 	var total int
@@ -751,7 +755,7 @@ func (r *PlaylistRepository) GetClips(ctx context.Context, playlistID uuid.UUID,
 			pi.order_index
 		FROM playlist_items pi
 		JOIN clips c ON pi.clip_id = c.id
-		WHERE pi.playlist_id = $1
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
 		ORDER BY pi.order_index ASC
 		LIMIT $2 OFFSET $3
 	`
@@ -819,12 +823,13 @@ func (r *PlaylistRepository) GetClips(ctx context.Context, playlistID uuid.UUID,
 	return clips, total, nil
 }
 
-// GetClipCount returns the number of clips in a playlist
+// GetClipCount returns the number of clips GetClips can list
 func (r *PlaylistRepository) GetClipCount(ctx context.Context, playlistID uuid.UUID) (int, error) {
 	query := `
 		SELECT COUNT(*)
-		FROM playlist_items
-		WHERE playlist_id = $1
+		FROM playlist_items pi
+		JOIN clips c ON pi.clip_id = c.id
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
 	`
 
 	var count int
@@ -1359,6 +1364,7 @@ func (r *PlaylistRepository) ListFeatured(ctx context.Context, currentUserID *uu
 			) AS has_processing_clips
 		FROM featured_source p
 		LEFT JOIN playlist_items pi ON p.id = pi.playlist_id
+			AND EXISTS (SELECT 1 FROM clips c WHERE c.id = pi.clip_id AND c.is_removed = false)
 		WHERE p.latest_rank = 1
 		GROUP BY p.id, p.user_id, p.title, p.description, p.cover_url, p.visibility, p.share_token,
 		         p.view_count, p.share_count, p.like_count, p.follower_count, p.bookmark_count,
@@ -1423,7 +1429,7 @@ func (r *PlaylistRepository) ListFeatured(ctx context.Context, currentUserID *uu
 			       c.duration, c.view_count, c.created_at
 			FROM clips c
 			INNER JOIN playlist_items pi ON c.id = pi.clip_id
-			WHERE pi.playlist_id = $1
+			WHERE pi.playlist_id = $1 AND c.is_removed = false
 			ORDER BY pi.order_index ASC
 			LIMIT 4
 		`
@@ -1476,6 +1482,7 @@ func (r *PlaylistRepository) GetPlaylistOfTheDay(ctx context.Context, currentUse
 		JOIN generated_playlists gp ON gp.playlist_id = p.id
 		JOIN playlist_scripts ps ON ps.id = gp.script_id
 		LEFT JOIN playlist_items pi ON p.id = pi.playlist_id
+			AND EXISTS (SELECT 1 FROM clips c WHERE c.id = pi.clip_id AND c.is_removed = false)
 		WHERE ps.schedule = 'daily'
 		  AND ps.is_active = true
 		  AND p.visibility = 'public'
@@ -1533,7 +1540,7 @@ func (r *PlaylistRepository) GetPlaylistOfTheDay(ctx context.Context, currentUse
 		       c.duration, c.view_count, c.created_at
 		FROM clips c
 		INNER JOIN playlist_items pi ON c.id = pi.clip_id
-		WHERE pi.playlist_id = $1
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
 		ORDER BY pi.order_index ASC
 		LIMIT 4
 	`

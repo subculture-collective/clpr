@@ -883,8 +883,14 @@ func (r *DiscoveryListRepository) ReorderClips(ctx context.Context, listID uuid.
 		}
 		return fmt.Errorf("failed to lock discovery list: %w", err)
 	}
+	// Lists leave removed clips out, so a caller cannot name them.
 	var memberCount int
-	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM playlist_items WHERE playlist_id = $1", listID).Scan(&memberCount); err != nil {
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM playlist_items pi
+		INNER JOIN clips c ON pi.clip_id = c.id
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
+	`, listID).Scan(&memberCount); err != nil {
 		return fmt.Errorf("failed to count list membership: %w", err)
 	}
 	if memberCount != len(clipIDs) {
