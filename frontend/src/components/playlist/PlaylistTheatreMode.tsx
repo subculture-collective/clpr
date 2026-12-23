@@ -1,5 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { cn, formatDuration } from '@/lib/utils';
+import { useUser } from '@/hooks/useAuth';
+import { isModeratorOrAdmin } from '@/lib/roles';
 import { TheatreMode, VideoPlayer } from '@/components/video';
 import {
     Play,
@@ -67,6 +69,7 @@ export function PlaylistTheatreMode({
     commentsLabel,
     extraSidebarTab,
 }: PlaylistTheatreModeProps) {
+    const user = useUser();
     const [draggedId, setDraggedId] = useState<string | null>(null);
     const [dragOverId, setDragOverId] = useState<string | null>(null);
     const [showSidebar, setShowSidebar] = useState(true);
@@ -235,6 +238,7 @@ export function PlaylistTheatreMode({
                                 <TheatreMode
                                     title={currentClip.title}
                                     hlsUrl={currentClip.video_url}
+                                    isFile={currentClip.stream_source === 'upload'}
                                     onEnded={handleClipEnd}
                                     fit='height'
                                 />
@@ -499,6 +503,8 @@ export function PlaylistTheatreMode({
                             <div className="flex-1 overflow-y-auto">
                                 <CommentSection
                                     clipId={currentClip.id}
+                                    currentUserId={user?.id}
+                                    isAdmin={isModeratorOrAdmin(user?.role)}
                                     className="p-3"
                                 />
                             </div>

@@ -61,4 +61,17 @@ describe('OnboardingPage', () => {
         expect(completeOnboarding).not.toHaveBeenCalled();
         expect(followBroadcaster).not.toHaveBeenCalled();
     });
+    it('takes no more choices than can be saved', async () => {
+        const user = userEvent.setup();
+        listTags.mockResolvedValue({ tags: Array.from({ length: 12 }, (_, n) => ({ id: `tag-${n}`, name: `Tag ${n}`, slug: `tag-${n}` })) });
+        render(<OnboardingPage />);
+        await user.click(screen.getByRole('button', { name: /Continue/ }));
+        await user.click(screen.getByRole('button', { name: /Continue/ }));
+        await screen.findByRole('button', { name: 'Tag 0' });
+        for (let n = 0; n < 10; n += 1) await user.click(screen.getByRole('button', { name: `Tag ${n}` }));
+
+        expect(screen.getByRole('button', { name: 'Tag 10' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Tag 9' }));
+        expect(screen.getByRole('button', { name: 'Tag 10' })).toBeEnabled();
+    });
 });

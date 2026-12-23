@@ -137,7 +137,7 @@ export function QueueWidget() {
             }
             const targetIndex = queueItems.findIndex(item => item.id === targetId);
             if (targetIndex !== -1) {
-                reorderQueue.mutate({ item_id: draggedId, new_position: targetIndex });
+                reorderQueue.mutate({ item_id: draggedId, new_position: targetIndex + 1 }); // The API counts from 1
             }
             setDraggedId(null);
             setDragOverId(null);
