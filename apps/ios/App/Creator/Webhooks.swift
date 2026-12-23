@@ -93,7 +93,8 @@ extension APIClient {
     }
 
     func deliveries(of webhook: Webhook, page: Int) async throws -> Page<WebhookDelivery, Int> {
-        let found: ListEnvelope<WebhookDelivery> = try await get(
+        // Not a ListEnvelope: its meta counts pages and has no has_next.
+        let found: Envelope<[WebhookDelivery]?> = try await get(
             "webhooks/\(webhook.id.path)/deliveries", query: ["page": String(page), "limit": "20"]
         )
         return Page(items: found.data ?? [], next: found.data?.count == 20 ? page + 1 : nil)
@@ -217,6 +218,7 @@ private struct WebhookView: View {
                     Text(description).font(Theme.body).foregroundStyle(Theme.textPrimary)
                 }
                 Text(webhook.events.joined(separator: ", ")).font(Theme.body).foregroundStyle(Theme.textSecondary)
+                    .accessibilityLabel(webhook.events.map(spoken).joined(separator: ", "))
                 Text(dates).font(Theme.body).foregroundStyle(Theme.textSecondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -384,27 +386,34 @@ private struct WebhookForm: View {
                 }
             }
             Section {
-                TextField(isDiscord ? "Discord webhook URL" : "Webhook URL", text: $url)
+                FormField(isDiscord ? "Discord webhook URL" : "Webhook URL", text: $url, limit: 2048)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 32)
                 FormField("Description (optional)", text: $description, limit: 500, isLong: true)
             } footer: {
                 if isDiscord {
                     FormNote("In Discord: channel settings, Integrations, Webhooks, Copy Webhook URL.")
                 }
             }
-            Section("Events") {
+            // A row, as the system's section headers don't follow large text.
+            Section {
+                Text("Events").font(Theme.title).foregroundStyle(Theme.textPrimary).accessibilityAddTraits(.isHeader)
                 ForEach(choices, id: \.self) { event in
                     Toggle(event, isOn: Binding { chosen.contains(event) } set: { isOn in
                         if isOn { chosen.insert(event) } else { chosen.remove(event) }
                     })
                     .tint(Theme.action)
+                    .accessibilityLabel(spoken(event))
                 }
             }
         }
     }
+}
+
+/// An event's name read as words: "daily top clips" for "daily.top_clips".
+private func spoken(_ event: String) -> String {
+    event.replacing(".", with: " ").replacing("_", with: " ")
 }
 
 /// The secret that signs a webhook's requests. It can't be read again.

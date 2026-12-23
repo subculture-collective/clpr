@@ -51,18 +51,20 @@ extension XCTestCase {
     /// `grows` names texts that were seen to grow with larger text by eye. In a long scrolled
     /// form, the rows above push them away and the audit loses them. `faded` is for a screen
     /// scrolled part of the way, where text fading under the navigation bar is read by sight
-    /// but belongs to nothing.
+    /// but belongs to nothing. `types` leaves out what an earlier audit of the same screen checked.
     @MainActor func audit(
-        _ app: XCUIApplication, grows: [String] = [], faded: Bool = false,
+        _ app: XCUIApplication, types: XCUIAccessibilityAuditType = .all, grows: [String] = [], faded: Bool = false,
         file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        if let found = try? problems(in: app, grows: grows, faded: faded), found.isEmpty { return }
-        for problem in try problems(in: app, grows: grows, faded: faded) { XCTFail(problem, file: file, line: line) }
+        if let found = try? problems(in: app, types: types, grows: grows, faded: faded), found.isEmpty { return }
+        for problem in try problems(in: app, types: types, grows: grows, faded: faded) { XCTFail(problem, file: file, line: line) }
     }
 
     /// Leaves out contrast and text size on navigation bar buttons: those are the system's own
     /// glass, which fails both with white text.
-    @MainActor private func problems(in app: XCUIApplication, grows: [String], faded: Bool) throws -> [String] {
+    @MainActor private func problems(
+        in app: XCUIApplication, types: XCUIAccessibilityAuditType, grows: [String], faded: Bool
+    ) throws -> [String] {
         var found: [String] = []
         let keyboard = [app.otherElements["Typing Predictions"], app.keyboards.firstMatch]
             .filter(\.exists).map(\.frame.minY).min()
@@ -70,7 +72,7 @@ extension XCTestCase {
         let bottom = keyboard ?? app.frame.height
         // Where the keyboard, the tab bar or the screen's edge starts to cover what is under it.
         let covered = min(bottom, tabBar.exists ? tabBar.frame.minY : .infinity, app.frame.height - 34)
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: types) { issue in
             let element = issue.element
             // The keyboard's own keys.
             if let element, let keyboard, element.frame.minY >= keyboard - 1 { return true }
@@ -97,6 +99,8 @@ extension XCTestCase {
             if issue.auditType == .textClipped, let element, app.buttons.allElementsBoundByIndex.contains(where: {
                 $0.label.hasSuffix(", \(element.label)") && $0.frame.contains(element.frame)
             }) { return true }
+            // A web address is its own name.
+            if element?.label.hasPrefix("https://") == true, issue.auditType == .sufficientElementDescription { return true }
             // A one-line field scrolls sideways when its text doesn't fit.
             if element?.elementType == .textField, issue.auditType == .textClipped { return true }
             let place = element.map { "\($0.label) (type \($0.elementType.rawValue), \($0.frame))" }
