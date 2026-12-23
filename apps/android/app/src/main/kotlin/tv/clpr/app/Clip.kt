@@ -27,7 +27,11 @@ data class Clip(
     /** 1 or -1 when the person signed in has voted. */
     val userVote: Int? = null,
     val isFavorited: Boolean? = null,
-)
+    val submittedBy: Submitter? = null,
+) {
+    @Serializable
+    data class Submitter(val username: String, val displayName: String)
+}
 
 @Serializable
 class ClipResponse(val data: List<Clip>, val meta: PageMeta)

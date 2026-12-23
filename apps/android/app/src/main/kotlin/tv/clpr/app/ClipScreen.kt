@@ -95,6 +95,14 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text(clip.statsText, color = Theme.textTertiary, style = Theme.data)
         Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
+        clip.submittedBy?.let {
+            Text(
+                "Submitted by ${it.displayName}",
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.open(UserRoute(it.username)) }
+                    .heightIn(min = 48.dp).wrapContentHeight(),
+                Theme.link, style = Theme.body,
+            )
+        }
         ClipActions(clip, model::update)
         SecondaryButton(clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments") {
             nav.open(CommentsRoute(clip.id))

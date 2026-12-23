@@ -19,6 +19,7 @@ struct CLPRApp: App {
 
 struct RootView: View {
     @Environment(Session.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var session = session
@@ -28,7 +29,7 @@ struct RootView: View {
             Tab("Browse", systemImage: "square.grid.2x2") { BrowseView(api: api) }
             Tab("Library", systemImage: "rectangle.stack") { LibraryView(api: api) }
             Tab("Search", systemImage: "magnifyingglass") { SearchView(api: api) }
-            Tab("You", systemImage: "person.crop.circle") { YouView() }
+            Tab("You", systemImage: "person.crop.circle") { YouView() }.badge(session.unread)
         }
         .id(session.generation)
         .overlay(alignment: .bottom) { NoticeView() }
@@ -36,5 +37,8 @@ struct RootView: View {
         .tint(Theme.link)
         .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
         .sheet(item: $session.clipToAdd) { AddToPlaylistView(clip: $0, api: api) }
+        // Signing in and coming back to the app both ask again.
+        .task(id: session.account?.id) { await session.refreshUnread() }
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await session.refreshUnread() } } }
     }
 }

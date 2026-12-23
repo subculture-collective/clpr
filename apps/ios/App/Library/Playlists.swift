@@ -57,6 +57,7 @@ struct Person: Decodable, Identifiable, Hashable, Sendable {
     let username: String
     let displayName: String
     let avatarUrl: URL?
+    var bio: String?
 }
 
 /// What someone fills in about a playlist.
