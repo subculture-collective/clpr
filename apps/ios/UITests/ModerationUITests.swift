@@ -616,10 +616,13 @@ extension LiveUITests {
         return app
     }
 
+    /// Searches for a seeded clip, as the feed's order differs between accounts and visits.
     private func openComments(_ app: XCUIApplication) {
-        app.tabBars.buttons["Clips"].tap()
-        if !app.item("Number 1, ").waitForExistence(timeout: 5) { app.tabBars.buttons["Clips"].tap() }
-        tap(app.item("Number 1, "))
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("Sample from YouTube\n")
+        tap(app.item("Sample from YouTube, Blender"))
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comments")).firstMatch)
     }
 
