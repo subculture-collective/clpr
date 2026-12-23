@@ -17,8 +17,22 @@ import { searchApi } from '../../lib/search-api';
 import { useToast } from '../../context/ToastContext';
 import type { Clip } from '../../types/clip';
 
-// Constants
 const MAX_CLIPS_PER_LIST = 200;
+// The API refuses to send more at once.
+const CLIPS_PER_REQUEST = 100;
+
+async function loadListClips(id: string): Promise<Clip[]> {
+  const clips: Clip[] = [];
+  while (clips.length < MAX_CLIPS_PER_LIST) {
+    const page = await discoveryListApi.getDiscoveryListClips(id, {
+      limit: CLIPS_PER_REQUEST,
+      offset: clips.length,
+    });
+    clips.push(...page.clips);
+    if (!page.has_more || page.clips.length === 0) break;
+  }
+  return clips;
+}
 
 export function AdminDiscoveryListFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,9 +59,9 @@ export function AdminDiscoveryListFormPage() {
   });
 
   // Fetch clips for the list if editing
-  const { data: listClipsData, isLoading: isLoadingClips } = useQuery({
+  const { data: listClips, isLoading: isLoadingClips } = useQuery({
     queryKey: ['admin', 'discovery-list-clips', id],
-    queryFn: () => discoveryListApi.getDiscoveryListClips(id!, { limit: MAX_CLIPS_PER_LIST }),
+    queryFn: () => loadListClips(id!),
     enabled: isEditing,
   });
 
@@ -70,12 +84,12 @@ export function AdminDiscoveryListFormPage() {
   }, [existingList]);
 
   useEffect(() => {
-    if (listClipsData?.clips) {
+    if (listClips) {
       queueMicrotask(() => {
-        setClips(listClipsData.clips);
+        setClips(listClips);
       });
     }
-  }, [listClipsData]);
+  }, [listClips]);
 
   // Create mutation
   const createMutation = useMutation({
