@@ -91,6 +91,18 @@ type ClipWithUserData struct {
 	SubmittedBy   *models.ClipSubmitterInfo `json:"submitted_by,omitempty"`
 }
 
+// MarshalJSON sends the reactions too; the one from Clip would leave them out.
+func (c ClipWithUserData) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		models.ClipWire
+		UserVote      *int16                    `json:"user_vote,omitempty"`
+		IsFavorited   bool                      `json:"is_favorited"`
+		UpvoteCount   int                       `json:"upvote_count"`
+		DownvoteCount int                       `json:"downvote_count"`
+		SubmittedBy   *models.ClipSubmitterInfo `json:"submitted_by,omitempty"`
+	}{c.Clip.Wire(), c.UserVote, c.IsFavorited, c.UpvoteCount, c.DownvoteCount, c.SubmittedBy})
+}
+
 // buildWatchProgressInfo creates a WatchProgressInfo from resume position data
 func (s *ClipService) buildWatchProgressInfo(progressSeconds int, completed bool, duration *float64) *models.WatchProgressInfo {
 	if progressSeconds <= 0 {

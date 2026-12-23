@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -309,6 +310,17 @@ type ClipWithUserContext struct {
 	IsFavorited   bool   `json:"is_favorited"`
 	UpvoteCount   int    `json:"upvote_count"`
 	DownvoteCount int    `json:"downvote_count"`
+}
+
+// MarshalJSON sends the reactions too; the one from Clip would leave them out.
+func (c ClipWithUserContext) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		models.ClipWire
+		UserVote      *int16 `json:"user_vote,omitempty"`
+		IsFavorited   bool   `json:"is_favorited"`
+		UpvoteCount   int    `json:"upvote_count"`
+		DownvoteCount int    `json:"downvote_count"`
+	}{c.Clip.Wire(), c.UserVote, c.IsFavorited, c.UpvoteCount, c.DownvoteCount})
 }
 
 // GetFilteredClipsWithUserData retrieves clips with comprehensive filtering and user-specific data

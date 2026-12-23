@@ -27,7 +27,10 @@
       "source_platform": "twitch",
       "duration_verified": false,
       "twitch_category_id": "fixture-category",
-      "twitch_category_name": "Fixture category"
+      "twitch_category_name": "Fixture category",
+      "is_favorited": false,
+      "upvote_count": 0,
+      "downvote_count": 0
     }
   ],
   "meta": {
