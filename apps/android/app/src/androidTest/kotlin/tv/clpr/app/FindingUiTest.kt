@@ -24,7 +24,7 @@ class FindingUiTest : UiTest() {
         val found = fixture("search-populated").replace(
             "\"creators\": []",
             """"creators": [{"id": "00000000-0000-4000-8000-000000000005", "username": "fixture-fan",
-                "display_name": "Fixture fan", "karma_points": 3}]""",
+                "display_name": "Fixture fan", "karma_points": 3, "bio": "Clips speedruns."}]""",
         )
         val api = launch(
             listOf(
