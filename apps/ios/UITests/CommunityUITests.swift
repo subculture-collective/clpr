@@ -81,6 +81,8 @@ final class CommunityUITests: XCTestCase {
         tap(app.buttons["Open clip page"])
         XCTAssertTrue(app.buttons["Open clip page"].waitForNonExistence(timeout: 10), "No clip page")
         capture("clip page from playback")
+        tap(app.buttons["Comments"])
+        XCTAssertTrue(app.staticTexts["No comments yet"].waitForExistence(timeout: 10), "No comments from the clip page")
     }
 
     /// Your own scores, a comment with formatting and a draft, unread notifications and recent submissions.

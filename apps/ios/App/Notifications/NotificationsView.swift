@@ -33,7 +33,7 @@ struct NotificationsView: View {
                 Label("Preferences", systemImage: "gearshape")
             }
         }
-        .navigationDestination(item: $opened) { AppLinkView(link: $0, api: session.api) }
+        .screen(item: $opened) { AppLinkView(link: $0, api: session.api) }
         .alert("Delete this notification?", isPresented: isDeleting, presenting: deleting) { item in
             Button("Delete", role: .destructive) { delete(item) }
             Button("Cancel", role: .cancel) {}

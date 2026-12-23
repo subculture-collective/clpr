@@ -146,7 +146,7 @@ struct WebhooksView: View {
                     }
                 }
             }
-            .navigationDestination(item: $opened) { webhook in
+            .screen(item: $opened) { webhook in
                 WebhookView(webhook: webhook, api: api, events: contents.events) { version += 1 }
             }
         }

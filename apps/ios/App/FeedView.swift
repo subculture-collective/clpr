@@ -6,7 +6,7 @@ struct FeedView: View {
     @State private var isFiltering = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             VStack(spacing: 0) {
                 Picker("Feed", selection: $choice.scope) {
                     ForEach(FeedChoice.Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }

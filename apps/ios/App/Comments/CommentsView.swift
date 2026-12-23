@@ -49,7 +49,7 @@ struct CommentsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar { if root == nil { sortMenu } }
-            .navigationDestination(item: $thread) { CommentsView(model: model, root: $0) }
+            .screen(item: $thread) { CommentsView(model: model, root: $0) }
             .sheet(item: $report) { ReportSheet(target: $0) }
             .alert(
                 "\(verb(for: deleting)) this comment?", isPresented: presence(of: $deleting), presenting: deleting

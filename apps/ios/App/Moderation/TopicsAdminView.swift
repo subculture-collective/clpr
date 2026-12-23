@@ -63,7 +63,7 @@ struct TopicsAdminView: View {
             ClipPicker(heading: "Choose clip", api: api) { correcting = $0 }
         }
         .sheet(item: $correcting) { ClipTopicsForm(api: api, clip: $0) }
-        .navigationDestination(item: $opened) { TopicAdminView(api: api, topic: $0) }
+        .screen(item: $opened) { TopicAdminView(api: api, topic: $0) }
     }
 }
 

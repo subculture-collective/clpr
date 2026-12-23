@@ -25,13 +25,12 @@ struct QueueView: View {
                 }
         }
         .navigationTitle("Queue")
-        .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
+        .screen(item: $playback) { PlaybackView(playback: $0, api: api) }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Empty your queue?", isPresented: $asksToClear, titleVisibility: .visible) {
             Button("Empty queue", role: .destructive) { clear() }
         }
-        // The new playlist opens in a sheet, as a link does. A screen opened with
-        // `navigationDestination(item:)` ignores the value links inside it, so its clips wouldn't open.
+        // The new playlist opens in a sheet, as a link does.
         .sheet(isPresented: $isSaving, onDismiss: openSaved) {
             NavigationStack { SaveQueueForm(save: convert) }
         }

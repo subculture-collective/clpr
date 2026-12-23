@@ -41,8 +41,8 @@ struct PlaylistView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { ClipCollectionView(collection: $0, api: api) }
-        .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
+        .screen(item: $opened) { ClipCollectionView(collection: $0, api: api) }
+        .screen(item: $playback) { PlaybackView(playback: $0, api: api) }
         // Not after each removal: loading again would undo one that is still on its way.
         .onDisappear {
             if hasRemovedClips { session.changed(.playlists) }

@@ -42,8 +42,6 @@ struct PlaybackView: View {
     @State private var isPaused = false
     @State private var isShuffled = false
     @State private var loops = false
-    @State private var comments: CommentsRoute?
-    @State private var openedClip: Clip?
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
 
@@ -77,9 +75,6 @@ struct PlaybackView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        // Not links with values: this screen ignores those when it was opened as an item, as "Play all" does.
-        .navigationDestination(item: $comments) { CommentsScreen(clipID: $0.clipID, api: api) }
-        .navigationDestination(item: $openedClip) { ClipDetailView(id: $0.id, clip: $0, api: api) }
         .task(id: countdown) { await count(countdown) }
         .task(id: clip.id) {
             // Lists leave out the person's own vote.
@@ -190,11 +185,11 @@ struct PlaybackView: View {
                     Text(status(isRunning: isRunning)).font(Theme.body).foregroundStyle(Theme.textSecondary)
                 }
                 ClipActions(clip: $entries[index].clip)
-                Button(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments") {
-                    comments = CommentsRoute(clipID: clip.id)
+                NavigationLink(value: CommentsRoute(clipID: clip.id)) {
+                    Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
                 }
                 .buttonStyle(.secondary)
-                Button("Open clip page") { openedClip = clip }.buttonStyle(.secondary)
+                NavigationLink("Open clip page", value: clip).buttonStyle(.secondary)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

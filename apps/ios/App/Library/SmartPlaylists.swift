@@ -138,7 +138,7 @@ struct SmartPlaylistsView: View {
                 opened = made
             }
         }
-        .navigationDestination(item: $opened) { SmartPlaylistView(id: $0.id, name: $0.name, api: api, owner: owner) }
+        .screen(item: $opened) { SmartPlaylistView(id: $0.id, name: $0.name, api: api, owner: owner) }
     }
 
     /// Admins' scripts say which strategy they follow.
@@ -198,7 +198,7 @@ struct SmartPlaylistView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { ClipCollectionView(collection: $0, api: api) }
+        .screen(item: $opened) { ClipCollectionView(collection: $0, api: api) }
     }
 
     private func details(_ found: SmartPlaylist) -> some View {
