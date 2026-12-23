@@ -215,7 +215,7 @@ private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         found.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.textPrimary, style = Theme.body) }
         for ((name, value) in listOf(
-            "Clips" to found.summary,
+            "Which clips" to found.summary,
             "New playlist" to found.timing,
             "Who can see it" to found.visibility.title,
             "Kept for" to count(found.retentionDays, "day"),
@@ -270,7 +270,7 @@ private fun SmartPlaylistForm(
         FormField("Name", name, { name = it }, limit = 100)
         FormField("Description (optional)", description, { description = it }, limit = 500, isLong = true)
         FormHeading("What goes in")
-        ChoiceRow("Clips", SmartPlaylist.Sort.entries, sort, SmartPlaylist.Sort::title) { sort = it }
+        ChoiceRow("Which clips", SmartPlaylist.Sort.entries, sort, SmartPlaylist.Sort::title) { sort = it }
         ChoiceRow("From", SmartPlaylist.Timeframe.entries, timeframe, SmartPlaylist.Timeframe::title) { timeframe = it }
         ChoiceRow("How many", withCurrent(listOf(10, 20, 30, 50, 100), initial.clipLimit), clipLimit, Int::toString) { clipLimit = it }
         FormHeading("When")

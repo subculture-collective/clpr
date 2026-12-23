@@ -18,7 +18,7 @@ final class SubmitUITests: XCTestCase {
 
     func testSubmitsAClipAndListsIt() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET submissions/check/Fixture", 200, #"{"success": true, "exists": false, "can_be_claimed": false}"#),
             Stub("GET submissions/metadata", 200, preview),
@@ -59,7 +59,7 @@ final class SubmitUITests: XCTestCase {
 
     func testKeepsTheDraftAndSaysWhyItWasRefused() throws {
         let stubs = try [
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("POST submissions", 400, #"{"success": false, "error": "Your account has been banned and cannot submit clips."}"#),
         ]

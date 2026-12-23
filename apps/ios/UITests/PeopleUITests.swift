@@ -16,7 +16,7 @@ final class PeopleUITests: XCTestCase {
             of: #""title":"#, with: #""submitted_by": {"username": "friend", "display_name": "Friend"}, "title":"#
         )
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET clips/\(clip)", 200, detail),
             Stub("GET clips/\(clip)/topics", 200, fixture("clip-topics")),
             Stub("GET auth/me", 200, Accounts.viewer),
@@ -69,7 +69,7 @@ final class PeopleUITests: XCTestCase {
 
     func testOpensAndEditsYourOwnProfile() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET users/by-username/viewer", 200, profile(viewer, "viewer", "Fixture viewer", bio: "Old words.")),
             Stub("GET users/by-username/viewer", 200, profile(viewer, "viewer", "Fixture viewer", bio: "New words.")),
@@ -118,7 +118,7 @@ final class PeopleUITests: XCTestCase {
 
     func testReadsNotificationsAndChangesPreferences() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET notifications/count", 200, #"{"unread_count": 2}"#),
             Stub("GET notifications", 200, """
