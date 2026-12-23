@@ -74,7 +74,6 @@ extension APIClient {
 struct LeaderboardsView: View {
     let api: APIClient
     @State private var board = Board.karma
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,7 +99,7 @@ struct LeaderboardsView: View {
         if let id = entry.broadcasterID {
             NavigationLink(value: ClipCollection(title: entry.name, source: .creator(id: id))) { link }
         } else if let username = entry.username {
-            Button { openURL(SearchPerson.profileURL(username)) } label: { link }
+            NavigationLink(value: UserRoute(username: username)) { link }
         }
     }
 }

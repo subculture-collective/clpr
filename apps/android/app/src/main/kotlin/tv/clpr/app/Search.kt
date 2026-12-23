@@ -1,7 +1,6 @@
 package tv.clpr.app
 
 import android.content.SharedPreferences
-import android.net.Uri
 import androidx.annotation.Keep
 import androidx.core.content.edit
 import kotlin.time.Clock
@@ -186,9 +185,6 @@ suspend fun ApiClient.trendingSearches(): List<String> =
 suspend fun ApiClient.searchHistory(): List<String> =
     get<HistoryResponse>("search/history", "limit" to "20").searchHistory.orEmpty()
         .map { it.query }.distinct().take(10)
-
-/** A person's page on the website. */
-fun profileUrl(username: String) = "https://clpr.tv/user/${Uri.encode(username)}"
 
 fun SharedPreferences.savedSearches(): List<SearchRequest> {
     val text = getString("saved", null) ?: return emptyList()

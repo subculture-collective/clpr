@@ -23,7 +23,8 @@ extension StubbedTests { @Suite @MainActor struct PeopleTests {
         ("/clips/00000000-0000-4000-8000-000000000001#comment-2", "clip"),
         ("/user/friend", "user friend"),
         ("/profile", "user viewer"),
-        ("/submissions", "web https://clpr.tv/submissions"),
+        ("/submissions", "submissions"),
+        ("/docs", "web https://clpr.tv/docs"),
         ("https://example.com/a", "web https://example.com/a"),
         ("//example.com/a", "nowhere"),
         ("javascript:alert(1)", "nowhere"),
@@ -32,6 +33,7 @@ extension StubbedTests { @Suite @MainActor struct PeopleTests {
         let found = switch item(link).destination(ownUsername: "viewer") {
         case .clip: "clip"
         case .user(let name): "user \(name)"
+        case .submissions: "submissions"
         case .web(let url): "web \(url.absoluteString)"
         case nil: "nowhere"
         }

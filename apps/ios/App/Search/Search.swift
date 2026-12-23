@@ -124,11 +124,6 @@ struct SearchPerson: Decodable, Sendable {
     let username: String
     let displayName: String
     let karmaPoints: Int
-
-    var profileURL: URL { Self.profileURL(username) }
-
-    /// An account's page on the website.
-    static func profileURL(_ username: String) -> URL { URL(string: "https://clpr.tv/user")!.appending(path: username) }
 }
 
 /// A Twitch category. `id` is Twitch's identifier.

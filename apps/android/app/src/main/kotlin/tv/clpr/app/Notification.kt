@@ -20,27 +20,18 @@ data class InboxItem(
     /** Where tapping it leads. [ownUsername] is who it was sent to. */
     fun destination(ownUsername: String): Destination? {
         val link = link ?: return null
-        if (link.startsWith("https://")) return Destination.Web(link)
-        if (!link.startsWith("/") || link.startsWith("//")) return null
-        val parts = link.split('/', '?', '#').filter(String::isNotEmpty)
-        val kind = parts.firstOrNull()
-        val name = parts.getOrNull(1)
-        return when {
-            (kind == "clip" || kind == "clips") && name != null && identifier.matches(name) -> Destination.Clip(name)
-            kind == "user" && name != null -> Destination.User(name)
-            kind == "profile" && name == null -> Destination.User(ownUsername)
-            else -> Destination.Web("https://clpr.tv$link")
+        if (link == "/profile") return Destination.Screen(UserRoute(ownUsername))
+        val url = when {
+            link.startsWith("https://") -> link
+            link.startsWith("/") && !link.startsWith("//") -> "https://clpr.tv$link"
+            else -> return null
         }
+        return routeFor(url)?.let(Destination::Screen) ?: Destination.Web(url)
     }
 
     sealed interface Destination {
-        data class Clip(val id: String) : Destination
-        data class User(val username: String) : Destination
+        data class Screen(val route: Any) : Destination
         data class Web(val url: String) : Destination
-    }
-
-    private companion object {
-        val identifier = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
     }
 }
 

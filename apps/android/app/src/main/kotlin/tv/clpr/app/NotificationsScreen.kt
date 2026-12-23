@@ -83,8 +83,7 @@ fun NotificationsScreen(nav: Navigator, onPreferences: () -> Unit) {
     fun open(item: InboxItem) {
         markRead(item)
         when (val found = item.destination(session.account?.username.orEmpty())) {
-            is InboxItem.Destination.Clip -> nav.open(ClipRoute(found.id))
-            is InboxItem.Destination.User -> nav.open(UserRoute(found.username))
+            is InboxItem.Destination.Screen -> nav.open(found.route)
             is InboxItem.Destination.Web -> uriHandler.openUri(found.url)
             null -> {}
         }

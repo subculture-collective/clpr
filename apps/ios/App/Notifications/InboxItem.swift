@@ -23,6 +23,7 @@ struct InboxItem: Decodable, Identifiable, Sendable {
         }
         if parts.count >= 2, parts[0] == "user" { return .user(parts[1]) }
         if parts == ["profile"] { return .user(ownUsername) }
+        if parts == ["submissions"] { return .submissions }
         return URL(string: String(link.dropFirst()), relativeTo: Website.home).map { .web($0.absoluteURL) }
     }
 
@@ -45,7 +46,7 @@ struct InboxItem: Decodable, Identifiable, Sendable {
 }
 
 enum InboxDestination: Hashable {
-    case clip(UUID), user(String), web(URL)
+    case clip(UUID), user(String), submissions, web(URL)
 }
 
 enum InboxFilter: String, CaseIterable, Identifiable {
