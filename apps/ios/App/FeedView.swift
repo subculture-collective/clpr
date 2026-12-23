@@ -14,13 +14,3 @@ struct FeedView: View {
         }
     }
 }
-
-extension View {
-    /// The screens that every tab can open.
-    func destinations(api: APIClient) -> some View {
-        navigationDestination(for: Clip.self) { ClipDetailView(id: $0.id, clip: $0, api: api) }
-            .navigationDestination(for: CountdownClip.self) { ClipDetailView(id: $0.clipId, clip: nil, api: api) }
-            .navigationDestination(for: ClipCollection.self) { ClipCollectionView(collection: $0, api: api) }
-            .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
-    }
-}

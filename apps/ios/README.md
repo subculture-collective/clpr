@@ -2,8 +2,8 @@
 
 SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
 API, searches clips by text or by what was said in them, lets you browse by
-countdown, playlist, creator, category and topic, and plays clips in Twitch's own player,
-without an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
+countdown, playlist, creator, category and topic, and plays clips in Twitch's own player.
+None of that needs an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
 ## Build and test
@@ -25,8 +25,25 @@ To work in Xcode, run `xcodegen generate` in this folder and open
 `CLPR.xcodeproj`. The project file is generated, so change `project.yml` instead.
 
 `CLPR_API_BASE_URL` in `project.yml` sets the API address; the default is
-production, and the app only sends GET requests. Tests read the shared responses in
+production. Tests read the shared responses in
 [`docs/openapi/mobile`](../../docs/openapi/mobile/index.md).
+
+Don't try features that need an account against production. `scripts/mobile-backend.sh up`
+starts a disposable API with made-up accounts and real public clips, and prints how to
+reach it. In a debug build that uses it, the sign-in screen offers Use a test account.
+`LiveUITests` runs against it when `TEST_RUNNER_CLPR_LIVE` is `local`.
+
+## Accounts
+
+`Session` says who is signed in. Wrap anything that needs an account in
+`session.perform`: it asks people to sign in first and then carries on.
+`APIClient` adds the access token and refreshes it; `Credentials` keeps the
+tokens in the Keychain, on this device only. [Sign-in for the native
+apps](../../docs/product/native-sign-in.md) describes the exchange.
+
+Released builds sign in through the system's browser, which can only return to an
+app with associated domains. That needs a paid Apple membership, so debug
+builds show Twitch's page inside the app instead.
 
 ## Playback
 
@@ -37,8 +54,7 @@ also has a Watch on Twitch link.
 
 ## Help, reports and privacy
 
-Contact, privacy and Report this clip open pages on clpr.tv, so the app itself
-collects no contact details. If the app starts sending something new, update
+Contact, privacy and Report this clip open pages on clpr.tv. If the app starts sending something new, update
 `HelpView`, `PrivacyInfo.xcprivacy` and the website's privacy page together.
 
 ## Signing

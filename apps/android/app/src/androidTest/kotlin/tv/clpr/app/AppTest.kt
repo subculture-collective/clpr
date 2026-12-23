@@ -3,12 +3,9 @@ package tv.clpr.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.FontScale
-import androidx.compose.ui.test.ForcedSize
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -17,8 +14,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.accessibility.disableAccessibilityChecks
-import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -30,38 +25,23 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.then
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
-import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
-class AppTest {
-    @get:Rule
-    val rule = createComposeRule()
-
+class AppTest : UiTest() {
     private val fixtureClip = "Native contract fixture, Fixture channel, Fixture category, 42 views"
     private val firstPage = fixture("clips-populated").replace("\"has_next\": false", "\"has_next\": true")
     private val secondPage = fixture("clips-populated")
         .replace("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002")
         .replace("Native contract fixture", "Second page")
-
-    /** Contrast is only checked with screenshots, which are off by default. */
-    @Before
-    fun setUp() = rule.enableAccessibilityChecks(
-        AccessibilityValidator().setRunChecksFromRootView(true).setCaptureScreenshots(true)
-            .setThrowExceptionFor(AccessibilityCheckResultType.WARNING),
-    )
 
     @Test
     fun showsClips() {
@@ -268,7 +248,7 @@ class AppTest {
         // The feed and the clip load at once in either order, so every request gets the same answer.
         val opened = mutableListOf<String>()
         val api = StubApi(0 to "")
-        rule.setContent { ClprApp(api.client, link) { link?.let(opened::add); link = null } }
+        rule.setContent { ClprApp(remember { Session(api.client) }, link) { link?.let(opened::add); link = null } }
         waitFor(hasText("Clip") and isHeading())
         // The same link again changes nothing, and an address the app doesn't know is ignored.
         for (next in listOf(clip, "https://clpr.tv/admin", playlist)) {
@@ -287,7 +267,7 @@ class AppTest {
     fun aLinkedPlaylistShowsItsNameUnlessItIsPrivate() {
         val link = "https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
         var answer by mutableStateOf(StubApi(200 to fixture("playlist-populated")))
-        rule.setContent { key(answer) { ClprApp(answer.client, link) } }
+        rule.setContent { key(answer) { ClprApp(remember { Session(answer.client) }, link) } }
         waitFor(hasText("Public fixture playlist") and isHeading())
         waitFor(hasContentDescription(fixtureClip))
         answer = StubApi(404 to fixture("playlist-private-or-missing"))
@@ -308,7 +288,7 @@ class AppTest {
     @Test
     fun showsTheLiveFeed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
-        rule.setContent { ClprApp(ApiClient.live()) }
+        rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         waitFor(hasContentDescription("Number 1, ", substring = true), 30_000)
         rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Loading more clips"))
         waitFor(hasContentDescription("Number 26, ", substring = true), 30_000)
@@ -322,7 +302,7 @@ class AppTest {
     @Test
     fun searchesLive() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
-        rule.setContent { ClprApp(ApiClient.live()) }
+        rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         openTab("Search")
         rule.onNodeWithText("Said in clip").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("okay")
@@ -334,7 +314,7 @@ class AppTest {
     @Test
     fun browsesLive() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
-        rule.setContent { ClprApp(ApiClient.live()) }
+        rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         for (section in BrowseSection.entries) {
             openTab("Browse")
             openRow(section.title)
@@ -348,32 +328,12 @@ class AppTest {
     }
 
     private fun browse(section: String) {
-        openTab("Browse")
+        openTab(if (section == "Help and privacy") "You" else "Browse")
         openRow(section)
     }
-
-    private fun openRow(title: String) {
-        val row = hasContentDescription("$title, ", substring = true)
-        waitFor(row)
-        rule.onNode(row).performScrollTo().performClick()
-    }
-
-    private fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()
 
     private fun openFixtureClip() {
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
         rule.onNodeWithContentDescription("Number 1, $fixtureClip").performClick()
     }
-
-    private fun launch(vararg responses: Pair<Int, String>, fontScale: Float = 1f, size: DpSize? = null): StubApi {
-        val api = StubApi(*responses)
-        rule.setContent {
-            val sized = size?.let { DeviceConfigurationOverride.ForcedSize(it) } ?: DeviceConfigurationOverride { it() }
-            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale) then sized) { ClprApp(api.client) }
-        }
-        return api
-    }
-
-    private fun waitFor(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) =
-        rule.waitUntilAtLeastOneExists(matcher, timeoutMillis)
 }

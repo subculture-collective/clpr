@@ -46,10 +46,13 @@ class ApiClientTest {
     fun reportsBothErrorShapes() {
         assertEquals(ApiError.RateLimited(60), failure(429, fixture("search-rate-limited")))
         assertEquals(
-            ApiError.Server(400, "Invalid submitted_by_user_id: must be a valid UUID"),
+            ApiError.Server(400, "Invalid submitted_by_user_id: must be a valid UUID", "INVALID_UUID"),
             failure(400, fixture("clips-invalid-query")),
         )
-        assertEquals(ApiError.Server(404, "Clip not found or has been removed"), failure(404, fixture("clip-removed")))
+        assertEquals(
+            ApiError.Server(404, "Clip not found or has been removed", "CLIP_NOT_FOUND"),
+            failure(404, fixture("clip-removed")),
+        )
         assertEquals(ApiError.Server(502, null), failure(502, "<html>"))
     }
 

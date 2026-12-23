@@ -135,7 +135,7 @@ final class FeedUITests: XCTestCase {
 
     func testExplainsHelpAndPrivacy() throws {
         let app = try launch([(200, fixture("clips-populated"))])
-        browse("Help and privacy", in: app)
+        browse("Help and privacy", in: app, tab: "You")
         XCTAssertTrue(app.staticTexts["What this app sends"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Open the contact form"].exists || app.links["Open the contact form"].exists)
         XCTAssertTrue(app.buttons["Read the privacy policy"].exists || app.links["Read the privacy policy"].exists)
@@ -164,7 +164,7 @@ final class FeedUITests: XCTestCase {
         capture("large detail end")
         app.navigationBars.buttons.firstMatch.tap()
         for section in ["Creators", "Categories", "Topics", "Playlists", "Help and privacy"] {
-            browse(section, in: app)
+            browse(section, in: app, tab: section == "Help and privacy" ? "You" : "Browse")
             XCTAssertTrue(app.navigationBars[section].waitForExistence(timeout: 10), section)
             if section == "Playlists" { XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 10)) }
             capture("large \(section)")
@@ -200,8 +200,8 @@ final class FeedUITests: XCTestCase {
         }
     }
 
-    private func browse(_ section: String, in app: XCUIApplication) {
-        let tab = app.tabBars.buttons["Browse"]
+    private func browse(_ section: String, in app: XCUIApplication, tab name: String = "Browse") {
+        let tab = app.tabBars.buttons[name]
         XCTAssertTrue(tab.waitForExistence(timeout: 20))
         tab.tap()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", section + ", ")).firstMatch
@@ -349,17 +349,5 @@ final class FeedUITests: XCTestCase {
 
     private func clip(containing text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    }
-
-    private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    private func fixture(_ name: String) throws -> String {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
-        return try String(contentsOf: url, encoding: .utf8)
     }
 }

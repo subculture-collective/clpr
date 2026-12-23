@@ -32,10 +32,6 @@ struct BrowseView: View {
                             .buttonStyle(.plain)
                         Rectangle().fill(Theme.border).frame(height: 1)
                     }
-                    NavigationLink { HelpView() } label: {
-                        LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")
-                    }
-                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

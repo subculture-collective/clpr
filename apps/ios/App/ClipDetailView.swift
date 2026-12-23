@@ -57,7 +57,7 @@ struct ClipDetailView: View {
             error = nil
             do {
                 clip = try await api.clip(id: id)
-            } catch APIError.server(status: 404, _) {
+            } catch APIError.server(status: 404, _, _) {
                 isRemoved = true
                 return
             } catch is CancellationError {

@@ -87,6 +87,7 @@ val ApiError.isMissing get() = this is ApiError.Server && status == 404
 fun ApiError.title(items: String) = when {
     isMissing -> "Page unavailable"
     this is ApiError.Offline -> "You're offline"
+    this is ApiError.SignedOut -> "You're signed out"
     this is ApiError.RateLimited -> "Too many requests"
     else -> "${items.replaceFirstChar(Char::uppercase)} are unavailable"
 }
@@ -95,6 +96,7 @@ val ApiError.advice
     get() = when {
         isMissing -> "It was removed or is no longer public."
         this is ApiError.Offline -> "Check your connection and try again."
+        this is ApiError.SignedOut -> "Sign in from the You tab and try again."
         this is ApiError.RateLimited && retryAfter != null -> "Try again in $retryAfter seconds."
         else -> "Try again in a moment."
     }

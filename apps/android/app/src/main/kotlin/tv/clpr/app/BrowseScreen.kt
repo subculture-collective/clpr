@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Keep
@@ -20,13 +19,12 @@ enum class BrowseSection(val title: String, val summary: String) {
 }
 
 @Composable
-fun BrowseScreen(onOpen: (BrowseSection) -> Unit, onHelp: () -> Unit) = Screen("Browse") { modifier ->
+fun BrowseScreen(onOpen: (BrowseSection) -> Unit) = Screen("Browse") { modifier ->
     Column(modifier.verticalScroll(rememberScrollState())) {
         BrowseSection.entries.forEach { section ->
             LinkRow(section.title, section.summary) { onOpen(section) }
             HorizontalDivider(color = Theme.border)
         }
-        LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
     }
 }
 

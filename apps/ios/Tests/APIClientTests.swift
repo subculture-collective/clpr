@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import CLPR
 
-@Suite(.serialized)
-struct APIClientTests {
+extension StubbedTests { @Suite struct APIClientTests {
     @Test func decodesTheSharedClipFixture() async throws {
         let page = try await client(200, fixture("clips-populated")).clips(page: 1)
         let clip = try #require(page.items.first)
@@ -25,7 +24,7 @@ struct APIClientTests {
     }
 
     @Test func reportsARemovedClip() async throws {
-        await #expect(throws: APIError.server(status: 404, message: "Clip not found or has been removed")) {
+        await #expect(throws: APIError.server(status: 404, message: "Clip not found or has been removed", code: "CLIP_NOT_FOUND")) {
             try await client(404, fixture("clip-removed")).clip(id: UUID())
         }
     }
@@ -136,7 +135,7 @@ struct APIClientTests {
             try await client(429, fixture("search-rate-limited")).clips(page: 1)
         }
         await #expect(throws: APIError.server(
-            status: 400, message: "Invalid submitted_by_user_id: must be a valid UUID"
+            status: 400, message: "Invalid submitted_by_user_id: must be a valid UUID", code: "INVALID_UUID"
         )) {
             try await client(400, fixture("clips-invalid-query")).clips(page: 1)
         }
@@ -155,10 +154,4 @@ struct APIClientTests {
         StubURLProtocol.install([.init(status: status, body: body)], in: configuration)
         return APIClient(baseURL: URL(string: "https://clpr.test/api/v1")!, session: URLSession(configuration: configuration))
     }
-
-    private func fixture(_ name: String) throws -> String {
-        final class Token {}
-        let url = try #require(Bundle(for: Token.self).url(forResource: name, withExtension: "json"))
-        return try String(contentsOf: url, encoding: .utf8)
-    }
-}
+} }
