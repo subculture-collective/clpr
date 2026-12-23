@@ -30,6 +30,7 @@ class FindingUiTest : UiTest() {
             listOf(
                 Stub("GET feeds/clips", 200, feed()), Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("GET search/history", 200, """{"search_history": [{"query": "fixtures"}]}"""),
+                Stub("DELETE search/history", 204, ""),
                 Stub("GET search/trending", 200, """{"trending_searches": [{"query": "speedrun"}]}"""),
                 Stub(
                     "GET search/suggestions", 200,

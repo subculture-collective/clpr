@@ -22,6 +22,7 @@ final class FindingUITests: XCTestCase {
             [
                 Stub("GET feeds/clips", 200, try feed()), Stub("GET auth/me", 200, Accounts.viewer),
                 Stub("GET search/history", 200, #"{"search_history": [{"query": "comeback"}]}"#),
+                Stub("DELETE search/history", 204, ""),
                 Stub("GET search/trending", 200, #"{"trending_searches": [{"query": "speedrun"}]}"#),
                 Stub("GET search/suggestions", 200, """
                 {"suggestions": [{"text": "Fixture category", "type": "game"}, {"text": "Content: Funny", "type": "tag"}]}
