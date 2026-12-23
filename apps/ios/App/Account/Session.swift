@@ -30,11 +30,15 @@ final class Session {
     var notice: Notice?
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
+    /// Set when someone new has just signed in.
+    var offersOnboarding = false
+    private let defaults: UserDefaults
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
 
-    init(api: APIClient) {
+    init(api: APIClient, defaults: UserDefaults = .standard) {
         self.api = api
+        self.defaults = defaults
         account = api.credentials.savedAccount
     }
 
@@ -80,9 +84,22 @@ final class Session {
             _ = await api.credentials.end()
             throw error
         }
+        // Someone who signed in to do something gets on with that.
+        let isPlain = prompt != nil && prompt?.purpose == nil
         let action = prompt?.action
         prompt = nil
         await action?()
+        if isPlain { await offerOnboarding() }
+    }
+
+    /// Once on this device for each account, whether they finish it or skip it.
+    private func offerOnboarding() async {
+        guard let id = account?.id else { return }
+        let key = "onboardingOffered"
+        let offered = defaults.stringArray(forKey: key) ?? []
+        guard !offered.contains(id.uuidString), (try? await api.needsOnboarding()) == true, account?.id == id else { return }
+        defaults.set(offered + [id.uuidString], forKey: key)
+        offersOnboarding = true
     }
 
     func signOut() async {
@@ -111,6 +128,7 @@ final class Session {
         unread = 0
         prompt = nil
         clipToAdd = nil
+        offersOnboarding = false
         generation += 1
     }
 }

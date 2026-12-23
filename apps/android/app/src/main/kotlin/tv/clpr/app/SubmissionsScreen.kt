@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,6 +67,31 @@ private fun Total(name: String, value: String) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(name, Modifier.weight(1f), Theme.textSecondary, style = Theme.body)
         Text(value, color = Theme.textPrimary, style = Theme.title)
+    }
+}
+
+/** The last five sent, under the form, with the way to the rest. */
+@Composable
+fun RecentSubmissions(api: ApiClient, onOpenAll: () -> Unit) {
+    var recent by remember { mutableStateOf(emptyList<Submission>()) }
+    // The form works without them.
+    LaunchedEffect(Unit) {
+        try {
+            recent = api.recentSubmissions()
+        } catch (_: ApiError) {
+        }
+    }
+    if (recent.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HorizontalDivider(color = Theme.border)
+        Text("Your recent submissions", Modifier.semantics { heading() }, Theme.textSecondary, style = Theme.title)
+        recent.forEach { submission ->
+            Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
+                Text(submission.name, color = Theme.textPrimary, style = Theme.body)
+                Text("${submission.statusText} · ${submission.createdAt.date}", color = Theme.textSecondary, style = Theme.data)
+            }
+        }
+        SecondaryButton("My submissions", onClick = onOpenAll)
     }
 }
 

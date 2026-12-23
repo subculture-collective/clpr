@@ -95,8 +95,7 @@ struct BrowseSectionView: View {
                 NavigationLink(value: playlist.collection) {
                     LinkRow(
                         title: playlist.title,
-                        detail: [playlist.clipCount.counted("clip"), playlist.description?.nonEmpty]
-                            .compactMap(\.self).joined(separator: " · "),
+                        detail: (playlist.counts + [playlist.description?.nonEmpty].compactMap(\.self)).joined(separator: " · "),
                         image: .some(playlist.image)
                     )
                 }

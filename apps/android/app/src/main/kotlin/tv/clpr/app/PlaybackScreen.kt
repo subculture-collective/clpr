@@ -1,6 +1,7 @@
 package tv.clpr.app
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,15 +73,32 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
     var secondsLeft by mutableIntStateOf(length(initial[start].clip))
         private set
     var isPlaying by mutableStateOf(true)
+        private set
     var showsPlayer by mutableStateOf(false)
     var isPaused by mutableStateOf(false)
     val clip get() = entries[index].clip
-    val hasNext get() = index + 1 < entries.size
+    var isShuffled by mutableStateOf(false)
+    var loops by mutableStateOf(false)
+
+    /** Shuffle and loop keep going after the last clip. */
+    val hasNext get() = entries.size > 1 && (isShuffled || loops || index + 1 < entries.size)
     val isCounting get() = showsPlayer && !isPaused
 
     /** Changes the clip at [place], wherever playback is by then. */
     fun update(place: Int, change: (Clip) -> Clip) {
         entries = entries.mapIndexed { index, entry -> if (index == place) entry.copy(clip = change(entry.clip)) else entry }
+    }
+
+    /** The clip starts from its beginning again after something covered it. */
+    fun changePlaying(playing: Boolean) {
+        if (playing && !isPlaying) secondsLeft = length(clip)
+        isPlaying = playing
+    }
+
+    fun playNext() {
+        val next = if (isShuffled) (entries.indices - index).random() else (index + 1) % entries.size
+        markPlayed()
+        play(next)
     }
 
     fun play(next: Int) {
@@ -95,7 +114,7 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
             delay(1.seconds)
             secondsLeft -= 1
         }
-        if (hasNext) play(index + 1) else markPlayed()
+        if (hasNext) playNext() else markPlayed()
     }
 
     private fun markPlayed() {
@@ -128,11 +147,11 @@ private fun Player(title: String, model: PlaybackModel, nav: Navigator) {
     }
     // Twitch stops the clip in the background. The screen's own lifecycle also ends when another screen covers it.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP, LocalActivity.current as LifecycleOwner) { model.isPaused = true }
-    DisposableEffect(model) { onDispose { model.isPlaying = false } }
+    DisposableEffect(model) { onDispose { model.changePlaying(false) } }
 
     StageScreen(title, hidesBar = true, nav::back) { isLandscape ->
         ClipStage(
-            clip, isLandscape, model.isPlaying, { model.isPlaying = it }, nav::back,
+            clip, isLandscape, model.isPlaying, model::changePlaying, nav::back,
             onPlayerChange = { model.showsPlayer = it },
             rail = {
                 if (model.entries.size > 1) Controls(model)
@@ -147,12 +166,21 @@ private fun Player(title: String, model: PlaybackModel, nav: Navigator) {
 @Composable
 private fun Controls(model: PlaybackModel) {
     ActionButton("Previous clip", R.drawable.ic_previous, enabled = model.index > 0) { model.play(model.index - 1) }
-    ActionButton("Next clip", R.drawable.ic_next, enabled = model.hasNext) { model.play(model.index + 1) }
+    ActionButton("Next clip", R.drawable.ic_next, enabled = model.hasNext) { model.playNext() }
     ActionButton(
         if (model.isPaused) "Turn on autoplay" else "Turn off autoplay",
         if (model.isPaused) R.drawable.ic_play else R.drawable.ic_pause, enabled = model.hasNext,
     ) { model.isPaused = !model.isPaused }
+    ActionButton(
+        if (model.isShuffled) "Turn off shuffle" else "Turn on shuffle", R.drawable.ic_shuffle, Modifier.ringed(model.isShuffled),
+    ) { model.isShuffled = !model.isShuffled }
+    ActionButton(if (model.loops) "Turn off loop" else "Turn on loop", R.drawable.ic_loop, Modifier.ringed(model.loops)) {
+        model.loops = !model.loops
+    }
 }
+
+/** Marks a button for something that is on. */
+private fun Modifier.ringed(isOn: Boolean) = if (isOn) border(1.dp, Theme.link, CircleShape) else this
 
 @Composable
 private fun Details(model: PlaybackModel, clip: Clip, place: Int, nav: Navigator) = LazyColumn(Modifier.fillMaxSize()) {
@@ -163,18 +191,18 @@ private fun Details(model: PlaybackModel, clip: Clip, place: Int, nav: Navigator
                 "${place + 1} of ${model.entries.size} · ${clip.byline}", color = Theme.textTertiary, style = Theme.data,
             )
             if (model.entries.size > 1) {
-                Row(Modifier.intoMargins(), verticalAlignment = Alignment.CenterVertically) {
-                    Controls(model)
-                    val status = when {
-                        !model.hasNext -> "Last clip"
-                        model.isPaused -> "Autoplay is off"
-                        model.isCounting -> "Next clip in ${model.secondsLeft} s"
-                        else -> "Autoplay is on"
-                    }
-                    Text(status, color = Theme.textSecondary, style = Theme.body)
+                Row(Modifier.intoMargins()) { Controls(model) }
+                val status = when {
+                    !model.hasNext -> "Last clip"
+                    model.isPaused -> "Autoplay is off"
+                    model.isCounting -> "Next clip in ${model.secondsLeft} s"
+                    else -> "Autoplay is on"
                 }
+                Text(status, color = Theme.textSecondary, style = Theme.body)
             }
             ClipActions(clip) { model.update(place, it) }
+            val comments = clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments"
+            SecondaryButton(comments) { nav.open(CommentsRoute(clip.id)) }
             SecondaryButton("Open clip page") { nav.openClip(clip) }
         }
     }

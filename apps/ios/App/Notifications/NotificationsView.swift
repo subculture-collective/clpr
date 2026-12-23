@@ -72,7 +72,10 @@ struct NotificationsView: View {
 
     private var filterPicker: some View {
         Picker("Show", selection: $filter) {
-            ForEach(InboxFilter.allCases) { Text($0.title).tag($0) }
+            ForEach(InboxFilter.allCases) { choice in
+                let count = choice == .unread ? session.unread : 0
+                Text(count > 0 ? "\(choice.title) (\(count.formatted()))" : choice.title).tag(choice)
+            }
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)

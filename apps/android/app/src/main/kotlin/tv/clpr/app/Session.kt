@@ -32,6 +32,9 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     /** A clip to choose a playlist for. The app then shows the playlists. */
     var clipToAdd by mutableStateOf<Clip?>(null)
 
+    /** The account that just signed in for its own sake, who may be offered setup. */
+    var newcomer by mutableStateOf<String?>(null)
+
     /** Counts the changes to each part of the library, so its screens know when to load again. */
     private val changes = mutableStateMapOf<LibraryPart, Int>()
     val isSignedIn get() = account != null
@@ -101,9 +104,12 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
             api.credentials.end()
             throw error
         }
+        // Someone who signed in to do something gets on with that.
+        val isPlain = prompt != null && prompt?.purpose == null
         val action = prompt?.action
         prompt = null
         action?.invoke()
+        if (isPlain) newcomer = account?.id
     }
 
     fun signOut() {
@@ -148,6 +154,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         account = null
         prompt = null
         clipToAdd = null
+        newcomer = null
         unread = 0
         generation++
     }

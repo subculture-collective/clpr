@@ -1,18 +1,11 @@
 package tv.clpr.app
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,10 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.serialization.Serializable
@@ -70,13 +60,11 @@ fun QueueScreen(nav: Navigator) {
         }
     }
     if (asksForTitle) {
-        SaveQueueDialog({ asksForTitle = false }) { title, empties ->
-            session.perform("make playlists", "Couldn't make the playlist.") {
-                api.saveQueue(title, empties)
-                session.changed(LibraryPart.Playlists)
-                if (empties) session.changed(LibraryPart.Queue)
-                session.show("Saved as $title. Find it under Playlists.")
-            }
+        SaveQueueForm({ asksForTitle = false }) { title, description, onlyUnplayed, empties ->
+            val playlist = api.saveQueue(title, description, onlyUnplayed, empties)
+            session.changed(LibraryPart.Playlists)
+            if (empties) session.changed(LibraryPart.Queue)
+            nav.open(PlaylistRoute(playlist.id, playlist.title))
         }
     }
 }
@@ -136,34 +124,25 @@ private fun QueueList(items: List<QueueItem>, model: LoadedModel<List<QueueItem>
 }
 
 @Composable
-private fun SaveQueueDialog(onDismiss: () -> Unit, onSave: (title: String, empties: Boolean) -> Unit) {
+private fun SaveQueueForm(
+    onDismiss: () -> Unit,
+    onSave: suspend (title: String, description: String, onlyUnplayed: Boolean, empties: Boolean) -> Unit,
+) {
     var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var onlyUnplayed by rememberSaveable { mutableStateOf(false) }
     var empties by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({ onDismiss(); onSave(title.trim(), empties) }, enabled = title.isNotBlank()) {
-                Text("Save", color = if (title.isNotBlank()) Theme.link else Theme.textSecondary, style = Theme.title)
-            }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Theme.link, style = Theme.title) } },
-        title = { Text("Save queue as a playlist", style = Theme.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("The playlist starts out private.", style = Theme.body)
-                FormField("Title", title, { title = it }, limit = 100)
-                Row(
-                    Modifier.fillMaxWidth().toggleable(empties, role = Role.Checkbox) { empties = it }.heightIn(min = 48.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) {
-                    Checkbox(empties, onCheckedChange = null)
-                    Text("Empty the queue too", color = Theme.textPrimary, style = Theme.body)
-                }
-            }
-        },
-        shape = RectangleShape,
-        containerColor = Theme.surface,
-    )
+    FormDialog(
+        "Save as a playlist", "Save", "Couldn't make the playlist.", title.isNotBlank(), onDismiss,
+        onSave = { onSave(title.trim(), description.trim(), onlyUnplayed, empties) },
+        explain = { "There are no clips to save.".takeIf { _ -> (it as? ApiError.Server)?.status == 409 } },
+    ) {
+        FormField("Title", title, { title = it }, limit = 100)
+        FormField("Description (optional)", description, { description = it }, limit = 500)
+        Text("The playlist starts out private.", color = Theme.textSecondary, style = Theme.body)
+        SwitchRow("Only clips you haven't played", "Leaves out the ones you've watched.", onlyUnplayed) { onlyUnplayed = it }
+        SwitchRow("Empty the queue too", "Removes every clip from your queue.", empties) { empties = it }
+    }
 }
 
 class QueueItem(val id: String, val clip: Clip)
@@ -194,13 +173,13 @@ suspend fun ApiClient.markPlayed(queueItem: String) {
     text(Method.POST, "queue/$queueItem/played")
 }
 
-suspend fun ApiClient.saveQueue(title: String, empties: Boolean) {
-    text(
+suspend fun ApiClient.saveQueue(title: String, description: String, onlyUnplayed: Boolean, empties: Boolean): SavedPlaylist =
+    send<Envelope<SavedPlaylist>>(
         Method.POST, "queue/convert-to-playlist",
         buildJsonObject {
             put("title", title)
+            put("description", description)
+            put("only_unplayed", onlyUnplayed)
             put("clear_queue", empties)
-            put("only_unplayed", true)
         },
-    )
-}
+    ).data

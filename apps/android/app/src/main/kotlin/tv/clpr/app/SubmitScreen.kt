@@ -117,7 +117,7 @@ fun SubmitScreen(
                 "Sign in to submit a clip. What you have typed stays on this device.", "submit a clip", modifier,
             )
             sent != null -> Submitted(sent, modifier, onOpenClip, onOpenSubmissions, model::submitAnother)
-            else -> SubmitForm(model, modifier, onOpenClip)
+            else -> SubmitForm(model, modifier, onOpenClip, onOpenSubmissions)
         }
     }
     if (asksToStop) {
@@ -129,7 +129,12 @@ fun SubmitScreen(
 }
 
 @Composable
-private fun SubmitForm(model: SubmitModel, modifier: Modifier, onOpenClip: (String) -> Unit) {
+private fun SubmitForm(
+    model: SubmitModel,
+    modifier: Modifier,
+    onOpenClip: (String) -> Unit,
+    onOpenSubmissions: () -> Unit,
+) {
     val draft = model.draft
     val isLink = model.source == Source.Link
     val enabled = !model.isSending
@@ -192,6 +197,7 @@ private fun SubmitForm(model: SubmitModel, modifier: Modifier, onOpenClip: (Stri
                 Text("Clear draft", color = Theme.link, style = Theme.title)
             }
         }
+        RecentSubmissions(LocalSession.current.api, onOpenSubmissions)
     }
     if (asksToClear) {
         ConfirmDialog("Clear this draft?", null, "Clear draft", { asksToClear = false }) { model.edit { SubmissionDraft() } }

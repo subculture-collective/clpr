@@ -100,7 +100,11 @@ class Playlist(
     val clipCount: Int,
     val visibility: PlaylistVisibility?,
     val previewClips: List<Preview>?,
+    val likeCount: Int = 0,
 ) {
+    /** How many clips it has, and how many people like it once any do. */
+    val counts get() = listOfNotNull(count(clipCount, "clip"), likeCount.takeIf { it > 0 }?.let { count(it, "like") })
+
     /** The API leaves most clip fields empty here, so this isn't a [Clip]. */
     @Serializable
     class Preview(val thumbnailUrl: String?, val isNsfw: Boolean)

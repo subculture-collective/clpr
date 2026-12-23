@@ -14,11 +14,32 @@ final class CommentsModel {
     var collapsed: Set<UUID> = []
     /// The newest comment posted to the top of the list, so the screen can show it.
     private(set) var postedOnTop: UUID?
+    private let defaults: UserDefaults
 
-    init(clipID: UUID, api: APIClient) {
+    init(clipID: UUID, api: APIClient, defaults: UserDefaults = .standard) {
         self.clipID = clipID
         self.api = api
+        self.defaults = defaults
         list = Self.list(clipID, .best, api)
+    }
+
+    /// What was being written and not sent, kept on the device: one for the clip and one for each reply.
+    func draft(replyingTo parent: UUID?) -> String {
+        drafts[draftKey(parent)] ?? ""
+    }
+
+    func keep(_ text: String, replyingTo parent: UUID?) {
+        var drafts = drafts
+        drafts[draftKey(parent)] = text.isEmpty ? nil : text
+        defaults.set(drafts, forKey: "commentDrafts")
+    }
+
+    private var drafts: [String: String] {
+        defaults.dictionary(forKey: "commentDrafts") as? [String: String] ?? [:]
+    }
+
+    private func draftKey(_ parent: UUID?) -> String {
+        [clipID, parent].compactMap { $0?.uuidString }.joined(separator: "/")
     }
 
     func show(_ sort: CommentSort) {

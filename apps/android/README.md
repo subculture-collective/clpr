@@ -65,6 +65,13 @@ Twitch's page opens in the phone's browser and returns to
 `https://clpr.tv/app/signed-in`. Android only allows that for the release
 certificate, so sign in with Twitch works in release builds, not debug ones.
 
+## Comments and first sign-in
+
+An unsent comment is kept in preferences, one for each clip and one for each reply,
+until it is sent or cleared. After someone's first sign-in the app offers the
+website's three setup steps (creators, topics and tags), once per account on the
+device. They can be skipped.
+
 ## Submitting
 
 `SubmitScreen` sends a clip's address or a video from the photo picker, and

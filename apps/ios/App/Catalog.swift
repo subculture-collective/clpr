@@ -135,7 +135,13 @@ struct Playlist: Decodable, Identifiable, Sendable {
     let description: String?
     let visibility: PlaylistVisibility
     let clipCount: Int
+    var likeCount: Int?
     let previewClips: [Preview]?
+
+    /// How many clips it has, and how many people like it once any do.
+    var counts: [String] {
+        [clipCount.counted("clip"), likeCount.flatMap { $0 > 0 ? $0.counted("like") : nil }].compactMap(\.self)
+    }
 
     var collection: ClipCollection { .init(title: title, source: .playlist(id: id)) }
     var image: URL? { previewClips?.first { !$0.isNsfw && $0.thumbnailUrl != nil }?.thumbnailUrl }

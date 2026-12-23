@@ -65,7 +65,7 @@ fun SectionScreen(
             val playlist = listing.playlist
             LinkRow(
                 playlist.title,
-                listOfNotNull(count(playlist.clipCount, "clip"), playlist.description).joinToString(" · "),
+                (playlist.counts + listOfNotNull(playlist.description)).joinToString(" · "),
                 image = RowImage(playlist.image),
             ) { onOpen(playlist.route) }
         }

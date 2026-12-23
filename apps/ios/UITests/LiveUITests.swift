@@ -206,6 +206,9 @@ final class LiveUITests: XCTestCase {
         if start.waitForExistence(timeout: 5) {
             start.tap()
             tap(app.buttons["Use a test account"])
+            // Offered once to an account that hasn't done it.
+            let skip = app.buttons["Skip for now"]
+            if skip.waitForExistence(timeout: 5) { skip.tap() }
         }
         return app
     }

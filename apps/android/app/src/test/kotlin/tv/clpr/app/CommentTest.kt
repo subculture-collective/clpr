@@ -82,7 +82,7 @@ class CommentTest {
         val api = StubApi(200 to page, 201 to json("posted"))
         val model = model(api)
         model.write(Draft.Reply(model.list.items!!.find("reply")!!))
-        model.text = model.text.copy(" Hello ")
+        model.type(model.text.copy(" Hello "))
         model.submit()
         assertEquals("POST clips/clip/comments {\"content\":\"Hello\",\"parent_comment_id\":\"reply\"}", api.sent.last())
         assertEquals(listOf("posted"), model.list.items!!.find("reply")!!.children.map { it.id })

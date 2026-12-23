@@ -37,6 +37,7 @@ struct RootView: View {
         .tint(Theme.link)
         .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
         .sheet(item: $session.clipToAdd) { AddToPlaylistView(clip: $0, api: api) }
+        .sheet(isPresented: $session.offersOnboarding) { OnboardingView(api: api) }
         // Signing in and coming back to the app both ask again.
         .task(id: session.account?.id) { await session.refreshUnread() }
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await session.refreshUnread() } } }

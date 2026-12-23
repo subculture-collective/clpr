@@ -60,6 +60,13 @@ Released builds sign in through the system's browser, which can only return to a
 app with associated domains. That needs a paid Apple membership, so debug
 builds show Twitch's page inside the app instead.
 
+## Comments and first sign-in
+
+An unsent comment is kept in `UserDefaults`, one for each clip and one for each reply,
+until it is sent or cleared. After someone's first sign-in the app offers the
+website's three setup steps (creators, topics and tags), once per account on the
+device. They can be skipped.
+
 ## Submitting
 
 `App/Submit` sends a clip's address or a video from the photo picker, and lists

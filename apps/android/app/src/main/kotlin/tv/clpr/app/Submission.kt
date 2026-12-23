@@ -235,6 +235,10 @@ suspend fun ApiClient.uploadVideo(draft: SubmissionDraft, name: String, video: R
     return decode<SubmittedAnswer>(upload("submissions/upload", form)).submission
 }
 
+/** The last few sent, newest first. */
+suspend fun ApiClient.recentSubmissions(): List<Submission> =
+    get<SubmissionPage>("submissions", "page" to "1", "limit" to "5").data.orEmpty()
+
 suspend fun ApiClient.submissions(page: Int): Page<SubmissionEntry, Int> {
     val found = get<SubmissionPage>("submissions", "page" to "$page", "limit" to "20")
     val entries: List<SubmissionEntry> = found.data.orEmpty().map(SubmissionEntry::Sent)
