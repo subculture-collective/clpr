@@ -90,12 +90,12 @@ final class PeopleUITests: XCTestCase {
         tap(app.item("Fixture viewer, @viewer"))
         XCTAssertTrue(app.staticTexts["Old words."].waitForExistence(timeout: 20))
         capture("own profile")
-        try auditLongScreen(app)
+        try audit(app)
 
         tap(app.buttons["Edit profile"])
         XCTAssertTrue(app.navigationBars["Edit profile"].waitForExistence(timeout: 10))
         capture("edit profile")
-        try auditLongScreen(app)
+        try audit(app)
         app.swipeUp()
         tap(app.buttons["Save profile"])
         XCTAssertTrue(app.staticTexts["Profile saved."].waitForExistence(timeout: 10))
@@ -150,29 +150,12 @@ final class PeopleUITests: XCTestCase {
         tap(app.navigationBars.buttons["Preferences"])
         XCTAssertTrue(app.item("Email notifications").waitForExistence(timeout: 10))
         capture("preferences")
-        try auditLongScreen(app)
+        try audit(app)
         app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Email notifications")).firstMatch
             .coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertTrue(app.item("Email frequency").waitForExistence(timeout: 10))
         capture("email preferences")
-        try auditLongScreen(app)
-    }
-
-    /// `audit` for a screen longer than the window. It cannot judge the contrast of what the bottom
-    /// edge cuts off, or the text size of what larger text pushes past that edge, and fails both.
-    private func auditLongScreen(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
-        let window = app.windows.firstMatch.frame
-        try app.performAccessibilityAudit { issue in
-            guard let element = issue.element else { return false }
-            if issue.auditType == .contrast, element.frame.maxY > window.maxY { return true }
-            if issue.auditType == .dynamicType, element.frame.maxY > window.midY { return true }
-            if element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
-               app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
-                return true
-            }
-            XCTFail("\(issue.compactDescription): \(element.label)", file: file, line: line)
-            return true
-        }
+        try audit(app)
     }
 
     private var reputation: String {

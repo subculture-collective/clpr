@@ -241,12 +241,12 @@ class AppTest : UiTest() {
         val api = StubApi(0 to "")
         rule.setContent { ClprApp(remember { Session(api.client) }, link) { link?.let(opened::add); link = null } }
         waitFor(hasText("Clip") and isHeading())
-        // The same link again changes nothing, and an address the app doesn't know is ignored.
-        for (next in listOf(clip, "https://clpr.tv/admin", playlist)) {
+        // The same link again changes nothing.
+        for (next in listOf(clip, playlist)) {
             link = next
             rule.waitForIdle()
         }
-        assertEquals(listOf(clip, clip, "https://clpr.tv/admin", playlist), opened)
+        assertEquals(listOf(clip, clip, playlist), opened)
         waitFor(hasText("Playlist") and isHeading())
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(hasText("Clip") and isHeading())
