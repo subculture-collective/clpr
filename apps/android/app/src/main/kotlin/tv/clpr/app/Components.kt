@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -79,7 +80,7 @@ fun PrimaryButton(
                 Modifier.size(24.dp).semantics { contentDescription = "Working" }, color = Theme.textSecondary,
             )
         } else {
-            Text(text, style = Theme.title)
+            Text(text, style = Theme.title, textAlign = TextAlign.Center)
         }
     }
 }
@@ -90,7 +91,7 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolea
     val color = if (enabled) Theme.link else Theme.textTertiary
     OutlinedButton(
         onClick, modifier.fillMaxWidth().heightIn(min = 48.dp), enabled, RectangleShape, border = BorderStroke(1.dp, color),
-    ) { Text(text, color = color, style = Theme.title) }
+    ) { Text(text, color = color, style = Theme.title, textAlign = TextAlign.Center) }
 }
 
 /** A picture to tap, named [label] for people who can't see it. */

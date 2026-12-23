@@ -14,6 +14,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.title)
+            .multilineTextAlignment(.center)
             .foregroundStyle(isEnabled ? Theme.background : Theme.textSecondary)
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -31,6 +32,7 @@ struct SecondaryButtonStyle: ButtonStyle {
         let color = isEnabled ? Theme.link : Theme.textTertiary
         configuration.label
             .font(Theme.title)
+            .multilineTextAlignment(.center)
             .foregroundStyle(color)
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity, minHeight: 48)
