@@ -24,7 +24,7 @@ struct RootView: View {
         @Bindable var session = session
         let api = session.api
         TabView {
-            Tab("Hot", systemImage: "flame") { FeedView(api: api) }
+            Tab("Clips", systemImage: "play.rectangle.on.rectangle") { FeedView(api: api) }
             Tab("Browse", systemImage: "square.grid.2x2") { BrowseView(api: api) }
             Tab("Library", systemImage: "rectangle.stack") { LibraryView(api: api) }
             Tab("Search", systemImage: "magnifyingglass") { SearchView(api: api) }

@@ -1,25 +1,43 @@
 package tv.clpr.app
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -29,33 +47,37 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** [parameter] is the API's query parameter. */
-enum class SearchScope(val parameter: String, val label: String, val emptyAdvice: String) {
-    Everything("q", "Everything", "Check the spelling or try fewer words."),
-
-    /** Clips whose transcript contains exactly these words, in this order. */
-    Said("said", "Said in clip", "No transcript has those exact words. Try fewer words."),
-}
-
-class SearchModel(private val api: ApiClient) : ViewModel() {
-    var text by mutableStateOf("")
+class SearchModel(
+    private val api: ApiClient,
+    saved: List<SearchRequest> = emptyList(),
+    private val save: (List<SearchRequest>) -> Unit = {},
+) : ViewModel() {
+    /** What is typed, and how the next search is narrowed. */
+    var request by mutableStateOf(SearchRequest())
         private set
-    var scope by mutableStateOf(SearchScope.Everything)
+    /** The words of the search on screen. */
+    var searched by mutableStateOf("")
         private set
     /** Null when there is nothing to search for. */
-    var results by mutableStateOf<PagedListModel<Clip, Int>?>(null)
+    var results by mutableStateOf<PagedListModel<SearchHit, Int>?>(null)
+        private set
+    var saved by mutableStateOf(saved)
         private set
 
     fun edit(text: String) {
-        this.text = text
+        request = request.copy(text = text)
         if (text.isEmpty()) submit()
     }
 
-    fun choose(scope: SearchScope) {
-        if (scope == this.scope) return
-        this.scope = scope
+    /** Narrows the search differently, or opens a saved one. */
+    fun choose(next: SearchRequest) {
+        if (next == request) return
+        request = next
         submit()
     }
 
@@ -63,9 +85,26 @@ class SearchModel(private val api: ApiClient) : ViewModel() {
     fun submit() {
         results?.viewModelScope?.cancel()
         // The API accepts phrases of up to 200 characters.
-        val query = text.trim().take(200)
-        val scope = scope
-        results = if (query.isEmpty()) null else PagedListModel(Clip::id) { api.search(query, scope, it ?: 1) }
+        val search = request.copy(text = request.text.trim().take(200))
+        searched = search.text
+        results = if (search.text.isEmpty()) null else PagedListModel(SearchHit::key) { api.search(search, it ?: 1) }
+    }
+
+    /** The words as typed now, so a saved search matches what is on screen. */
+    val current get() = request.copy(text = searched)
+
+    fun toggleSaved() {
+        val search = current
+        keep(if (search in saved) saved - search else (listOf(search) + saved).take(50))
+    }
+
+    fun forget(search: SearchRequest) = keep(saved - search)
+
+    fun forgetAll() = keep(emptyList())
+
+    private fun keep(searches: List<SearchRequest>) {
+        saved = searches
+        save(searches)
     }
 
     override fun onCleared() {
@@ -74,38 +113,64 @@ class SearchModel(private val api: ApiClient) : ViewModel() {
 }
 
 @Composable
-fun SearchScreen(model: SearchModel, onOpen: (Clip) -> Unit) = Screen("Search") { modifier ->
+fun SearchScreen(model: SearchModel, onOpen: (Any) -> Unit, onOpenClip: (Clip) -> Unit) = Screen("Search") { modifier ->
+    val api = LocalSession.current.api
+    var isFiltering by rememberSaveable { mutableStateOf(false) }
+    val request = model.request
+    val typed = request.text.trim()
+    // Suggestions are for words that haven't been searched yet.
+    val isTyping = request.scope == SearchScope.Everything && typed.length >= 2 && typed != model.searched
+    val suggestions by produceState(emptyList<Suggestion>(), typed, isTyping) {
+        value = emptyList()
+        if (!isTyping) return@produceState
+        delay(300)
+        value = try {
+            api.suggestions(typed)
+        } catch (_: ApiError) {
+            emptyList()
+        }
+    }
+
     Column(modifier) {
         SearchField(model)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
             SearchScope.entries.forEach { scope ->
-                SegmentedButton(scope == model.scope, { model.choose(scope) }, RectangleShape, icon = {}) {
+                SegmentedButton(scope == request.scope, { model.choose(request.copy(scope = scope)) }, RectangleShape, icon = {}) {
                     Text(scope.label, style = Theme.body)
                 }
             }
         }
         val results = model.results
-        if (results == null) {
-            Message("Find a clip", "Search titles, creators and categories, or the exact words someone said.")
-        } else {
+        when {
+            isTyping && suggestions.isNotEmpty() -> Suggestions(suggestions) {
+                model.edit(it)
+                model.submit()
+            }
+            results == null -> SearchStart(model)
             // A new search starts at the top.
-            key(results) {
-                ClipList(results, ListCopy("clips", "No clips found", model.scope.emptyAdvice), onOpen = onOpen)
+            else -> key(results) {
+                // The controls scroll with the results, which large text leaves no room to keep in place.
+                ResultList(results, request, onOpen, onOpenClip) { ResultControls(model) { isFiltering = true } }
             }
         }
+    }
+    if (isFiltering) {
+        val options = viewModel(key = "filters") { LoadedModel { api.filterOptions() } }
+        SearchFilterSheet(options, request, model::choose) { isFiltering = false }
     }
 }
 
 @Composable
 private fun SearchField(model: SearchModel) {
     val focus = LocalFocusManager.current
+    val text = model.request.text
     OutlinedTextField(
-        model.text, model::edit,
+        text, model::edit,
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         textStyle = Theme.body,
         label = { Text("Search clips", style = Theme.body) },
         trailingIcon = {
-            if (model.text.isNotEmpty()) {
+            if (text.isNotEmpty()) {
                 IconButton({ model.edit("") }) { Icon(painterResource(R.drawable.ic_clear), "Clear search") }
             }
         },
@@ -114,6 +179,213 @@ private fun SearchField(model: SearchModel) {
         singleLine = true,
         shape = RectangleShape,
     )
+}
+
+@Composable
+private fun Suggestions(suggestions: List<Suggestion>, onChoose: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        suggestions.forEach { suggestion ->
+            LinkRow(suggestion.words, suggestion.kind) {
+                focus.clearFocus()
+                onChoose(suggestion.words)
+            }
+            HorizontalDivider(color = Theme.border)
+        }
+    }
+}
+
+/** What to search for before anything is typed: saved, recent and trending searches. */
+@Composable
+private fun SearchStart(model: SearchModel) {
+    val session = LocalSession.current
+    // Both lists are extras, so one that can't load is left out.
+    val recent by produceState(emptyList<String>(), session.isSignedIn) {
+        value = try {
+            if (session.isSignedIn) session.api.searchHistory() else emptyList()
+        } catch (_: ApiError) {
+            emptyList()
+        }
+    }
+    val trending by produceState(emptyList<String>()) {
+        value = try {
+            session.api.trendingSearches()
+        } catch (_: ApiError) {
+            emptyList()
+        }
+    }
+    var isClearing by rememberSaveable { mutableStateOf(false) }
+    val search = { text: String ->
+        model.edit(text)
+        model.submit()
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Text("Find a clip", Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
+            Text(
+                "Search titles, creators and categories, or the exact words someone said.",
+                color = Theme.textSecondary, style = Theme.body,
+            )
+        }
+        if (model.saved.isNotEmpty()) {
+            ListHeading("Saved searches") {
+                TextButton({ isClearing = true }, Modifier.heightIn(min = 48.dp)) {
+                    Text("Clear all", color = Theme.link, style = Theme.title)
+                }
+            }
+            model.saved.forEach { saved ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        LinkRow(saved.text, saved.summary.takeIf { it.isNotEmpty() }) { model.choose(saved) }
+                    }
+                    IconButton({ model.forget(saved) }) {
+                        Icon(painterResource(R.drawable.ic_clear), "Remove saved search ${saved.text}", tint = Theme.textSecondary)
+                    }
+                }
+                HorizontalDivider(color = Theme.border)
+            }
+        }
+        // Words are listed once, in the first list that has them.
+        val saved = model.saved.map { it.text }.toSet()
+        val lists = listOf("Recent searches" to recent - saved, "Trending searches" to trending - saved - recent.toSet())
+        lists.forEach { (title, searches) ->
+            if (searches.isNotEmpty()) {
+                ListHeading(title)
+                searches.forEach { text ->
+                    Text(
+                        text,
+                        Modifier.fillMaxWidth().clickable { search(text) }.heightIn(min = 48.dp)
+                            .padding(horizontal = 16.dp).wrapContentHeight(),
+                        Theme.link, style = Theme.body,
+                    )
+                }
+            }
+        }
+    }
+    if (isClearing) {
+        ConfirmDialog(
+            "Clear saved searches?", "This removes every saved search from this device.", "Clear all",
+            onConfirm = model::forgetAll, onDismiss = { isClearing = false },
+        )
+    }
+}
+
+@Composable
+fun ListHeading(title: String, trailing: @Composable () -> Unit = {}) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(16.dp, 24.dp, 4.dp, 8.dp),
+        Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.semantics { heading() }, Theme.textSecondary, style = Theme.title)
+        trailing()
+    }
+}
+
+@Composable
+private fun ResultControls(model: SearchModel, onFilter: () -> Unit) {
+    val request = model.request
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween) {
+        if (request.scope == SearchScope.Everything) {
+            SortMenu(
+                request.type.label,
+                listOf(SearchType.entries.map { MenuChoice(it.label, it == request.type) { model.choose(request.copy(type = it)) } }),
+                name = "Show",
+            )
+        }
+        if (request.narrowsClips) {
+            SortMenu(
+                request.sort.label,
+                listOf(SearchSort.entries.map { MenuChoice(it.label, it == request.sort) { model.choose(request.copy(sort = it)) } }),
+            )
+            val count = request.filterNames.size
+            TextButton(onFilter, Modifier.heightIn(min = 48.dp)) {
+                Text(if (count == 0) "Filters" else "Filters ($count)", color = Theme.link, style = Theme.title)
+            }
+        }
+        val isSaved = model.current in model.saved
+        TextButton(model::toggleSaved, Modifier.heightIn(min = 48.dp)) {
+            Text(if (isSaved) "Remove saved search" else "Save search", color = Theme.link, style = Theme.title)
+        }
+    }
+    if (request.narrowsClips && request.filterNames.isNotEmpty()) {
+        ActiveFilters(request.filterNames, { model.choose(request.without(it)) }) { model.choose(request.withoutFilters()) }
+    }
+}
+
+@Composable
+private fun ResultList(
+    results: PagedListModel<SearchHit, Int>,
+    request: SearchRequest,
+    onOpen: (Any) -> Unit,
+    onOpenClip: (Clip) -> Unit,
+    controls: @Composable () -> Unit,
+) {
+    val api = LocalSession.current.api
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val type = request.shown
+    val kind = if (type == SearchType.All) "results" else type.label.lowercase()
+    val advice = if (request.filterNames.isNotEmpty()) "Change or clear the filters." else request.scope.emptyAdvice
+    // Creator pages are for streamers. Anyone else has a profile on the website.
+    val openPerson = { person: SearchPerson ->
+        scope.launch {
+            val id = person.twitchId
+            val streams = id != null && try {
+                api.creator(id)
+                true
+            } catch (error: ApiError) {
+                !error.isMissing
+            }
+            if (streams) onOpen(ClipCollection(ClipCollection.Kind.Creator, id.orEmpty(), person.displayName))
+            else uriHandler.openUri(profileUrl(person.username))
+        }
+    }
+    PagedList(
+        results, ListCopy(kind, if (type == SearchType.All) "Nothing found" else "No $kind found", advice),
+        heading = if (type == SearchType.All) {
+            // "Clips" alone is the name of the first tab.
+            { if (it.kind == SearchType.Clips) "Matching clips" else it.kind.label }
+        } else {
+            null
+        },
+        header = { Column { controls() } },
+    ) { _, hit ->
+        when (hit) {
+            is SearchHit.Found -> ClipRow(hit.clip, rank = null) { onOpenClip(hit.clip) }
+            is SearchHit.Person -> LinkRow(
+                hit.person.displayName, "@${hit.person.username} · ${count(hit.person.karmaPoints, "uppie")}",
+            ) { openPerson(hit.person) }
+            is SearchHit.Game -> LinkRow(hit.game.name, count(hit.game.clipCount, "clip")) {
+                onOpen(ClipCollection(ClipCollection.Kind.Category, hit.game.id, hit.game.name))
+            }
+            // A tag can share its name and count with a category.
+            is SearchHit.Tag -> LinkRow(
+                hit.tag.label, listOfNotNull("Tag", hit.tag.usageCount?.let { count(it, "clip") }).joinToString(" · "),
+            ) {
+                onOpen(TagRoute(hit.tag.slug, hit.tag.label))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFilterSheet(
+    options: LoadedModel<FilterOptions>,
+    request: SearchRequest,
+    onChoose: (SearchRequest) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    FilterSheet(options, request.filterNames.isNotEmpty(), { onChoose(request.withoutFilters()) }, onDismiss) { found ->
+        val ages = SearchAge.entries.filter { it != SearchAge.Any }.map { FeedChoice.Named(it.name, it.label) }
+        val age = ages.find { it.id == request.age.name }
+        FilterRow("Time", SearchAge.Any.label, age, ages) { chosen ->
+            onChoose(request.copy(age = chosen?.let { SearchAge.valueOf(it.id) } ?: SearchAge.Any))
+        }
+        FilterRow("Category", "Any category", request.category, found.categories) { onChoose(request.copy(category = it)) }
+        FilterRow("Language", "Any language", request.language, found.languages) { onChoose(request.copy(language = it)) }
+    }
 }
 
 /** The transcript excerpt with matched words emphasized. The API marks each match with U+E000 and U+E001. */

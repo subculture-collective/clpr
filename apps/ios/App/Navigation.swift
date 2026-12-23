@@ -9,5 +9,9 @@ extension View {
             .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
             .navigationDestination(for: CommentsRoute.self) { CommentsScreen(clipID: $0.clipID, api: api) }
             .navigationDestination(for: Playback.self) { PlaybackView(playback: $0, api: api) }
+            .navigationDestination(for: ClipTag.self) { TagView(tag: $0, api: api) }
+            .navigationDestination(for: BrowseView.Section.self) { BrowseSectionView(section: $0, api: api) }
+            .navigationDestination(for: DiscoveryList.self) { CollectionView(list: $0, api: api) }
+            .navigationDestination(for: TagGroup.self) { TagGroupView(group: $0, api: api) }
     }
 }

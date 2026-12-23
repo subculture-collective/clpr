@@ -42,7 +42,7 @@ class CommentsUiTest : UiTest() {
         }
 
     private fun clip() = listOf(
-        Stub(null, 200, fixture("clips-populated")),
+        Stub(null, 200, feed()),
         Stub("GET clips/$CLIP", 200, fixture("clip-detail")),
         Stub("GET clips/$CLIP/topics", 200, fixture("clip-topics")),
         Stub("GET auth/me", 200, VIEWER_JSON),
@@ -130,7 +130,7 @@ class CommentsUiTest : UiTest() {
     fun listsAndUnblocksBlockedPeople() {
         val api = launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub(
                     "GET users/me/blocked", 200,

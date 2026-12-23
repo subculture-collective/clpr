@@ -1,5 +1,6 @@
 package tv.clpr.app
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -32,6 +33,13 @@ import org.junit.Rule
 abstract class UiTest {
     @get:Rule
     val rule = createComposeRule()
+
+    /** The first tab's choice and saved searches stay on the device; one test must not pass them to the next. */
+    @Before
+    fun forgetWhatTheDeviceKept() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+    }
 
     /** Contrast is only checked with screenshots, which are off by default. */
     @Before

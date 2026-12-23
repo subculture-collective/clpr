@@ -42,22 +42,38 @@ fun <Item> PagedList(
     modifier: Modifier = Modifier,
     heading: ((Item) -> String)? = null,
     state: LazyListState = rememberLazyListState(),
+    /** Scrolls with the list, and stays above it while there is nothing to list. */
+    header: (@Composable () -> Unit)? = null,
+    emptyAction: @Composable () -> Unit = {},
     row: @Composable (index: Int, item: Item) -> Unit,
 ) {
     val items = model.items
     val error = model.error
-    Box(modifier.fillMaxSize().background(Theme.background)) {
+    // Says why there are no rows. It fills the screen unless there is a header above it.
+    val status: @Composable (Modifier) -> Unit = { space ->
         when {
-            error != null -> Message(error.title(copy.items), error.advice) {
+            error != null -> MessageColumn(space, error.title(copy.items), error.advice) {
                 if (!error.isMissing) RetryButton(model::reload)
             }
-            items == null -> Loading("Loading ${copy.items}", Modifier.align(Alignment.Center))
+            items == null -> Box(space.padding(24.dp), Alignment.Center) { Loading("Loading ${copy.items}") }
+            else -> MessageColumn(space, copy.emptyTitle, copy.emptyAdvice, emptyAction)
+        }
+    }
+    Box(modifier.fillMaxSize().background(Theme.background)) {
+        when {
+            header == null && (error != null || items == null) ->
+                status(Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
             else -> PullToRefreshBox(model.isRefreshing, model::reload, Modifier.fillMaxSize()) {
-                if (items.isEmpty()) {
-                    Message(copy.emptyTitle, copy.emptyAdvice)
+                if (header == null && items.orEmpty().isEmpty()) {
+                    status(Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
                     return@PullToRefreshBox
                 }
                 LazyColumn(Modifier.fillMaxSize(), state) {
+                    header?.let { item { it() } }
+                    if (error != null || items.isNullOrEmpty()) {
+                        item { status(Modifier.fillMaxWidth()) }
+                        return@LazyColumn
+                    }
                     model.refreshError?.let {
                         item { Notice("Couldn't refresh. These ${copy.items} may be out of date. ${it.advice}") }
                     }
@@ -104,9 +120,13 @@ fun Loading(description: String, modifier: Modifier = Modifier) {
 
 /** A whole-screen message. It scrolls, so large text stays readable and pull to refresh works. */
 @Composable
-fun Message(title: String, advice: String, action: @Composable () -> Unit = {}) {
+fun Message(title: String, advice: String, action: @Composable () -> Unit = {}) =
+    MessageColumn(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), title, advice, action)
+
+@Composable
+private fun MessageColumn(modifier: Modifier, title: String, advice: String, action: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {

@@ -1,12 +1,20 @@
 # clpr for iOS
 
-SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
-API, searches clips by text or by what was said in them, lets you browse by
-countdown, playlist, creator, category and topic, and plays clips in Twitch's
-own player. Each clip has its comments. None of that needs an account. With an
-account, people can also vote, save clips, build playlists or have them made by
-rules, keep a queue and see what they watched. They can write and vote on
-comments, report clips, comments and the people who wrote them, and block people.
+SwiftUI app for iOS 18 and later. Without an account, people can:
+
+- watch the website's clip feeds with their sorts and filters, in Twitch's own player
+- search clips, creators, categories and tags, or what was said in a clip
+- browse countdowns, playlists, collections, creators, categories, topics, tags and
+  leaderboards
+- read the comments on a clip
+
+With an account, they can also:
+
+- follow creators, categories and collections, and see a feed of what they follow
+- vote, comment, save clips, keep a queue and see what they watched
+- build playlists, or have them made by rules
+- report clips, comments and the people who wrote them, and block people
+
 [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 

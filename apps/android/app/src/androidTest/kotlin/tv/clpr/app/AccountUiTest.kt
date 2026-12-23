@@ -13,7 +13,7 @@ import org.junit.Test
 class AccountUiTest : UiTest() {
     @Test
     fun invitesPeopleToSignIn() {
-        launch(200 to fixture("clips-populated"))
+        launch(200 to feed())
         openTab("You")
         waitFor(hasText("Sign in with Twitch"))
         checkAccessibility()
@@ -31,7 +31,7 @@ class AccountUiTest : UiTest() {
     fun finishesASignInThatNeedsACode() {
         val api = StubApi(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("POST auth/twitch/callback", 200, fixture("auth-mfa-required")),
                 Stub("POST auth/mfa/verify-login", 401, """{"error": "Invalid code"}"""),
                 Stub("POST auth/mfa/verify-login", 200, fixture("auth-session")),
@@ -63,7 +63,7 @@ class AccountUiTest : UiTest() {
     fun showsTheAccountAndSignsOut() {
         val api = launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")), Stub("GET auth/me", 200, VIEWER_JSON),
+                Stub(null, 200, feed()), Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("POST auth/logout", 200, "{}"),
             ),
             viewer,
@@ -85,7 +85,7 @@ class AccountUiTest : UiTest() {
     fun saysWhenTheSessionEnds() {
         launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")), Stub("GET auth/me", 401, "{}"),
+                Stub(null, 200, feed()), Stub("GET auth/me", 401, "{}"),
                 Stub("POST auth/refresh", 401, "{}"),
             ),
             viewer,
