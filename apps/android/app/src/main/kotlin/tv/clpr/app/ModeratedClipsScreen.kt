@@ -40,7 +40,7 @@ private enum class Shown(val title: String) { Flagged("Flagged"), All("All clips
 
 /** The flagged clips, and every other clip to search and remove. */
 @Composable
-fun ModeratedClipsScreen(nav: Navigator) = Screen("Clips", nav::back) { modifier ->
+fun ModeratedClipsScreen(nav: Navigator) = Screen("Clip moderation", nav::back) { modifier ->
     var shown by rememberSaveable { mutableStateOf(Shown.Flagged) }
     Column(modifier.background(Theme.background)) {
         SegmentPicker(Shown.entries, shown, { it.title }) { shown = it }
