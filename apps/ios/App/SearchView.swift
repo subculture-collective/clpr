@@ -267,7 +267,7 @@ struct SearchView: View {
 /// Side by side, moving to a new line when out of room. Unlike `ViewThatFits`, it keeps each
 /// view the same one while text grows.
 struct Wrapping: Layout {
-    private let spacing: CGFloat = 16
+    var spacing: CGFloat = 16
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let placed = frames(subviews, in: proposal.width ?? .infinity)

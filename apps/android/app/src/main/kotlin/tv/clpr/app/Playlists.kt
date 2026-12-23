@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -71,6 +72,10 @@ data class PlaylistDetail(
     val likeCount: Int,
     val isLiked: Boolean,
     val isBookmarked: Boolean,
+    val bookmarkCount: Int? = null,
+    val createdAt: Instant? = null,
+    /** Set when a script keeps the playlist up to date. */
+    val scriptId: String? = null,
     /** Set for people the owner added. */
     val currentUserPermission: Permission?,
     val creator: Person?,
@@ -112,7 +117,7 @@ fun PlaylistsScreen(nav: Navigator) {
             PagedList(model.list, model.choice.copy) { _, playlist ->
                 val fact = if (model.choice == PlaylistOwner.You) playlist.visibility?.title else playlist.description
                 LinkRow(
-                    playlist.title, listOfNotNull(count(playlist.clipCount, "clip"), fact).joinToString(" · "),
+                    playlist.title, (playlist.counts + listOfNotNull(fact)).joinToString(" · "),
                     image = RowImage(playlist.image),
                 ) { nav.open(playlist.route) }
             }

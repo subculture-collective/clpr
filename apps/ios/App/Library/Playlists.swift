@@ -42,6 +42,10 @@ struct PlaylistDetail: Decodable, Sendable {
     var likeCount: Int
     var isLiked: Bool
     var isBookmarked: Bool
+    var bookmarkCount: Int?
+    let createdAt: Date?
+    /// Set when a script keeps the playlist up to date.
+    let scriptId: UUID?
     /// Set for people the owner added.
     let currentUserPermission: Permission?
     let creator: Person?
@@ -97,8 +101,8 @@ struct PlaylistsView: View {
             NavigationLink(value: playlist.collection) {
                 LinkRow(
                     title: playlist.title,
-                    detail: [playlist.clipCount.counted("clip"), owner == .you ? playlist.visibility.title : playlist.description?.nonEmpty]
-                        .compactMap(\.self).joined(separator: " · "),
+                    detail: (playlist.counts + [owner == .you ? playlist.visibility.title : playlist.description?.nonEmpty].compactMap(\.self))
+                        .joined(separator: " · "),
                     image: .some(playlist.image)
                 )
             }

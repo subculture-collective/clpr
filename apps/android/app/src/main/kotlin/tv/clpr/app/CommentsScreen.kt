@@ -1,8 +1,10 @@
 package tv.clpr.app
 
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +27,9 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,12 +44,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,7 +84,9 @@ fun NavGraphBuilder.commentScreens(nav: Navigator) {
     composable<CommentsRoute> { entry ->
         val clipId = entry.toRoute<CommentsRoute>().clipId
         val account = LocalSession.current.account?.id
-        CommentsScreen(clipId, viewModel { CommentsModel(clipId, nav.api, account) }, nav::back) {
+        val drafts = LocalContext.current.getSharedPreferences("drafts", Context.MODE_PRIVATE)
+        val model = viewModel { CommentsModel(clipId, nav.api, account, SavedDrafts(drafts)) }
+        CommentsScreen(clipId, model, nav::back) {
             nav.open(UserRoute(it))
         }
     }
@@ -291,7 +299,8 @@ private fun Header(comment: Comment, onOpen: () -> Unit) {
         comment.createdAt.toEpochMilliseconds(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
         DateUtils.FORMAT_ABBREV_RELATIVE,
     ).toString()
-    val details = listOfNotNull(role, age, "edited".takeIf { comment.isEdited }).joinToString(" · ")
+    val karma = comment.authorKarma?.let { "${it.formatted} uppies" }
+    val details = listOfNotNull(role, karma, age, "edited".takeIf { comment.isEdited }).joinToString(" · ")
     FlowRow(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile", role = Role.Button, onClick = onOpen)
             .heightIn(min = 48.dp).wrapContentHeight()
@@ -391,6 +400,7 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
     val draft = model.draft
     val isEditing = draft is Draft.Edit
     val length = model.text.text.length
+    var isFocused by remember { mutableStateOf(false) }
 
     fun submit() {
         val failure = if (isEditing) "Couldn't save your changes." else "Couldn't post your comment."
@@ -421,20 +431,20 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), Theme.textSecondary, style = Theme.data)
                 LinkText("Cancel") {
-                    if (isEditing) model.text = TextFieldValue()
-                    model.draft = Draft.New
+                    model.write(Draft.New)
                     focusManager.clearFocus()
                 }
             }
         }
+        if (isFocused || model.text.text.isNotEmpty()) Formatting(model, focus)
         Row(
             Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             OutlinedTextField(
                 model.text,
-                { if (it.text.length <= MAX_COMMENT_LENGTH) model.text = it },
-                Modifier.weight(1f).focusRequester(focus),
+                { if (it.text.length <= MAX_COMMENT_LENGTH) model.type(it) },
+                Modifier.weight(1f).focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
                 textStyle = Theme.body,
                 placeholder = { Text("Add a comment", style = Theme.body) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -460,6 +470,29 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
                 "${MAX_COMMENT_LENGTH - length} characters left", Modifier.padding(start = 16.dp, bottom = 8.dp),
                 Theme.textTertiary, style = Theme.data,
             )
+        }
+    }
+}
+
+@Composable
+private fun Formatting(model: CommentsModel, focus: FocusRequester) {
+    var isPreviewing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 8.dp)) {
+        FlowRow(Modifier.fillMaxWidth()) {
+            MarkdownFormat.entries.forEach { format ->
+                LinkText(format.name) {
+                    val next = format.apply(model.text)
+                    if (next.text.length <= MAX_COMMENT_LENGTH) model.type(next)
+                    focus.requestFocus()
+                }
+            }
+            LinkText(if (isPreviewing) "Hide preview" else "Preview") { isPreviewing = !isPreviewing }
+        }
+        if (isPreviewing) {
+            Column(
+                Modifier.padding(horizontal = 8.dp).fillMaxWidth().border(1.dp, Theme.border).heightIn(max = 160.dp)
+                    .verticalScroll(rememberScrollState()).padding(8.dp).semantics { contentDescription = "Preview" },
+            ) { CommentText(model.text.text.ifBlank { "Nothing to preview." }) }
         }
     }
 }

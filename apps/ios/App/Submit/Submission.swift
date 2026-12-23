@@ -255,6 +255,12 @@ extension APIClient {
         return answer.submission
     }
 
+    /// The last few sent, newest first.
+    func recentSubmissions() async throws -> [Submission] {
+        let found: SubmissionPage = try await get("submissions", query: ["page": "1", "limit": "5"])
+        return found.data ?? []
+    }
+
     func submissions(page: Int) async throws -> Page<SubmissionEntry, Int> {
         let found: SubmissionPage = try await get("submissions", query: ["page": String(page), "limit": "20"])
         var entries = (found.data ?? []).map(SubmissionEntry.submission)

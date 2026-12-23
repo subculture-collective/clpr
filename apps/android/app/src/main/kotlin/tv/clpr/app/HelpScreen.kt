@@ -67,7 +67,8 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +
                 "your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved " +
                 "clips, the clips you watch, your settings and the changes you make to clips, clip rooms and webhooks. The " +
-                "app keeps your sign-in encrypted on this device, outside backups.",
+                "app keeps your sign-in encrypted on this device, outside backups. A comment you have written and " +
+                "not sent stays on this device.",
         )
         Paragraph("If you moderate, clpr.tv records your decisions and the reasons you write, under your account.")
         Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")

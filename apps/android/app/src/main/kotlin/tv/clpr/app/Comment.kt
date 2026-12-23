@@ -38,6 +38,7 @@ data class Comment(
     val authorUsername: String,
     val authorDisplayName: String,
     val authorAvatarUrl: String? = null,
+    val authorKarma: Int? = null,
     val authorRole: String? = null,
     val userVote: Int? = null,
     val replyCount: Int? = null,
@@ -145,7 +146,12 @@ sealed class Draft {
 }
 
 /** One clip's discussion. It outlives rotation, with the text being written. */
-class CommentsModel(private val clipId: String, private val api: ApiClient, private var account: String?) : ViewModel() {
+class CommentsModel(
+    private val clipId: String,
+    private val api: ApiClient,
+    private var account: String?,
+    private val drafts: CommentDrafts = MemoryDrafts(),
+) : ViewModel() {
     var sort by mutableStateOf(CommentSort.Best)
         private set
     val list = PagedListModel(Comment::id) { offset: Int? -> api.comments(clipId, sort, offset ?: 0) }
@@ -157,7 +163,8 @@ class CommentsModel(private val clipId: String, private val api: ApiClient, priv
     /** The threads opened from the list, the one on screen last. */
     var threads by mutableStateOf(emptyList<String>())
     var draft by mutableStateOf<Draft>(Draft.New)
-    var text by mutableStateOf(TextFieldValue())
+    var text by mutableStateOf(saved(draft))
+        private set
     var isPosting by mutableStateOf(false)
     /** Counts new comments at the top of the list, so the screen can show each one. */
     var postedOnTop by mutableStateOf(0)
@@ -200,13 +207,25 @@ class CommentsModel(private val clipId: String, private val api: ApiClient, priv
     private fun change(id: String, edit: (Comment) -> Comment) = list.update { it.change(id, edit) }
 
     fun write(next: Draft) {
-        if (next is Draft.Edit) {
-            text = TextFieldValue(next.comment.content, TextRange(next.comment.content.length))
-        } else if (draft is Draft.Edit) {
-            text = TextFieldValue()
-        }
         draft = next
+        text = if (next is Draft.Edit) atEnd(next.comment.content) else saved(next)
     }
+
+    /** Takes what is in the box and, unless it edits a sent comment, keeps it for next time. */
+    fun type(value: TextFieldValue) {
+        text = value
+        key(draft)?.let { drafts[it] = value.text }
+    }
+
+    private fun key(draft: Draft) = when (draft) {
+        Draft.New -> clipId
+        is Draft.Reply -> "$clipId/${draft.comment.id}"
+        is Draft.Edit -> null
+    }
+
+    private fun saved(draft: Draft) = atEnd(key(draft)?.let { drafts[it] }.orEmpty())
+
+    private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
     /** Posts, replies or saves, depending on [draft], then empties the box. */
     suspend fun submit() {
@@ -228,8 +247,8 @@ class CommentsModel(private val clipId: String, private val api: ApiClient, priv
                 change(current.comment.id) { it.copy(content = content, isEdited = true) }
             }
         }
-        draft = Draft.New
-        text = TextFieldValue()
+        key(draft)?.let { drafts[it] = "" }
+        write(Draft.New)
     }
 
     suspend fun loadReplies(comment: Comment) {

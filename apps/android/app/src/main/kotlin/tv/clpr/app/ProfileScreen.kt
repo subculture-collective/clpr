@@ -112,6 +112,7 @@ fun ProfileScreen(username: String, onBack: () -> Unit, onList: (String, Profile
                     LinkRow(list.title, detail) { onList(found.id, list) }
                     HorizontalDivider(color = Theme.border)
                 }
+                if (isOwn) reputation?.let { Scores(it) }
                 reputation?.badges?.takeIf { it.isNotEmpty() }?.let { Badges(it) }
             }
         }
@@ -199,6 +200,22 @@ private fun Header(profile: Profile, rank: String?, karma: KarmaBreakdown?, acti
         }
         actions()
     }
+}
+
+/** How the site scores you. Only shown to you. */
+@Composable
+private fun Scores(reputation: Reputation) {
+    Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
+        Text("Reputation", Modifier.padding(bottom = 8.dp).semantics { heading() }, Theme.textSecondary, style = Theme.title)
+        listOfNotNull(
+            "Trust score: ${reputation.trustScore.formatted}",
+            "Engagement: ${reputation.engagementScore.formatted}",
+            reputation.stats?.let { "Comments: ${it.totalComments.formatted}" },
+            reputation.stats?.let { "Votes: ${it.totalVotesCast.formatted}" },
+            reputation.stats?.let { "Submissions: ${it.totalClipsSubmitted.formatted}" },
+        ).forEach { Text(it, color = Theme.textPrimary, style = Theme.body) }
+    }
+    HorizontalDivider(color = Theme.border)
 }
 
 @Composable

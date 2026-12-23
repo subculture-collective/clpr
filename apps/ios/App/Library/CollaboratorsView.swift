@@ -4,6 +4,8 @@ import SwiftUI
 struct CollaboratorsView: View {
     let playlist: UUID
     let api: APIClient
+    /// The owner and admins change who is here. Others who were added only look.
+    let canManage: Bool
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var version = 0
@@ -11,11 +13,33 @@ struct CollaboratorsView: View {
     @State private var found: [Person] = []
 
     var body: some View {
+        Group {
+            if canManage {
+                people
+                    .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find people")
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .task(id: search) {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        let text = search.trimmed
+                        guard !Task.isCancelled, !text.isEmpty else { return }
+                        if let people = try? await api.people(matching: text), !Task.isCancelled { found = people }
+                    }
+            } else {
+                people
+            }
+        }
+        .navigationTitle("People")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+    }
+
+    private var people: some View {
         Loaded("people", version: version, load: { [api, playlist] in try await api.collaborators(of: playlist) }) { $people in
             List {
                 if search.trimmed.isEmpty {
                     ForEach(people) { row($0) }
-                        .onDelete { offsets in offsets.map { people[$0] }.forEach(remove) }
+                        .onDelete(perform: canManage ? { offsets in offsets.map { people[$0] }.forEach(remove) } : nil)
                 } else {
                     ForEach(found.filter { person in !people.contains { $0.userId == person.id } }) { person in
                         Menu { choices { add(person, $0) } } label: { PersonRow(person: person, detail: "Add") }
@@ -30,33 +54,28 @@ struct CollaboratorsView: View {
                     ContentUnavailableView {
                         Text("Nobody else yet").font(Theme.title)
                     } description: {
-                        Text("Search for someone by name to let them see or change this playlist.").font(Theme.body)
+                        if canManage {
+                            Text("Search for someone by name to let them see or change this playlist.").font(Theme.body)
+                        }
                     }
                 }
             }
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find people")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .task(id: search) {
-            try? await Task.sleep(for: .milliseconds(300))
-            let text = search.trimmed
-            guard !Task.isCancelled, !text.isEmpty else { return }
-            if let people = try? await api.people(matching: text), !Task.isCancelled { found = people }
-        }
-        .navigationTitle("People")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
     }
 
-    private func row(_ collaborator: Collaborator) -> some View {
-        Menu {
-            choices { change(collaborator, $0) }
-            Button("Remove", systemImage: "person.badge.minus", role: .destructive) { remove(collaborator) }
-        } label: {
-            PersonRow(person: collaborator.user, detail: collaborator.permission.title)
+    @ViewBuilder private func row(_ collaborator: Collaborator) -> some View {
+        let person = PersonRow(person: collaborator.user, detail: collaborator.permission.title, isTappable: canManage)
+        if canManage {
+            Menu {
+                choices { change(collaborator, $0) }
+                Button("Remove", systemImage: "person.badge.minus", role: .destructive) { remove(collaborator) }
+            } label: {
+                person
+            }
+            .listRowBackground(Theme.background)
+        } else {
+            person.listRowBackground(Theme.background)
         }
-        .listRowBackground(Theme.background)
     }
 
     private func choices(_ choose: @escaping (PlaylistDetail.Permission) -> Void) -> some View {
@@ -95,6 +114,7 @@ struct CollaboratorsView: View {
 struct PersonRow: View {
     let person: Person
     let detail: String
+    var isTappable = true
 
     var body: some View {
         HStack(spacing: 12) {
@@ -104,7 +124,7 @@ struct PersonRow: View {
                 Text("@\(person.username)").font(Theme.data).foregroundStyle(Theme.textTertiary)
             }
             Spacer(minLength: 0)
-            Text(detail).font(Theme.body).foregroundStyle(Theme.link)
+            Text(detail).font(Theme.body).foregroundStyle(isTappable ? Theme.link : Theme.textSecondary)
         }
         .frame(minHeight: 44)
         .contentShape(.rect)
