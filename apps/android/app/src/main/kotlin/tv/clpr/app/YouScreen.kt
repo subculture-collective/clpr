@@ -31,6 +31,7 @@ fun YouScreen(onHelp: () -> Unit, onOpen: (route: Any) -> Unit) = Screen("You") 
         if (account == null) Invitation { session.prompt = Session.Prompt() } else Header(account)
         HorizontalDivider(color = Theme.border)
         SubmissionRows(onOpen)
+        SettingsRows(onOpen)
         HorizontalDivider(color = Theme.border)
         LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
         if (account != null) {

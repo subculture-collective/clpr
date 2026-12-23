@@ -57,6 +57,15 @@ certificate, so sign in with Twitch works in release builds, not debug ones.
 (`ACTION_SEND`) opens in the same form, where you check it before sending. The
 unfinished link draft stays on the device.
 
+## Settings
+
+The You tab leads to privacy and countdown settings, two-step sign-in,
+statistics and interests. The setup key and backup codes are never saved by the
+app: screenshots are blocked while they show, and copies are marked sensitive.
+Interests are offered once after a plain sign-in, not after the test account
+button. Deleting an account and exporting data go through privacy@clpr.tv, as on
+the website.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps

@@ -52,6 +52,15 @@ your submissions. The unfinished link draft is kept in `UserDefaults`. Links are
 pasted with the system's paste button. There is no share extension yet: it needs
 an app group and signing.
 
+## Settings
+
+`App/Account` also holds privacy and countdown settings, two-step sign-in,
+statistics and interests. The setup key and backup codes are never saved by the
+app: they are hidden in the app switcher, and copying them keeps them on this
+device for two minutes. Interests are offered once after a plain sign-in, not
+after the test account button. Deleting an account and exporting data go through
+privacy@clpr.tv, as on the website.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps

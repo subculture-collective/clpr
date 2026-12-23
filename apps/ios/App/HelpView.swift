@@ -4,6 +4,8 @@ import SwiftUI
 enum Website {
     static let home = URL(string: "https://clpr.tv/")!
     static let contact = home.appending(path: "contact")
+    static let settings = home.appending(path: "settings")
+    static let privacyEmail = "privacy@clpr.tv"
     static let privacy = home.appending(path: "privacy")
     static let terms = home.appending(path: "terms")
 
@@ -24,7 +26,7 @@ struct HelpView: View {
                 heading("What this app sends")
                 text("There are no analytics or ads in this app, and you can watch without an account.")
                 text("clpr.tv receives your IP address and device type with each request. It stores the words you search for, linked to your account while you're signed in.")
-                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like votes, comments and saved clips. The app keeps your sign-in on this device, outside backups.")
+                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like votes, comments, saved clips and your settings. The app keeps your sign-in on this device, outside backups.")
                 text("If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The app reads only that video from your photos, and keeps an unfinished link submission on this device.")
                 text("Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.")
                 link("Read the privacy policy", to: Website.privacy)

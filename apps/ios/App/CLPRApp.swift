@@ -34,5 +34,6 @@ struct RootView: View {
         .animation(.default, value: session.notice)
         .tint(Theme.link)
         .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
+        .sheet(isPresented: $session.offersInterests) { InterestsSheet(api: api) }
     }
 }

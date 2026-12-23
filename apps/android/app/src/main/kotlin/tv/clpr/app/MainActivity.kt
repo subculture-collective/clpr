@@ -144,6 +144,7 @@ fun ClprApp(
             Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
         }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
+        if (session.offersInterests) InterestsDialog(session)
     }
 }
 

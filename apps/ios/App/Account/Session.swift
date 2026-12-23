@@ -26,6 +26,8 @@ final class Session {
     private(set) var generation = 0
     var prompt: Prompt?
     var notice: Notice?
+    /// Set after a first sign-in by someone who hasn't chosen what they want to see.
+    var offersInterests = false
 
     init(api: APIClient) {
         self.api = api
@@ -86,6 +88,19 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    func signOutEverywhere() async throws {
+        try await api.send(.post, "auth/logout-all")
+        _ = await api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
+    }
+
+    /// A screen that can't be loaded isn't worth interrupting anyone for.
+    func offerInterests() async {
+        guard let found = try? await api.interests(), !found.onboardingCompleted, isSignedIn else { return }
+        offersInterests = true
+    }
+
     func show(_ text: String, isProblem: Bool = false) {
         notice = Notice(text: text, isProblem: isProblem)
     }
@@ -101,6 +116,7 @@ final class Session {
     private func forget() {
         account = nil
         prompt = nil
+        offersInterests = false
         generation += 1
     }
 }

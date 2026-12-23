@@ -11,6 +11,7 @@ struct YouView: View {
                     if let account = session.account { header(account) } else { invitation }
                     separator
                     SubmissionLinks()
+                    SettingsLinks()
                     separator
                     NavigationLink { HelpView() } label: {
                         LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")

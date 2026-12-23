@@ -72,7 +72,7 @@ class SignInModel(private val session: Session, private val saved: SavedStateHan
                 if (answer.mfaRequired) {
                     challenge = answer.mfaChallenge
                 } else if (tokens != null) {
-                    session.signIn(tokens)
+                    signIn(tokens)
                 } else {
                     throw ApiError.InvalidResponse
                 }
@@ -83,12 +83,19 @@ class SignInModel(private val session: Session, private val saved: SavedStateHan
     fun verify(code: String) {
         val challenge = challenge ?: return
         work {
-            session.signIn(session.api.verifyCode(code.filterNot { it.isWhitespace() || it == '-' }.uppercase(), challenge))
+            signIn(session.api.verifyCode(code.filterNot { it.isWhitespace() || it == '-' }.uppercase(), challenge))
             this.challenge = null
         }
     }
 
     fun useTestAccount(username: String) = work { session.signIn(session.api.signInAsTestAccount(username)) }
+
+    private suspend fun signIn(tokens: Tokens) {
+        // Someone who signed in to do one thing isn't interrupted.
+        val cameForNothingElse = session.prompt?.purpose == null
+        session.signIn(tokens)
+        if (cameForNothingElse) session.offerInterests()
+    }
 
     fun close() {
         session.prompt = null
