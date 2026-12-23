@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -79,7 +80,7 @@ class CreatorUiTest : UiTest() {
 
         tap(hasText("Countdowns"))
         waitFor(hasText("Leave my clips out"))
-        waitFor(row("Placed clip, #2"))
+        waitFor(hasContentDescription("Placed clip, #2", substring = true))
         shot("countdowns")
         checkAccessibility()
         tap(isToggleable() and hasText("Leave my clips out"))
@@ -144,6 +145,7 @@ class CreatorUiTest : UiTest() {
             openTab("Search")
             waitFor(hasText("Find a clip"))
             rule.onNode(hasSetTextAction()).performTextInput(clip.title)
+            rule.onNode(hasSetTextAction()).performImeAction()
             tap(row(clip.title), 30_000)
             val channel = hasContentDescription("Creator, GLmood1")
             waitFor(channel, 30_000)
