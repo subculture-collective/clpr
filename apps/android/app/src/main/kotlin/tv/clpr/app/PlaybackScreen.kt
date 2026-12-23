@@ -34,15 +34,17 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
-/** Plays the clips of [playlistId], or of the queue without one, from [start]. */
+/** Plays the clips of [playlistId], of [room], or of the queue without either, from [start]. */
 @Serializable
-data class PlaybackRoute(val title: String, val playlistId: String?, val start: Int)
+data class PlaybackRoute(val title: String, val playlistId: String?, val start: Int, val room: String? = null)
 
 data class PlaybackEntry(val clip: Clip, val queueItem: String? = null)
 
-private suspend fun ApiClient.entries(route: PlaybackRoute): List<PlaybackEntry> =
-    if (route.playlistId == null) queue().map { PlaybackEntry(it.clip, it.id) }
-    else playlist(route.playlistId).clips.orEmpty().map { PlaybackEntry(it) }
+private suspend fun ApiClient.entries(route: PlaybackRoute): List<PlaybackEntry> = when {
+    route.room != null -> clipRoom(route.room).approved.mapNotNull { it.clip }.map { PlaybackEntry(it) }
+    route.playlistId == null -> queue().map { PlaybackEntry(it.clip, it.id) }
+    else -> playlist(route.playlistId).clips.orEmpty().map { PlaybackEntry(it) }
+}
 
 /** [lineup] is what the list had. Without it, as after Android ended the app, the clips load again. */
 @Composable

@@ -25,6 +25,9 @@ data class DashboardRoute(val creatorId: String)
 @Serializable
 data class AnalyticsRoute(val creatorName: String)
 
+@Serializable
+data class ClipRoomRoute(val channel: String)
+
 val Account.isStaff get() = role == "admin" || role == "moderator"
 
 /** The Twitch account that this person's clips are credited to. */
@@ -40,6 +43,9 @@ fun NavGraphBuilder.creatorScreens(nav: Navigator) {
     composable<CreatorToolsRoute> { CreatorToolsScreen(nav) }
     composable<DashboardRoute> { DashboardScreen(it.toRoute<DashboardRoute>().creatorId, nav) }
     composable<AnalyticsRoute> { AnalyticsScreen(it.toRoute<AnalyticsRoute>().creatorName, nav) }
+    composable<ClipRoomRoute> { ClipRoomScreen(it.toRoute<ClipRoomRoute>().channel, nav) }
+    composable<WebhooksRoute> { WebhooksScreen(nav) }
+    composable<WebhookRoute> { WebhookScreen(it.toRoute<WebhookRoute>().id, nav) }
 }
 
 /** On a creator's page, the way into their dashboard for those who may use it. */
@@ -59,11 +65,16 @@ private fun CreatorToolsScreen(nav: Navigator) = Screen("Creator tools", nav::ba
                 nav.open(DashboardRoute(creatorId))
             }
             HorizontalDivider(color = Theme.border)
+            LinkRow("Clip room", "Watch the clips your chat posts.") { nav.open(ClipRoomRoute(account.username)) }
+            HorizontalDivider(color = Theme.border)
         } else {
             Text(
                 "To manage a creator's clips, open their page and tap Manage.", Modifier.padding(16.dp),
                 Theme.textSecondary, style = Theme.body,
             )
+            HorizontalDivider(color = Theme.border)
         }
+        LinkRow("Webhooks", "For developers: hear from clpr when clips change.") { nav.open(WebhooksRoute) }
+        HorizontalDivider(color = Theme.border)
     }
 }

@@ -22,6 +22,8 @@ extension View {
                 case .tools: CreatorToolsView()
                 case .dashboard(let creatorID): CreatorDashboardView(creatorID: creatorID, api: api)
                 case .analytics(let name): CreatorAnalyticsView(name: name, api: api)
+                case .clipRoom(let channel): ClipRoomView(channel: channel, api: api)
+                case .webhooks: WebhooksView(api: api)
                 }
             }
     }

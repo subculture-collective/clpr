@@ -15,6 +15,8 @@ enum Website {
 
     static func playlist(_ id: UUID) -> URL { home.appending(path: "playlists/\(id.path)") }
 
+    static func clipRoom(_ channel: String) -> URL { home.appending(path: "streamer-tools/\(channel)/clips") }
+
     static func user(_ username: String) -> URL { home.appending(path: "user/\(username)") }
 
     static func comment(_ id: UUID, onClip clip: UUID) -> URL {

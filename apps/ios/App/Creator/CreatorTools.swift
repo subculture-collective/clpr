@@ -5,6 +5,8 @@ enum CreatorRoute: Hashable {
     case tools
     case dashboard(creatorID: String)
     case analytics(creatorName: String)
+    case clipRoom(channel: String)
+    case webhooks
 }
 
 extension Account {
@@ -28,13 +30,18 @@ struct CreatorToolsView: View {
                         .dashboard(creatorID: creatorID), "Creator dashboard",
                         "Your clips, countdown results, clip packs and analytics."
                     )
+                    if let channel = session.account?.username {
+                        row(.clipRoom(channel: channel), "Clip room", "Watch the clips your chat posts.")
+                    }
                 } else {
                     Text("To manage a creator's clips, open their page and tap Manage.")
                         .font(Theme.body)
                         .foregroundStyle(Theme.textSecondary)
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    Rectangle().fill(Theme.border).frame(height: 1)
                 }
+                row(.webhooks, "Webhooks", "For developers: hear from clpr when clips change.")
             }
         }
         .background(Theme.background)

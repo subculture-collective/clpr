@@ -31,6 +31,7 @@ object Website {
     fun clip(id: String) = "https://clpr.tv/clip/$id"
     fun playlist(id: String) = "https://clpr.tv/playlists/$id"
     fun comment(id: String, clipId: String) = "https://clpr.tv/clip/$clipId#comment-$id"
+    fun clipRoom(channel: String) = "https://clpr.tv/streamer-tools/$channel/clips"
     fun user(username: String) = "https://clpr.tv/user/$username"
 }
 
