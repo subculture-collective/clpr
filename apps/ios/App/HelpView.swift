@@ -45,7 +45,7 @@ struct HelpView: View {
                 heading("What this app sends")
                 text("There are no analytics or ads in this app, and you can watch without an account.")
                 text("clpr.tv receives your IP address and device type with each request. It stores the words you search for, linked to your account while you're signed in. Saved searches stay on this device.")
-                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved clips, the clips you watch and the changes you make to clips and countdown settings. The app keeps your sign-in on this device, outside backups.")
+                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved clips, the clips you watch and the changes you make to clips, countdown settings, clip rooms and webhooks. The app keeps your sign-in on this device, outside backups.")
                 text("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
                 text("If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The app reads only that video from your photos, and keeps an unfinished link submission on this device.")
                 text("Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.")

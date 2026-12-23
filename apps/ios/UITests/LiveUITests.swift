@@ -199,15 +199,7 @@ final class LiveUITests: XCTestCase {
     /// KNIGHTPANTHER16 made one clip on the disposable API; it ends as it began. So does the sign-in,
     /// which other tests expect to be the viewer's.
     func testManagesACreatorsClip() {
-        let app = XCUIApplication()
-        app.launch()
-        signOut(app)
-        app.buttons["Sign in with Twitch"].tap()
-        let name = app.textFields["Test account"]
-        tap(name)
-        name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "mobile-admin")
-        tap(app.buttons["Use a test account"])
+        let app = signedIn(as: "mobile-admin")
         defer {
             app.terminate()
             app.launch()
@@ -241,6 +233,53 @@ final class LiveUITests: XCTestCase {
         app.buttons["Analytics"].tap()
         XCTAssertTrue(app.staticTexts["Top clips"].waitForExistence(timeout: 30))
         capture("live analytics")
+    }
+
+    /// Makes a webhook on the disposable API and deletes it again. The clip room can't be opened
+    /// there: the test accounts' names are not Twitch channel names.
+    func testManagesAWebhook() {
+        let app = signedIn(as: "mobile-streamer")
+        defer {
+            app.terminate()
+            app.launch()
+            signOut(app)
+        }
+
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Creator tools"))
+        tap(app.item("Webhooks"))
+        tap(app.buttons["Add webhook"])
+        let url = app.textFields["Webhook URL"]
+        tap(url)
+        url.typeText("https://example.com/clpr-ios-check")
+        let event = app.switches["clip.approved"]
+        for _ in 0..<6 where !event.isHittable { app.swipeUp() }
+        event.switches.firstMatch.tap()
+        app.buttons["Create"].tap()
+        tap(app.buttons["I've saved it"])
+        let row = app.item("https://example.com/clpr-ios-check")
+        tap(row)
+        XCTAssertTrue(app.staticTexts["No deliveries yet"].waitForExistence(timeout: 30))
+        capture("live webhook")
+        let delete = app.buttons["Delete webhook"]
+        for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        tap(app.sheets.buttons["Delete webhook"].firstMatch)
+        XCTAssertTrue(app.navigationBars["Webhooks"].waitForExistence(timeout: 30))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 30))
+    }
+
+    private func signedIn(as account: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launch()
+        signOut(app)
+        app.buttons["Sign in with Twitch"].tap()
+        let name = app.textFields["Test account"]
+        tap(name)
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + account)
+        tap(app.buttons["Use a test account"])
+        return app
     }
 
     private func signOut(_ app: XCUIApplication) {

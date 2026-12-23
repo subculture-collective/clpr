@@ -313,7 +313,7 @@ private fun WebhookForm(
     var isDiscord by rememberSaveable { mutableStateOf(webhook?.isDiscord == true) }
     var url by rememberSaveable { mutableStateOf(webhook?.url.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(webhook?.description.orEmpty()) }
-    var chosen by rememberSaveable { mutableStateOf(ArrayList(webhook?.events.orEmpty())) }
+    var chosen by rememberSaveable { mutableStateOf(webhook?.events.orEmpty()) }
     val choices = events.choices(isDiscord)
     val picked = choices.filter { it in chosen }
     FormDialog(
@@ -352,7 +352,7 @@ private fun WebhookForm(
             val isOn = event in chosen
             Row(
                 Modifier.fillMaxWidth().toggleable(isOn, role = Role.Checkbox) {
-                    chosen = ArrayList(if (it) chosen + event else chosen - event)
+                    chosen = if (it) chosen + event else chosen - event
                 }.heightIn(min = 48.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

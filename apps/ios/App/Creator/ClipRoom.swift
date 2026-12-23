@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 
 /// A streamer's room, where clips that chat posts wait to be played.
 struct ClipRoom: Decodable, Sendable {
@@ -136,7 +137,7 @@ struct ClipRoomView: View {
     @State private var error: APIError?
     @State private var link = LiveLink.connecting
     @State private var isWorking = false
-    @State private var minutes = 10
+    @State private var minutes = "10"
     @State private var editMode = EditMode.inactive
 
     private enum LiveLink: String {
@@ -298,6 +299,7 @@ struct ClipRoomView: View {
             }
         }
         .listStyle(.plain)
+        .scrollDismissesKeyboard(.immediately)
         .themedForm()
         .environment(\.editMode, $editMode)
         .refreshable { await load() }
@@ -350,10 +352,18 @@ struct ClipRoomView: View {
                 } else if isOpen {
                     Button("Close submissions") { submissions(open: false) }.buttonStyle(.secondary).disabled(isWorking)
                 } else {
-                    Stepper("Minutes: \(minutes)", value: $minutes, in: 1...1440)
-                        .font(Theme.body)
-                        .foregroundStyle(Theme.textPrimary)
-                    Button("Start timer") { submissions(open: true, minutes: minutes) }.buttonStyle(.primary).disabled(isWorking)
+                    let length = Int(minutes).flatMap { (1...1440).contains($0) ? $0 : nil }
+                    LabeledContent("Minutes") {
+                        TextField("Minutes", text: $minutes)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minHeight: 44)
+                    }
+                    .font(Theme.body)
+                    .foregroundStyle(Theme.textPrimary)
+                    Button("Start timer") { submissions(open: true, minutes: length) }
+                        .buttonStyle(.primary)
+                        .disabled(isWorking || length == nil)
                     Button("Open until closed") { submissions(open: true) }.buttonStyle(.secondary).disabled(isWorking)
                 }
             }
@@ -448,7 +458,10 @@ extension URLSessionWebSocketTask {
     /// Returns once the server has answered, which shows the connection is open.
     func ping() async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            // URLSession can call the handler again when the connection drops.
+            let answered = OSAllocatedUnfairLock(initialState: false)
             sendPing { error in
+                guard !answered.withLock({ was in defer { was = true }; return was }) else { return }
                 if let error { done.resume(throwing: error) } else { done.resume() }
             }
         }

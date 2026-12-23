@@ -89,6 +89,83 @@ final class CreatorUITests: XCTestCase {
         try audit(app)
     }
 
+    func testRunsAClipRoom() throws {
+        let clip = try clipJSON()
+        let item = { (id: String) in
+            #"{"id": "\#(id)", "clip": \#(clip), "source_url": "https://clips.twitch.tv/a", "source_type": "twitch", "twitch_username": "fan", "detected_at": "2026-11-09T12:00:00Z"}"#
+        }
+        let room = #"{"id": "\#(self.clip)", "twitch_channel": "viewer", "approval_mode": "manual", "is_active": true, "submissions_open": false}"#
+        let waiting = "00000000-0000-4000-8000-000000000002"
+        let app = try launch(basics() + [
+            Stub("GET streamer-clip-rooms/viewer", 200, #"{"data": {"room": \#(room), "pending_items": [\#(item(waiting))], "approved_items": [\#(item(self.clip))]}}"#),
+            Stub("GET twitch/auth/status", 200, #"{"bot_authorized": true, "clip_download_authorized": true}"#),
+            // A refusal in the server's own words shows that the request went where it should.
+            Stub("POST streamer-clip-rooms/\(self.clip)/items/\(waiting)/approve", 409, #"{"error": {"code": "DECIDED", "message": "That clip was already decided."}}"#),
+            Stub("PUT streamer-clip-rooms/viewer/submissions", 429, "{}"),
+        ], account: account)
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Creator tools"))
+        tap(app.item("Clip room"))
+        XCTAssertTrue(app.item("Listener active").waitForExistence(timeout: 10))
+        capture("clip room")
+        try audit(app)
+
+        tap(app.buttons["Start timer"])
+        XCTAssertTrue(app.staticTexts["Too many requests. Wait a minute, then try again."].waitForExistence(timeout: 10))
+        let approve = app.buttons["Approve Native contract fixture"]
+        scroll(app, to: approve)
+        approve.tap()
+        XCTAssertTrue(app.staticTexts["That clip was already decided."].waitForExistence(timeout: 10))
+        scroll(app, to: app.item("Native contract fixture, Twitch link"))
+        capture("clip room lists")
+        try audit(app)
+    }
+
+    func testManagesWebhooks() throws {
+        let hook = #"{"id": "\#(clip)", "url": "https://example.com/hook", "events": ["clip.approved"], "is_active": true, "created_at": "2026-11-09T12:00:00Z", "target_type": "generic"}"#
+        let delivery = #"{"id": "\#(clip)", "event_type": "clip.approved", "status": "failed", "http_status_code": 500, "error_message": "Server error", "attempt_count": 5, "max_attempts": 5, "created_at": "2026-11-09T12:00:00Z"}"#
+        let app = try launch(basics() + [
+            Stub("GET webhooks", 200, #"{"data": [\#(hook)]}"#),
+            Stub("GET webhooks/events", 200, #"{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}"#),
+            Stub("POST webhooks", 201, #"{"data": \#(hook), "secret": "made-up-secret"}"#),
+            Stub("GET webhooks/\(clip)/deliveries", 200, #"{"data": [\#(delivery)]}"#),
+            Stub("DELETE webhooks/\(clip)", 200, "{}"),
+        ], account: account)
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Creator tools"))
+        tap(app.item("Webhooks"))
+        XCTAssertTrue(app.item("https://example.com/hook").waitForExistence(timeout: 10))
+        capture("webhooks")
+        try audit(app)
+
+        tap(app.buttons["Add webhook"])
+        let url = app.textFields["Webhook URL"]
+        tap(url)
+        url.typeText("https://example.com/new")
+        let event = app.switches["clip.approved"]
+        scroll(app, to: event)
+        event.switches.firstMatch.tap()
+        capture("webhook form")
+        try audit(app)
+        app.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["made-up-secret"].waitForExistence(timeout: 10))
+        capture("webhook secret")
+        try audit(app)
+        app.buttons["Copy secret"].tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 10))
+        app.buttons["I've saved it"].tap()
+
+        tap(app.item("https://example.com/hook"))
+        XCTAssertTrue(app.item("clip.approved · Failed").waitForExistence(timeout: 10))
+        capture("webhook")
+        try audit(app)
+        let delete = app.buttons["Delete webhook"]
+        scroll(app, to: delete)
+        delete.tap()
+        tap(app.sheets.buttons["Delete webhook"].firstMatch)
+        XCTAssertTrue(app.navigationBars["Webhooks"].waitForExistence(timeout: 10))
+    }
+
     private func openDashboard(_ app: XCUIApplication) {
         tap(app.tabBars.buttons["You"])
         tap(app.item("Creator tools"))
