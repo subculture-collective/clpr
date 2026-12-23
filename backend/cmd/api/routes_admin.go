@@ -121,6 +121,7 @@ func registerAdminRoutes(v1 *gin.RouterGroup, h *Handlers, svcs *Services, infra
 
 		// Contact message management (admin only)
 		adminContact := admin.Group("/contact")
+		adminContact.Use(middleware.RequireRole("admin"))
 		{
 			adminContact.GET("", h.Contact.GetContactMessages)
 			adminContact.PUT("/:id/status", h.Contact.UpdateContactMessageStatus)
@@ -231,12 +232,14 @@ func registerAdminRoutes(v1 *gin.RouterGroup, h *Handlers, svcs *Services, infra
 
 		// Broadcaster ranking management (admin only)
 		adminBroadcasters := admin.Group("/broadcasters")
+		adminBroadcasters.Use(middleware.RequireRole("admin"))
 		{
 			adminBroadcasters.POST("/refresh-rankings", h.Broadcaster.RefreshBroadcasterRankings)
 		}
 
 		// Webhook dead-letter queue management (admin only)
 		webhookDLQ := admin.Group("/webhooks")
+		webhookDLQ.Use(middleware.RequireRole("admin"))
 		{
 			webhookDLQ.GET("/dlq", h.WebhookDLQ.GetDeadLetterQueue)
 			webhookDLQ.POST("/dlq/:id/replay", h.WebhookDLQ.ReplayDeadLetterQueueItem)
