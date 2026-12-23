@@ -1,11 +1,9 @@
 package tv.clpr.app
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,17 +16,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.NumberFormat
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import kotlin.time.Instant
-import kotlin.time.toJavaInstant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
@@ -63,12 +53,6 @@ class AnalyticsContent(
     class Tag(val tagName: String, val usageCount: Int)
 }
 
-@Serializable
-class TrendPoint(val date: Instant, val value: Int)
-
-@Serializable
-private class Trend(val data: List<TrendPoint>?)
-
 class AnalyticsSummary(val overview: AnalyticsOverview, val content: AnalyticsContent)
 
 class AnalyticsTrends(val users: List<TrendPoint>, val clips: List<TrendPoint>)
@@ -88,7 +72,7 @@ suspend fun ApiClient.analyticsTrends(days: Int): AnalyticsTrends = coroutineSco
 }
 
 @Composable
-fun AnalyticsScreen(api: ApiClient, onBack: () -> Unit) = Screen("Platform analytics", onBack) { modifier ->
+fun PlatformAnalyticsScreen(api: ApiClient, onBack: () -> Unit) = Screen("Platform analytics", onBack) { modifier ->
     var days by rememberSaveable { mutableIntStateOf(30) }
     val summary = viewModel(key = "analytics") { LoadedModel { api.analyticsSummary() } }
     val trends = viewModel(key = "trends $days") { LoadedModel { api.analyticsTrends(days) } }
@@ -104,8 +88,8 @@ fun AnalyticsScreen(api: ApiClient, onBack: () -> Unit) = Screen("Platform analy
                 val error = trends.error
                 when {
                     loaded != null -> {
-                        TrendSection("New users over time", loaded.users)
-                        TrendSection("New clips over time", loaded.clips)
+                        TrendChart("New users over time", loaded.users, "Nobody joined in this period.")
+                        TrendChart("New clips over time", loaded.clips, "No clips were added in this period.")
                     }
                     error != null -> {
                         Text("Couldn't load the trends. ${error.advice}", color = Theme.warning, style = Theme.body)
@@ -149,46 +133,6 @@ fun oneDecimal(number: Double): String = NumberFormat.getInstance().run {
     minimumFractionDigits = 1
     maximumFractionDigits = 1
     format(number)
-}
-
-/** Trends count days in UTC. */
-private fun day(date: Instant) =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneOffset.UTC).format(date.toJavaInstant())
-
-/** The words under the title say what the chart shows, for anyone who can't see it. */
-@Composable
-private fun TrendSection(title: String, points: List<TrendPoint>) {
-    FormHeading(title)
-    if (points.isEmpty()) {
-        Text("Nothing in this range.", color = Theme.textSecondary, style = Theme.body)
-        return
-    }
-    val most = points.maxBy { it.value }
-    val last = points.last()
-    Text(
-        "${points.sumOf { it.value }.formatted} in this range. Most on ${day(most.date)}: ${most.value.formatted}. " +
-            "Latest, ${day(last.date)}: ${last.value.formatted}.",
-        color = Theme.textSecondary, style = Theme.body,
-    )
-    val color = Theme.link
-    Canvas(Modifier.fillMaxWidth().height(180.dp)) {
-        val dot = 3.dp.toPx()
-        val step = if (points.size > 1) (size.width - 2 * dot) / (points.size - 1) else 0f
-        val places = points.mapIndexed { index, point ->
-            val share = point.value.toFloat() / most.value.coerceAtLeast(1)
-            Offset(dot + index * step, size.height - dot - share * (size.height - 2 * dot))
-        }
-        val line = Path().apply {
-            places.forEachIndexed { index, at -> if (index == 0) moveTo(at.x, at.y) else lineTo(at.x, at.y) }
-        }
-        drawPath(line, color, style = Stroke(2.dp.toPx()))
-        // A year of dots would run together.
-        if (points.size <= 31) places.forEach { drawCircle(color, dot, it) }
-    }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Text(day(points.first().date), color = Theme.textTertiary, style = Theme.data)
-        Text(day(last.date), color = Theme.textTertiary, style = Theme.data)
-    }
 }
 
 @Composable

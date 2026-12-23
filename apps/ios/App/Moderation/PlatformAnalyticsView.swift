@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct PlatformAnalytics: Sendable {
@@ -36,21 +35,16 @@ struct PlatformAnalytics: Sendable {
         let trendingTags: [Tag]?
     }
 
-    struct Point: Decodable, Sendable {
-        let date: Date
-        let value: Int
-    }
-
     let overview: Overview
     let content: Content
-    let users: [Point]
-    let clips: [Point]
+    let users: [TrendPoint]
+    let clips: [TrendPoint]
 }
 
 extension APIClient {
     func platformAnalytics(days: Int) async throws -> PlatformAnalytics {
-        struct Trend: Decodable { let data: [PlatformAnalytics.Point]? }
-        func trend(_ metric: String) async throws -> [PlatformAnalytics.Point] {
+        struct Trend: Decodable { let data: [TrendPoint]? }
+        func trend(_ metric: String) async throws -> [TrendPoint] {
             let found: Trend = try await get("admin/analytics/trends", query: ["metric": metric, "days": String(days)])
             return found.data ?? []
         }
@@ -62,7 +56,7 @@ extension APIClient {
     }
 }
 
-struct AnalyticsView: View {
+struct PlatformAnalyticsView: View {
     let api: APIClient
     @State private var days = 30
 
@@ -76,8 +70,8 @@ struct AnalyticsView: View {
                         ForEach([7, 30, 90, 365], id: \.self) { Text($0 == 365 ? "1 year" : "\($0) days") }
                     }
                     .pickerStyle(.segmented)
-                    trend("New users over time", found.users)
-                    trend("New clips over time", found.clips)
+                    TrendChart(title: "New users over time", points: found.users, empty: "Nobody joined in this period.")
+                    TrendChart(title: "New clips over time", points: found.clips, empty: "No clips were added in this period.")
                     ranking(
                         "Most popular Twitch categories",
                         (found.content.mostPopularGames ?? []).map { ($0.gameName, $0.clipCount) }, unit: "clip"
@@ -121,26 +115,6 @@ struct AnalyticsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// The words under the title say what the chart shows, for anyone who can't see it.
-    @ViewBuilder private func trend(_ title: String, _ points: [PlatformAnalytics.Point]) -> some View {
-        heading(title)
-        if let last = points.last, let most = points.max(by: { $0.value < $1.value }) {
-            let total = points.reduce(0) { $0 + $1.value }
-            Text("\(total.formatted()) in this range. Most on \(day(most.date)): \(most.value.formatted()). Latest, \(day(last.date)): \(last.value.formatted()).")
-                .font(Theme.body)
-                .foregroundStyle(Theme.textSecondary)
-            Chart(points, id: \.date) {
-                LineMark(x: .value("Day", $0.date), y: .value("New", $0.value))
-                PointMark(x: .value("Day", $0.date), y: .value("New", $0.value))
-            }
-            .foregroundStyle(Theme.link)
-            .frame(height: 180)
-            .accessibilityHidden(true)
-        } else {
-            Text("Nothing in this range.").font(Theme.body).foregroundStyle(Theme.textSecondary)
-        }
-    }
-
     @ViewBuilder private func ranking(_ title: String, _ entries: [(name: String, count: Int)], unit: String) -> some View {
         heading(title)
         if entries.isEmpty {
@@ -157,12 +131,5 @@ struct AnalyticsView: View {
                 .accessibilityHidden(true)
             }
         }
-    }
-
-    /// Trends count days in UTC.
-    private func day(_ date: Date) -> String {
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        style.timeZone = .gmt
-        return date.formatted(style)
     }
 }

@@ -6,8 +6,8 @@ struct QueueView: View {
     @State private var version = 0
     @State private var editMode = EditMode.inactive
     @State private var asksToClear = false
-    @State private var asksForTitle = false
-    @State private var title = ""
+    @State private var isSaving = false
+    @State private var opened: ClipCollection?
     @State private var playback: Playback?
 
     var body: some View {
@@ -26,17 +26,13 @@ struct QueueView: View {
         }
         .navigationTitle("Queue")
         .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
+        .navigationDestination(item: $opened) { ClipCollectionView(collection: $0, api: api) }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Empty your queue?", isPresented: $asksToClear, titleVisibility: .visible) {
             Button("Empty queue", role: .destructive) { clear() }
         }
-        .alert("Save queue as a playlist", isPresented: $asksForTitle) {
-            TextField("Title", text: $title)
-            Button("Save") { convert(clearing: false) }.disabled(title.trimmed.isEmpty)
-            Button("Save and empty queue") { convert(clearing: true) }.disabled(title.trimmed.isEmpty)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The playlist starts out private.")
+        .sheet(isPresented: $isSaving) {
+            NavigationStack { SaveQueueForm(save: convert) }
         }
     }
 
@@ -87,7 +83,7 @@ struct QueueView: View {
                 Button("Reorder and remove clips", systemImage: "arrow.up.arrow.down") {
                     withAnimation { editMode = .active }
                 }
-                Button("Save as a playlist", systemImage: "rectangle.stack.badge.plus") { asksForTitle = true }
+                Button("Save as a playlist", systemImage: "rectangle.stack.badge.plus") { isSaving = true }
                 Button("Empty queue", systemImage: "trash", role: .destructive) { asksToClear = true }
             }
         }
@@ -112,14 +108,40 @@ struct QueueView: View {
         }
     }
 
-    private func convert(clearing: Bool) {
-        let title = title.trimmed
-        self.title = ""
-        session.perform("make playlists", failure: "Couldn't make the playlist.") {
-            try await api.savePlaylist(fromQueueAs: title, clearing: clearing)
-            session.changed(.playlists)
-            if clearing { session.changed(.queue) }
-            session.show("Saved as \(title). Find it under Playlists.")
+    private func convert(_ request: QueuePlaylist) async throws {
+        let playlist = try await api.savePlaylist(fromQueue: request)
+        session.changed(.playlists)
+        if request.clearQueue { session.changed(.queue) }
+        opened = ClipCollection(title: playlist.title, source: .playlist(id: playlist.id))
+    }
+}
+
+private struct SaveQueueForm: View {
+    let save: @MainActor (QueuePlaylist) async throws -> Void
+    @State private var request = QueuePlaylist()
+
+    var body: some View {
+        FormSheet(
+            heading: "Save as a playlist", action: "Save", failure: "Couldn't make the playlist.",
+            isComplete: !request.title.trimmed.isEmpty,
+            save: { [request] in
+                var request = request
+                request.title = request.title.trimmed
+                request.description = request.description.trimmed
+                try await save(request)
+            },
+            explain: { if case .server(status: 409, _, _) = $0 { "There are no clips to save." } else { nil } }
+        ) {
+            Section {
+                FormField("Title", text: $request.title, limit: 100)
+                FormField("Description (optional)", text: $request.description, limit: 500, isLong: true)
+            } footer: {
+                FormNote("The playlist starts out private.")
+            }
+            Section {
+                Toggle("Only clips you haven't played", isOn: $request.onlyUnplayed)
+                Toggle("Empty the queue too", isOn: $request.clearQueue)
+            }
         }
     }
 }
@@ -143,10 +165,11 @@ private struct QueueMove: Encodable {
     let newPosition: Int
 }
 
-private struct QueuePlaylist: Encodable {
-    let title: String
-    let clearQueue: Bool
-    let onlyUnplayed = true
+struct QueuePlaylist: Encodable, Sendable {
+    var title = ""
+    var description = ""
+    var onlyUnplayed = false
+    var clearQueue = false
 }
 
 extension APIClient {
@@ -163,7 +186,8 @@ extension APIClient {
 
     func markPlayed(queueItem id: UUID) async throws { try await send(.post, "queue/\(id.path)/played") }
 
-    func savePlaylist(fromQueueAs title: String, clearing: Bool) async throws {
-        try await send(.post, "queue/convert-to-playlist", body: QueuePlaylist(title: title, clearQueue: clearing))
+    func savePlaylist(fromQueue request: QueuePlaylist) async throws -> SavedPlaylist {
+        let made: Envelope<SavedPlaylist> = try await send(.post, "queue/convert-to-playlist", body: request)
+        return made.data
     }
 }

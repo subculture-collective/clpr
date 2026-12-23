@@ -115,11 +115,15 @@ struct HistoryView: View {
         PagedList(
             ListCopy(items: "clips", emptyTitle: "Nothing here yet", emptyAdvice: "Clips you play show up here."),
             version: session.changes[.history, default: 0], section: \.day,
-            fetch: { [api, filter] (_: Int?) in Page(items: try await api.history(filter), next: nil) }
+            fetch: { [api, filter] start in try await api.history(filter, from: start ?? 0) }
         ) { _, entry in
             if let clip = entry.clip {
                 NavigationLink(value: clip) {
-                    LinkRow(title: clip.title, detail: "\(clip.broadcasterName) · \(entry.progress)", image: .some(clip.picture))
+                    LinkRow(
+                        title: clip.title, detail: entry.detail, image: .some(clip.picture),
+                        watched: entry.completed ? 100 : entry.progressPercent,
+                        prompt: entry.completed ? nil : "Resume"
+                    )
                 }
                 .contextMenu { ClipMenu(clip: clip) }
             }
@@ -166,10 +170,27 @@ struct WatchedClip: Decodable, Identifiable, Sendable {
     let id: UUID
     let clip: Clip?
     let progressPercent: Double
+    var progressSeconds: Int?
+    var durationSeconds: Int?
     let completed: Bool
     let watchedAt: Date
 
-    var progress: String { completed ? "Finished" : "\(Int(progressPercent)) percent watched" }
+    var progress: String {
+        if completed { return "Finished" }
+        let percent = "\(Int(progressPercent)) percent watched"
+        guard let progressSeconds, let durationSeconds, durationSeconds > 0 else { return percent }
+        func clock(_ seconds: Int) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
+        return "\(clock(progressSeconds)) of \(clock(durationSeconds)) · \(percent)"
+    }
+
+    /// Who and what it showed, how far the person got and when.
+    var detail: String {
+        [
+            [clip?.broadcasterName, clip?.gameName].compactMap(\.self).joined(separator: " · "),
+            progress,
+            "Watched \(watchedAt.formatted(date: .omitted, time: .shortened))",
+        ].joined(separator: "\n")
+    }
 
     /// "Today", "Yesterday" or a date.
     var day: String {
@@ -185,7 +206,10 @@ extension Clip {
     var picture: URL? { isNsfw ? nil : thumbnailUrl }
 }
 
-private struct HistoryResponse: Decodable { let history: [WatchedClip]? }
+private struct HistoryResponse: Decodable {
+    let history: [WatchedClip]?
+    var hasMore: Bool?
+}
 
 extension APIClient {
     func savedClips(by order: SavedClipsView.Order, page: Int) async throws -> ClipPage {
@@ -195,9 +219,10 @@ extension APIClient {
         return found.page(page)
     }
 
-    /// The latest hundred at most; the API has no pages for them.
-    func history(_ filter: HistoryView.Filter) async throws -> [WatchedClip] {
-        let found: HistoryResponse = try await get("watch-history", query: ["filter": filter.rawValue, "limit": "100"])
-        return (found.history ?? []).filter { $0.clip != nil }
+    func history(_ filter: HistoryView.Filter, from start: Int) async throws -> Page<WatchedClip, Int> {
+        let found: HistoryResponse = try await get(
+            "watch-history", query: ["filter": filter.rawValue, "limit": "50", "offset": String(start)]
+        )
+        return Page(items: (found.history ?? []).filter { $0.clip != nil }, next: found.hasMore == true ? start + 50 : nil)
     }
 }

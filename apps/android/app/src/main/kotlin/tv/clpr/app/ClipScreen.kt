@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,16 +41,19 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
         private set
     var related by mutableStateOf<List<Clip>>(emptyList())
         private set
+    var placements by mutableStateOf<List<CountdownFeature>>(emptyList())
+        private set
     /** Why there is no clip, or why the one shown couldn't be checked. */
     var error by mutableStateOf<ApiError?>(null)
         private set
 
     /** The screen calls this each time it appears, so the comment count is current. */
-    fun load() {
+    fun load(session: Session) {
         error = null
         viewModelScope.launch {
             try {
                 clip = api.clip(id)
+                clip?.let(session::read)
             } catch (failure: ApiError) {
                 error = failure
                 if (failure.isMissing) clip = null
@@ -58,6 +62,7 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
             topics = extra { api.topicsOfClip(id) }
             tags = extra { api.tagsOfClip(id) }
             related = extra { api.relatedClips(id) }
+            placements = extra { api.countdownFeatures("clip_id" to id) }
         }
     }
 
@@ -76,7 +81,8 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
 
 @Composable
 fun ClipScreen(model: ClipModel, nav: Navigator) {
-    LaunchedEffect(model) { model.load() }
+    val session = LocalSession.current
+    LaunchedEffect(model) { model.load(session) }
     val clip = model.clip
     val error = model.error
     var isPlaying by remember { mutableStateOf(false) }
@@ -87,7 +93,7 @@ fun ClipScreen(model: ClipModel, nav: Navigator) {
             }
             error == null -> Loading("Loading clip", Modifier.align(Alignment.Center))
             error.isMissing -> Message("Clip unavailable", error.advice)
-            else -> Message(error.title("clips"), error.advice) { RetryButton(model::load) }
+            else -> Message(error.title("clips"), error.advice) { RetryButton { model.load(session) } }
         }
     }
 }
@@ -103,7 +109,7 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
     ) {
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text(clip.statsText, color = Theme.textTertiary, style = Theme.data)
-        Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
+        ClippedBy(clip, nav::open)
         clip.submittedBy?.let {
             Text(
                 "Submitted by ${it.displayName}",
@@ -112,11 +118,13 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
                 Theme.link, style = Theme.body,
             )
         }
-        ClipActions(clip, model::update)
+        ClipActions(clip, update = model::update)
         SecondaryButton(clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments") {
             nav.open(CommentsRoute(clip.id))
         }
         clip.origin?.let { WebButton("Watch on $it", clip.twitchClipUrl) }
+        CountdownFeatures(model.placements, nav::open)
+        clip.archiveSource?.let { ArchiveSourceLink(it) }
         Column {
             clip.broadcasterId?.let {
                 CollectionLink("Creator", ClipCollection(ClipCollection.Kind.Creator, it, clip.broadcasterName), nav::open)
@@ -136,6 +144,42 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
                 Theme.link, style = Theme.body,
             )
         }
+    }
+}
+
+/** Leads to the other clips they made, when Twitch said who they are. */
+@Composable
+private fun ClippedBy(clip: Clip, onOpen: (ClipCollection) -> Unit) {
+    val text = "Clipped by ${clip.creatorName}"
+    val id = clip.creatorId
+    if (id.isNullOrEmpty() || clip.creatorName.isEmpty()) {
+        Text(text, color = Theme.textTertiary, style = Theme.data)
+    } else {
+        Text(
+            text,
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button) { onOpen(ClipCollection(ClipCollection.Kind.ClippedBy, id, clip.creatorName)) }
+                .heightIn(min = 48.dp).wrapContentHeight(),
+            Theme.link, style = Theme.body,
+        )
+    }
+}
+
+@Composable
+private fun ArchiveSourceLink(source: ArchiveSource) {
+    val uriHandler = LocalUriHandler.current
+    Column {
+        // The address is the submitter's, so only a secure one is opened.
+        val opens = if (source.url.startsWith("https://")) {
+            Modifier.clickable(role = Role.Button) { uriHandler.openUri(source.url) }
+        } else {
+            Modifier
+        }
+        Text(
+            "Source: ${source.title}", Modifier.fillMaxWidth().then(opens).heightIn(min = 48.dp).wrapContentHeight(),
+            if (source.url.startsWith("https://")) Theme.link else Theme.textSecondary, style = Theme.body,
+        )
+        Text("Provenance declared by the archive, not verified by clpr.", color = Theme.textTertiary, style = Theme.data)
     }
 }
 

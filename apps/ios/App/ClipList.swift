@@ -15,8 +15,7 @@ struct ClipList: View {
             header: header, emptyActions: emptyActions,
             fetch: { [fetch] in try await fetch($0 ?? 1) }
         ) { index, clip in
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: showsRanks ? index + 1 : nil) }
-                .contextMenu { ClipMenu(clip: clip) }
+            ClipCard(clip: clip, rank: showsRanks ? index + 1 : nil)
         }
     }
 }

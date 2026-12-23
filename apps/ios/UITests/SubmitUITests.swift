@@ -33,7 +33,7 @@ final class SubmitUITests: XCTestCase {
             {"success": true, "data": {"total_submissions": 4, "approved_count": 1, "rejected_count": 1, \
             "pending_count": 2, "approval_rate": 25}}
             """),
-        ], account: Accounts.viewer, arguments: ["-submissionDraft", ""])
+        ], account: Accounts.viewer)
         tap(app.navigationBars.buttons["Submit a clip"])
         let link = app.textFields["Clip link"]
         tap(link)
@@ -63,21 +63,21 @@ final class SubmitUITests: XCTestCase {
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("POST submissions", 400, #"{"success": false, "error": "Your account has been banned and cannot submit clips."}"#),
         ]
-        var app = try launch(stubs, account: Accounts.viewer, arguments: ["-submissionDraft", ""])
+        let app = try launch(stubs, account: Accounts.viewer)
         tap(app.tabBars.buttons["You"])
         tap(app.item("Submit a clip"))
-        var link = app.textFields["Clip link"]
+        let link = app.textFields["Clip link"]
         tap(link)
         link.typeText("https://youtu.be/fixture")
-        // Leaving the app gives the system time to write the draft.
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 20) || app.state == .runningBackgroundSuspended)
-        app.terminate()
+        // The letters can arrive after typeText has returned.
+        let typed = expectation(for: NSPredicate(format: "value == %@", "https://youtu.be/fixture"), evaluatedWith: link)
+        wait(for: [typed], timeout: 20)
 
-        app = try launch(stubs, account: Accounts.viewer)
+        app.terminate()
+        app.launchEnvironment["CLPR_STUB_KEEP_SETTINGS"] = "1"
+        app.launch()
         tap(app.tabBars.buttons["You"])
         tap(app.item("Submit a clip"))
-        link = app.textFields["Clip link"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         XCTAssertEqual(link.value as? String, "https://youtu.be/fixture")
         reveal(app.buttons["Submit clip"], in: app)

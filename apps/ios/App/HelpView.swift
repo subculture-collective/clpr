@@ -3,16 +3,20 @@ import SwiftUI
 /// Pages of clpr.tv that the app opens in the browser.
 enum Website {
     static let home = URL(string: "https://clpr.tv/")!
+    static let privacyEmail = "privacy@clpr.tv"
     static let about = home.appending(path: "about")
     static let copyright = home.appending(path: "legal/dmca")
     static let guides = home.appending(path: "docs")
     static let privacy = home.appending(path: "privacy")
     static let rules = home.appending(path: "community-rules")
+    static let settings = home.appending(path: "settings")
     static let terms = home.appending(path: "terms")
 
     static func clip(_ id: UUID) -> URL { home.appending(path: "clip/\(id.path)") }
 
     static func playlist(_ id: UUID) -> URL { home.appending(path: "playlists/\(id.path)") }
+
+    static func clipRoom(_ channel: String) -> URL { home.appending(path: "streamer-tools/\(channel)/clips") }
 
     static func user(_ username: String) -> URL { home.appending(path: "user/\(username)") }
 
@@ -42,7 +46,7 @@ struct HelpView: View {
                 heading("What this app sends")
                 text("There are no analytics or ads in this app, and you can watch without an account.")
                 text("clpr.tv receives your IP address and device type with each request. It stores the words you search for, linked to your account while you're signed in. Saved searches stay on this device.")
-                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved clips and the clips you watch. The app keeps your sign-in on this device, outside backups.")
+                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved clips, the clips you watch, your settings and the changes you make to clips, clip rooms and webhooks. The app keeps your sign-in on this device, outside backups. A comment you have written and not sent stays on this device.")
                 text("If you moderate, clpr.tv records your decisions and the reasons you write, under your account.")
                 text("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
                 text("If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The app reads only that video from your photos, and keeps an unfinished link submission on this device.")

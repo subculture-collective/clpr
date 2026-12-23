@@ -32,18 +32,6 @@ extension APIClient {
             let found: CategoryDetailResponse = try await get("games/\(twitchID)")
             return found.game
         } catch APIError.server(status: 404, _, _) {
-            // The API can't look a category up by its Twitch number, so find its own
-            // identifier in the list of busy categories first.
-            var page = 1
-            while page <= 3 {
-                let list = try await categories(page: page)
-                if let match = list.items.first(where: { $0.twitchGameId == twitchID }) {
-                    let found: CategoryDetailResponse = try await get("games/\(match.id.path)")
-                    return found.game
-                }
-                guard list.next != nil else { break }
-                page += 1
-            }
             return nil
         }
     }
@@ -78,7 +66,7 @@ struct CategoryView: View {
                 try await api.clips(inCategory: twitchID, sort: sort, timeframe: timeframe, page: $0 ?? 1)
             }
         ) { _, clip in
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
+            ClipCard(clip: clip)
         }
         .id("\(sort) \(timeframe)")
         .navigationTitle(name)
@@ -108,25 +96,35 @@ struct CategoryView: View {
             }) { [api, twitchID] in
                 try await api.follow(category: twitchID, $0)
             }
-            Menu {
-                Picker("Sort", selection: $sort) {
-                    ForEach(CategorySort.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if sort.usesTimeframe {
-                    Picker("Time", selection: $timeframe) {
-                        ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-            } label: {
-                Label(sortSummary, systemImage: "arrow.up.arrow.down").barControl()
-            }
-            .accessibilityLabel("Sort: \(sortSummary)")
+            ClipSortMenu(sort: $sort, timeframe: $timeframe)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private var sortSummary: String {
+/// How to order a page's clips, and over what time where the order is about one.
+struct ClipSortMenu: View {
+    @Binding var sort: CategorySort
+    @Binding var timeframe: FeedChoice.Timeframe
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sort) {
+                ForEach(CategorySort.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if sort.usesTimeframe {
+                Picker("Time", selection: $timeframe) {
+                    ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+        } label: {
+            Label(summary, systemImage: "arrow.up.arrow.down").barControl()
+        }
+        .accessibilityLabel("Sort: \(summary)")
+    }
+
+    private var summary: String {
         sort.usesTimeframe ? "\(sort.title) · \(timeframe.title)" : sort.title
     }
 }

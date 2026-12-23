@@ -61,6 +61,16 @@ extension StubbedTests { @Suite @MainActor struct PeopleTests {
         #expect(AppLink(try #require(URL(string: address))) == expected)
     }
 
+    @Test(arguments: [
+        ("https://clpr.tv/user/friend", AppLink.user("friend")),
+        ("Look at this https://clpr.tv/user/friend", .user("friend")),
+        ("Nice & loud: https://clips.twitch.tv/One-Two?x=1&y=2", .submit(shared: "Nice & loud: https://clips.twitch.tv/One-Two?x=1&y=2")),
+        ("https://clpr.tv/about", .submit(shared: "https://clpr.tv/about")),
+    ])
+    func opensWhatTheShareSheetSent(text: String, expected: AppLink) throws {
+        #expect(AppLink(try #require(SharedText.address(for: text))) == expected)
+    }
+
     @Test func linksOnlyWebAddressesFromAProfile() {
         let links = SocialLinks(json: """
         {"website": "javascript:alert(1)", "twitch": "@friend", "youtube": "https://youtube.com/c/friend", "discord": "friend#1"}

@@ -49,13 +49,15 @@ struct APIClient: Sendable {
         var query = ["sort": "hot", "page": String(page), "limit": "25"]
         switch collection {
         case .topic(let slug):
-            let found: TopicClips = try await get("categories/\(slug)/clips", query: query)
-            return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
+            return try await clips(inTopic: slug, sort: .hot, timeframe: .all, page: page)
         case .playlist(let id):
             let found: PlaylistClips = try await get(
                 "playlists/\(id.path)", query: ["page": String(page), "limit": "25"]
             )
             return ClipPage(items: found.data.clips ?? [], next: found.meta.hasNext ? page + 1 : nil)
+        case .clippedBy(let id):
+            let found: ClipResponse = try await get("creators/\(id)/clips", query: ["page": String(page), "limit": "25"])
+            return ClipPage(items: found.data, next: found.meta.hasNext ? page + 1 : nil)
         case .creator(let id):
             query["broadcaster_id"] = id
             query["sort"] = "new"
@@ -125,6 +127,32 @@ struct APIClient: Sendable {
         return found.data
     }
 
+    /// `query` names a clip_id or a broadcaster_id.
+    func countdownFeatures(_ query: [String: String]) async throws -> [CountdownFeature] {
+        let found: ListEnvelope<CountdownFeature> = try await get("countdowns/featured", query: query)
+        return found.data ?? []
+    }
+
+    /// The countdown's clips in the order they're counted down. A countdown names them without
+    /// enough to play one, so each is asked for. Removed ones are left out.
+    func countdownClips(_ edition: CountdownEdition) async throws -> [Clip] {
+        let ranked = try await countdown(day: edition.editionDate, series: edition.seriesSlug).clips.sorted { $0.position > $1.position }
+        return try await withThrowingTaskGroup(of: (Int, Clip?).self) { group in
+            for (place, entry) in ranked.enumerated() {
+                group.addTask {
+                    do {
+                        return (place, try await clip(id: entry.clipId))
+                    } catch let error as APIError where error.isMissing {
+                        return (place, nil)
+                    }
+                }
+            }
+            var found: [(Int, Clip?)] = []
+            for try await result in group { found.append(result) }
+            return found.sorted { $0.0 < $1.0 }.compactMap(\.1)
+        }
+    }
+
     func clip(id: UUID) async throws -> Clip {
         let detail: ClipDetail = try await get("clips/\(id.path)")
         return detail.data
@@ -177,6 +205,24 @@ struct APIClient: Sendable {
             let fresh = try await credentials.renew(replacing: token, refresh: refresh)
             return try await load(fresh)
         }
+    }
+
+    /// A WebSocket to `path`, signed in like any request. The server refuses one without an Origin.
+    func webSocket(_ path: String) async throws -> URLSessionWebSocketTask {
+        #if DEBUG
+        // A stub can't answer one, so none is opened past it to the real server.
+        if session.configuration.protocolClasses?.first == StubURLProtocol.self { throw APIError.offline }
+        #endif
+        guard var url = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false),
+              let scheme = url.scheme, let host = url.host else { throw APIError.invalidResponse }
+        let origin = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
+        url.scheme = scheme == "https" ? "wss" : "ws"
+        var request = URLRequest(url: url.url ?? baseURL)
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        if let token = try await credentials.accessToken(refresh: refresh) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return session.webSocketTask(with: request)
     }
 
     private func refresh(_ token: String) async throws -> TokenResponse {
@@ -236,8 +282,11 @@ struct Envelope<Value: Decodable>: Decodable { let data: Value }
 
 /// One page of a list. The API sends null for some empty lists.
 struct ListEnvelope<Item: Decodable & Sendable>: Decodable {
+    /// Not every list says whether there is more: the rankings give only a total.
+    struct Meta: Decodable { let hasNext: Bool? }
+
     let data: [Item]?
-    let meta: ClipResponse.Meta?
+    let meta: Meta?
 
     func page(_ number: Int) -> Page<Item, Int> {
         Page(items: data ?? [], next: meta?.hasNext == true ? number + 1 : nil)

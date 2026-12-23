@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ClipCollection(val kind: Kind, val id: String, val title: String) {
     @Keep
-    enum class Kind { Creator, Category, Topic }
+    enum class Kind { Creator, Category, Topic, ClippedBy }
 }
 
 @Serializable
@@ -75,12 +75,14 @@ class CountdownEdition(
     val clips: List<CountdownClip>,
 ) {
     val title get() = "Top $size: $seriesName"
-    val day: String
-        get() = try {
-            LocalDate.parse(editionDate).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
-        } catch (_: DateTimeParseException) {
-            editionDate
-        }
+    val day get() = countdownDay(editionDate)
+}
+
+/** "November 16, 2026" for "2026-11-16". */
+fun countdownDay(date: String, style: FormatStyle = FormatStyle.LONG): String = try {
+    LocalDate.parse(date).format(DateTimeFormatter.ofLocalizedDate(style))
+} catch (_: DateTimeParseException) {
+    date
 }
 
 @Serializable
@@ -100,7 +102,11 @@ class Playlist(
     val clipCount: Int,
     val visibility: PlaylistVisibility?,
     val previewClips: List<Preview>?,
+    val likeCount: Int = 0,
 ) {
+    /** How many clips it has, and how many people like it once any do. */
+    val counts get() = listOfNotNull(count(clipCount, "clip"), likeCount.takeIf { it > 0 }?.let { count(it, "like") })
+
     /** The API leaves most clip fields empty here, so this isn't a [Clip]. */
     @Serializable
     class Preview(val thumbnailUrl: String?, val isNsfw: Boolean)

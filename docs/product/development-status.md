@@ -1,17 +1,18 @@
 ---
 title: "Development status and active plans"
-summary: "November 2026 source progress, open acceptance work and native app planning."
+summary: "November 2026 source progress and open acceptance work, with the native apps' state in December."
 tags: ["product", "status", "planning"]
 area: "product"
 status: "stable"
 owner: "team-core"
 version: "1.0"
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-23
 ---
 
 # Development status and active plans
 
-This is a dated source/tracker snapshot, reconciled November 16, 2026. Use
+This is a dated source/tracker snapshot, reconciled November 16, 2026. Only the
+native apps' row was updated on December 23. Use
 [live GitHub issues](https://github.com/subculture-collective/clpr/issues),
 [PRs](https://github.com/subculture-collective/clpr/pulls) and per-revision CI
 and deployment receipts for subsequent changes. There is no percentage-complete
@@ -39,7 +40,7 @@ export are still disabled.
 | [Stabilize and shrink](https://github.com/subculture-collective/clpr/milestone/6) | Closed, 17 tracked issues closed | Source/tracker completion; removed scope is listed in the launch contract. MFA was retained. |
 | [Countdowns and Shorts](https://github.com/subculture-collective/clpr/milestone/5) | Open, eight issues closed and two acceptance issues open | YouTube audit/private-upload acceptance, then seven consecutive publishing days and live alert-delivery proof. |
 | [Streamer service](https://github.com/subculture-collective/clpr/milestone/7) | Closed after reconciliation, five tracked issues closed | Clip-pack signing/routing, email configuration, real provider results and natural scheduled execution require their own evidence. |
-| [Separate native apps](https://github.com/subculture-collective/clpr/milestone/8) | Planning started by owner request November 16; viewer-first beta confirmed | No app workspace, native binary or platform qualification yet; see the [new plan](native-apps-plan.md). |
+| [Separate native apps](https://github.com/subculture-collective/clpr/milestone/8) | Both apps are built and tested in simulators (December 23) | A real Twitch sign-in, physical phones and Apple Developer Program membership; see the [plan](native-apps-plan.md). |
 
 The old MVP/Beta/GA/Post-GA buckets were closed as historical or retired
 planning buckets. Their closure does not establish a beta or GA release.

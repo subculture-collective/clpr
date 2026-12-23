@@ -31,14 +31,14 @@ scope; [development status](development-status.md) records outstanding work.
 | Creator connect, placements, clip packs, digest and clip-room series | [countdown guide](../features/countdown-editions.md), `frontend/src/pages/CreatorDashboardPage.tsx`, `backend/cmd/countdown-media` | Source work is closed in the streamer-service milestone. Packs need a signing secret/public route; email and YouTube features require their own configuration. Do not imply they run from issue closure alone. |
 | Outbound webhooks and email infrastructure | `backend/internal/services`, [webhook subscriptions](../backend/webhook-subscription-management.md) | External delivery requires configuration and provider receipts; the email service was retained with MFA and digests. |
 | Community APIs | `backend/cmd/api/routes_content.go`, `backend/internal/repository/community_repository.go` | Backend scope does not establish a complete community product UI or private invitation lifecycle. |
-| Native iOS and Android | [New native app plan](native-apps-plan.md) | Planning only. No native workspace, binary, platform CI or device qualification exists. |
+| Native iOS and Android | [Native app plan](native-apps-plan.md), `apps/ios`, `apps/android` | Both apps build and are tested in CI on simulators. A real Twitch sign-in and physical phones are still to be checked. Neither is in a store. |
 
 ## Disabled and retired scope
 
 Automated account deletion and full personal-data export remain disabled until
 their implementation and acceptance gates pass. Creator-content exports are a
-separate capability. Native planning must resolve account/privacy requirements
-before promising support or store eligibility.
+separate capability. The app stores ask for account deletion, so this has to be
+settled before either app is published.
 
 Paid subscriptions/Stripe runtime, watch parties, live feed/stream extraction,
 site chat, forums, advertising, CDN orchestration/mirroring, collaborative

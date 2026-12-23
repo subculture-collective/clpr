@@ -1,7 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">clpr</string>
+    <string name="search">Search</string>
+    <string name="saved_clips">Saved clips</string>
+    <string name="submit_a_clip">Submit a clip</string>
+    <string name="top_clip_today">Top clip today</string>
+    <string name="top_clip_description">The day\'s top clip on clpr. Tap it to watch.</string>
+    <string name="see_top_clip">See it in clpr</string>
+    <string name="no_clips_today">No clips yet today</string>
     <color name="background">#0E0C13</color>
+    <color name="surface">#17141F</color>
+    <color name="text">#EEEDF7</color>
+    <color name="link">#B79BFF</color>
+    <!-- Widgets have square corners before Android 12. -->
+    <dimen name="widget_corner">0dp</dimen>
     <style name="Theme.Clpr" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
     </style>

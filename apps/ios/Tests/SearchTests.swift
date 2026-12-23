@@ -35,6 +35,12 @@ struct SearchTests {
         SearchRequest.save([search], in: defaults)
         #expect(SearchRequest.saved(in: defaults) == [search])
         #expect(search.summary == "Popular · Past week · IRL")
+        // A name is kept without making it a different search.
+        var named = search
+        named.name = "Mine"
+        SearchRequest.save([named], in: defaults)
+        #expect(SearchRequest.saved(in: defaults) == [named])
+        #expect(named.unnamed == search)
         search.remove("IRL")
         #expect(search.filterNames == ["Past week"])
         search.clearFilters()
@@ -89,11 +95,13 @@ extension StubbedTests { @Suite struct FindingTests {
 
     @Test func ranksOnlyThoseWithPoints() async throws {
         let body = #"""
-        {"entries": [{"rank": 1, "username": "a", "display_name": "A", "score": 1},
+        {"entries": [{"rank": 1, "username": "a", "display_name": "A", "score": 1,
+         "user_rank": "Regular", "total_comments": 3, "total_votes_cast": 1, "total_clips_submitted": 0},
         {"rank": 2, "username": "b", "display_name": "B", "score": 0}]}
         """#
         let page = try await client((200, body)).ranking(.karma, page: 1)
-        #expect(page.items.map(\.detail) == ["1 uppie"])
+        #expect(page.items.map(\.detail) == ["Regular · 1 uppie"])
+        #expect(page.items.first?.activity == "3 comments · 1 vote")
         #expect(page.next == nil)
         #expect(sent() == "leaderboards/karma?limit=50&page=1")
         let none = #"{"success": true, "data": null}"#

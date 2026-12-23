@@ -84,9 +84,13 @@ extension StubbedTests { @Suite @MainActor struct LibraryTests {
 
     @Test func readsHistory() async throws {
         let entry = #"{"id": "\#(clip.path)", "progress_percent": 16.6, "completed": false, "watched_at": "2026-11-16T12:00:00Z", "clip": \#(try clipJSON())}"#
-        let found = try await client([.init(status: 200, body: #"{"history": [\#(entry)], "total": 1}"#)]).history(.unfinished)
-        #expect(found.first?.progress == "16 percent watched")
-        #expect(StubURLProtocol.lastURL?.query() == "filter=in-progress&limit=100")
+        // The second entry's clip is gone.
+        let page = #"{"history": [\#(entry), {"id": "\#(clip.path)", "progress_percent": 5, "completed": false, "watched_at": "2026-11-16T12:00:00Z"}], "has_more": true}"#
+        let api = client([.init(status: 200, body: page), .init(status: 200, body: #"{"history": [], "has_more": false}"#)])
+        let found = try await api.history(.unfinished, from: 0)
+        #expect(found.items.map(\.progress) == ["16 percent watched"])
+        #expect(try await api.history(.unfinished, from: #require(found.next)).next == nil)
+        #expect(StubURLProtocol.lastURL?.query() == "filter=in-progress&limit=50&offset=50")
     }
 
     private func clipJSON() throws -> String {

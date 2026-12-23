@@ -2,13 +2,20 @@ import SwiftUI
 
 /// A page of clpr.tv that the app has too.
 enum AppLink: Hashable, Identifiable {
-    case clip(UUID), playlist(UUID), user(String), submissions, creator(String), topic(String), tag(String)
+    case clip(UUID), playlist(UUID), user(String), submissions, saved, search
+    /// `shared` is text another app sent here.
+    case submit(shared: String? = nil)
+    case creator(String), topic(String), tag(String)
     case collection(UUID), countdown(day: String, series: String)
 
     var id: Self { self }
 
     /// Nil for any other address. Every slug is lower case, as the website makes them.
     init?(_ url: URL) {
+        if let text = SharedText.read(url) {
+            self = URL(string: text.firstLink).flatMap(AppLink.init) ?? .submit(shared: text)
+            return
+        }
         guard url.scheme == "https", url.host() == Website.home.host() else { return nil }
         let parts = url.path().split(separator: "/").map(String.init)
         let id = parts.count == 2 ? UUID(uuidString: parts[1]) : nil
@@ -21,6 +28,9 @@ enum AppLink: Hashable, Identifiable {
             self = .playlist(id)
         case ("user", 2): self = .user(parts[1])
         case ("submissions", 1): self = .submissions
+        case ("submit", 1): self = .submit()
+        case ("favorites", 1): self = .saved
+        case ("search", 1): self = .search
         case ("broadcaster", 2) where parts[1].allSatisfy(\.isNumber): self = .creator(parts[1])
         case ("topics", 2), ("category", 2): self = .topic(parts[1])
         // A tag's slug has a slash in it, which the website writes either way.
@@ -46,6 +56,9 @@ struct AppLinkView: View {
         case .playlist(let id): PlaylistView(id: id, title: "Playlist", api: api)
         case .user(let username): ProfileView(username: username)
         case .submissions: SubmissionsView(api: api)
+        case .submit(let shared): SubmitView(api: api, shared: shared)
+        case .saved: SavedClipsView(api: api)
+        case .search: SearchView(api: api)
         case .creator(let id): CreatorView(id: id, name: "Creator", api: api)
         case .topic(let slug):
             ClipCollectionView(collection: ClipCollection(title: slug.asTitle, source: .topic(slug: slug)), api: api)
@@ -66,6 +79,7 @@ struct AppLinkView: View {
 struct AppLinkSheet: View {
     let link: AppLink
     let api: APIClient
+    @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -76,6 +90,8 @@ struct AppLinkSheet: View {
                 }
                 .destinations(api: api)
         }
+        .id(session.generation)
+        .sessionSheets(isOnTop: true)
     }
 }
 

@@ -31,6 +31,7 @@ class ClipTag(
     /** In the tag tree: how many tags are under this one. */
     val childCount: Int? = null,
     val children: List<ClipTag>? = null,
+    val id: String? = null,
 ) {
     /** The name without the prefix some are stored with, like "Language: ". */
     val label get() = displayName?.takeIf { it.isNotEmpty() } ?: name.withoutTagPrefix()
@@ -100,7 +101,7 @@ fun ClipExtras(tags: List<ClipTag>, related: List<Clip>, onOpenTag: (ClipTag) ->
         Column {
             SectionHeading("Related clips", Modifier.padding(vertical = 4.dp))
             related.forEach { clip ->
-                Box(Modifier.reachingPast(16.dp)) { ClipRow(clip, rank = null) { onOpenClip(clip) } }
+                Box(Modifier.reachingPast(16.dp)) { ClipRow(clip, rank = null, hasActions = false) { onOpenClip(clip) } }
             }
         }
     }

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/debug_network" />
+    <application android:networkSecurityConfig="@xml/debug_network">
+        <!-- The UI tests' window makes room for the keyboard as the app's own does, without panning. -->
+        <activity android:name="androidx.activity.ComponentActivity" android:windowSoftInputMode="adjustResize" />
+    </application>
 </manifest>

@@ -30,6 +30,7 @@ struct ClipExtras: View {
                     NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
                         .buttonStyle(.plain)
                         .padding(.horizontal, -16)
+                        .padding(.bottom, 16)
                 }
             }
         }

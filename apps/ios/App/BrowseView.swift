@@ -95,8 +95,7 @@ struct BrowseSectionView: View {
                 NavigationLink(value: playlist.collection) {
                     LinkRow(
                         title: playlist.title,
-                        detail: [playlist.clipCount.counted("clip"), playlist.description?.nonEmpty]
-                            .compactMap(\.self).joined(separator: " · "),
+                        detail: (playlist.counts + [playlist.description?.nonEmpty].compactMap(\.self)).joined(separator: " · "),
                         image: .some(playlist.image)
                     )
                 }
@@ -150,18 +149,34 @@ struct ClipCollectionView: View {
         switch collection.source {
         case .creator(let id): CreatorView(id: id, name: collection.title, api: api)
         case .category(let id): CategoryView(twitchID: id, name: collection.title, api: api)
+        case .clippedBy(let id): ClippedByView(id: id, name: collection.title, api: api)
         case .playlist(let id): PlaylistView(id: id, title: collection.title, api: api)
-        case .topic: clips
+        case .topic(let slug): TopicView(slug: slug, name: collection.title, api: api)
         }
     }
+}
 
-    private var clips: some View {
-        ClipList(
-            emptyTitle: "No clips here", emptyAdvice: "\(collection.title) has no public clips right now.",
-            fetch: { [source = collection.source] in try await api.clips(in: source, page: $0) }
-        )
-        .navigationTitle(collection.title)
-        .navigationBarTitleDisplayMode(.inline)
+/// Where a clip or a creator has placed in a daily countdown. Shows nothing until one has.
+struct CountdownFeatures: View {
+    let features: [CountdownFeature]
+
+    var body: some View {
+        if !features.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Featured in countdown")
+                    .font(Theme.title)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(features.prefix(3), id: \.self) { feature in
+                    NavigationLink(value: feature.edition) { Text(feature.title).barControl() }
+                        .buttonStyle(.plain)
+                }
+                if features.count > 3 {
+                    Text("and \(features.count - 3) more").font(Theme.body).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -169,6 +184,9 @@ struct ClipCollectionView: View {
 struct CountdownView: View {
     let edition: CountdownEdition
     let api: APIClient
+    @State private var playback: Playback?
+    @State private var isGathering = false
+    @Environment(Session.self) private var session
 
     var body: some View {
         PagedList(
@@ -177,6 +195,7 @@ struct CountdownView: View {
                 emptyAdvice: "The clips in this countdown are no longer available."
             ),
             section: { _ in heading },
+            header: edition.clips.isEmpty ? nil : AnyView(playButton),
             fetch: { (_: Int?) in
                 Page(items: try await api.countdown(day: edition.editionDate, series: edition.seriesSlug).clips.sorted { $0.position > $1.position }, next: nil)
             }
@@ -187,6 +206,29 @@ struct CountdownView: View {
         }
         .navigationTitle(edition.title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
+    }
+
+    private var playButton: some View {
+        Button(isGathering ? "Loading clips" : "Play countdown") { Task { await play() } }
+            .buttonStyle(.primary)
+            .disabled(isGathering)
+            .padding(16)
+    }
+
+    private func play() async {
+        isGathering = true
+        defer { isGathering = false }
+        do {
+            let clips = try await api.countdownClips(edition)
+            if clips.isEmpty {
+                session.show("The clips in this countdown are no longer available.", isProblem: true)
+            } else {
+                playback = Playback(title: edition.title, clips: clips)
+            }
+        } catch {
+            session.show(error, "Couldn't play the countdown.")
+        }
     }
 
     private var heading: String {

@@ -34,6 +34,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.xmlpull.v1.XmlPullParser
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest : UiTest() {
@@ -240,17 +241,42 @@ class AppTest : UiTest() {
         val api = StubApi(0 to "")
         rule.setContent { ClprApp(remember { Session(api.client) }, link) { link?.let(opened::add); link = null } }
         waitFor(hasText("Clip") and isHeading())
-        // The same link again changes nothing, and an address the app doesn't know is ignored.
-        for (next in listOf(clip, "https://clpr.tv/admin", playlist)) {
+        // The same link again changes nothing.
+        for (next in listOf(clip, playlist)) {
             link = next
             rule.waitForIdle()
         }
-        assertEquals(listOf(clip, clip, "https://clpr.tv/admin", playlist), opened)
+        assertEquals(listOf(clip, clip, playlist), opened)
         waitFor(hasText("Playlist") and isHeading())
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(hasText("Clip") and isHeading())
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(hasText("Clips") and isHeading())
+    }
+
+    @Test
+    fun opensAPageSharedAsText() {
+        val shared = "Look https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
+        rule.setContent { ClprApp(remember { Session(StubApi(0 to "").client) }, shared = shared) }
+        waitFor(hasText("Playlist") and isHeading())
+    }
+
+    @Test
+    fun opensWhatTheIconOffers() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val links = resources.getXml(R.xml.shortcuts).use { xml ->
+            generateSequence { xml.next().takeIf { it != XmlPullParser.END_DOCUMENT } }
+                .filter { it == XmlPullParser.START_TAG && xml.name == "intent" }
+                .map { xml.getAttributeValue("http://schemas.android.com/apk/res/android", "data") }.toList()
+        }
+        var link by mutableStateOf<String?>(null)
+        val api = StubApi(200 to feed())
+        rule.setContent { ClprApp(remember { Session(api.client) }, link) { link = null } }
+        for ((next, title) in links.zip(listOf("Search", "Library", "Submit a clip"), ::Pair)) {
+            link = next
+            waitFor(hasText(title) and isHeading())
+        }
+        assertEquals(3, links.size)
     }
 
     @Test

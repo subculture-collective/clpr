@@ -11,8 +11,12 @@ struct SubmitView: View {
     @State private var suggestions: [ClipTag] = []
     @State private var pickedItem: PhotosPickerItem?
     @State private var asksToClear = false
+    @State private var recent: [Submission] = []
+    /// Text another app sent here, until the form has taken it.
+    @State private var shared: String?
 
-    init(api: APIClient) {
+    init(api: APIClient, shared: String? = nil) {
+        _shared = State(initialValue: shared)
         _model = State(initialValue: SubmitModel(api: api))
     }
 
@@ -31,6 +35,10 @@ struct SubmitView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
+        .onAppear {
+            if let shared { model.take(shared: shared) }
+            shared = nil
+        }
         .navigationTitle("Submit a clip")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -60,12 +68,15 @@ struct SubmitView: View {
                 }
                 .disabled(model.isSending)
                 sendFields
+                recentSubmissions
             }
             .font(Theme.body)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
+        // The form works without them.
+        .task { recent = (try? await session.api.recentSubmissions()) ?? [] }
         .task(id: model.draft.link) { await model.lookUp() }
         .task(id: tagText) { await suggestTags() }
         .onChange(of: pickedItem) { _, item in
@@ -74,6 +85,25 @@ struct SubmitView: View {
                 await model.readVideo { try await item.loadTransferable(type: PickedVideo.self) }
                 pickedItem = nil
             }
+        }
+    }
+
+    /// The last five sent, with the way to the rest.
+    @ViewBuilder private var recentSubmissions: some View {
+        if !recent.isEmpty {
+            Rectangle().fill(Theme.border).frame(height: 1)
+            Text("Your recent submissions").font(Theme.title).foregroundStyle(Theme.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(recent, id: \.id) { submission in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(submission.name).font(Theme.body).foregroundStyle(Theme.textPrimary)
+                    Text("\(submission.statusText) · \(submission.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                        .font(Theme.data)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            NavigationLink("My submissions", value: SubmissionsRoute()).buttonStyle(.secondary)
         }
     }
 

@@ -57,7 +57,7 @@ extension APIClient {
     }
 }
 
-struct WebhooksView: View {
+struct WebhookFailuresView: View {
     let api: APIClient
     @Environment(Session.self) private var session
     @State private var confirmation: Confirmation?
@@ -120,7 +120,13 @@ struct WebhooksView: View {
             title: "Replay this delivery?", message: "The \(failure.eventType) event is sent to its subscriber again.",
             button: "Replay", isHarmful: false, failure: "The replay didn't go through."
         ) {
-            try await api.send(.post, "admin/webhooks/dlq/\(failure.id.path)/replay")
+            do {
+                try await api.send(.post, "admin/webhooks/dlq/\(failure.id.path)/replay")
+            } catch {
+                // The failure now says that a replay was tried.
+                session.moderationVersion += 1
+                throw error
+            }
             session.show("Delivered.")
         }
     }

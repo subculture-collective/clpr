@@ -37,7 +37,11 @@ data class FeedChoice(
     data class Named(val id: String, val name: String)
 
     val usesTimeframe get() = sort == Sort.Top || sort == Sort.Trending
-    val sortSummary get() = if (usesTimeframe) "${sort.label} · ${timeframe.label}" else sort.label
+    val sortSummary get() = if (usesTimeframe) "${sort.label} · ${label(timeframe)}" else sort.label
+
+    /** Trending moves with new activity, so its longest time reaches back only as far as that was counted. */
+    fun label(timeframe: Timeframe) =
+        if (sort == Sort.Trending && timeframe == Timeframe.All) "Since tracking began" else timeframe.label
 
     /** The names of the filters that are on. */
     val filterNames get() = listOfNotNull(category?.name, tag?.name, length?.name, language?.name, NO_MATURE.takeIf { hidesMature })

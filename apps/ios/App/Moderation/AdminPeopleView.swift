@@ -28,7 +28,6 @@ struct AdminUser: Decodable, Identifiable, Sendable, Hashable {
         switch role {
         case "user": ("moderator", "Promote to moderator")
         case "moderator": ("user", "Demote to user")
-        case "admin": ("moderator", "Demote to moderator")
         default: nil
         }
     }
@@ -249,6 +248,8 @@ struct PersonView: View {
                 facts
                 if user.id == session.account?.id {
                     FormNote("You can't change your own account here.")
+                } else if user.role == "admin" {
+                    FormNote("Nobody can change an administrator's account here.")
                 } else {
                     actions
                 }
@@ -391,11 +392,10 @@ private struct PersonFormSheet: View {
 
     private var isComplete: Bool {
         switch form {
-        case .karma: Int(text).map { (0...999_999).contains($0) } ?? false
-        case .ban: text.trimmed.count >= 3
+        case .karma: Int(text).map { (-1_000_000...1_000_000).contains($0) } ?? false
+        case .ban, .review: text.trimmed.count >= 3
         case .suspend: text.trimmed.count >= 10 && (kind != "temporary" || Int(hours).map { (1...8760).contains($0) } ?? false)
         case .lift: text.trimmed.count >= 10
-        case .review: !text.trimmed.isEmpty
         }
     }
 
@@ -423,11 +423,11 @@ private struct PersonFormSheet: View {
                 }
                 Section {
                     if form == .karma {
-                        FormField("Karma", text: $text, limit: 6).keyboardType(.numberPad)
+                        FormField("Karma", text: $text, limit: 8).keyboardType(.numbersAndPunctuation)
                     } else {
                         FormField(
                             form == .lift || form == .suspend ? "Reason (10 characters or more)" : "Reason",
-                            text: $text, limit: 1000, isLong: true
+                            text: $text, limit: form == .lift ? 500 : 1000, isLong: true
                         )
                     }
                 } footer: {

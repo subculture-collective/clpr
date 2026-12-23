@@ -1,0 +1,40 @@
+import XCTest
+
+@MainActor final class IconActionUITests: XCTestCase {
+    override func setUp() async throws { continueAfterFailure = false }
+
+    func testOpensWhatTheIconOffers() throws {
+        let app = try launch([Stub(try feed())])
+        XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 20))
+        // Signed out, saved clips leads to the library, which says why to sign in.
+        for (action, title) in [("Search", "Search"), ("Saved clips", "Library"), ("Submit a clip", "Submit a clip")] {
+            XCUIDevice.shared.press(.home)
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let icon = home.icons["clpr"].firstMatch
+            XCTAssertTrue(icon.waitForExistence(timeout: 20))
+            icon.press(forDuration: 1.5)
+            let button = home.buttons[action].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20), action)
+            if action == "Search" { capture("icon menu") }
+            button.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
+        }
+        // Signing in comes up over the sheet.
+        tap(app.buttons["Sign in with Twitch"])
+        XCTAssertTrue(app.navigationBars["Sign in"].waitForExistence(timeout: 10))
+        capture("sign in over a link")
+    }
+
+    /// From a clip's own page, as another app would share its address.
+    func testOpensWhatIsSharedToTheApp() throws {
+        let app = try launch([Stub(try feed())])
+        tap(app.item("Native contract fixture"))
+        tap(app.buttons["Share clip"])
+        let row = app.cells["clpr"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "clpr isn't in the share sheet")
+        capture("share sheet")
+        row.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "The shared clip did not open")
+        capture("opened from the share sheet")
+    }
+}

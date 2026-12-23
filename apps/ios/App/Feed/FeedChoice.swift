@@ -60,7 +60,12 @@ struct FeedChoice: Codable, Hashable, Sendable {
 
     var usesTimeframe: Bool { sort == .top || sort == .trending }
 
-    var sortSummary: String { usesTimeframe ? "\(sort.title) · \(timeframe.title)" : sort.title }
+    var sortSummary: String { usesTimeframe ? "\(sort.title) · \(title(of: timeframe))" : sort.title }
+
+    /// Trending moves with new activity, so its longest time reaches back only as far as that was counted.
+    func title(of timeframe: Timeframe) -> String {
+        sort == .trending && timeframe == .all ? "Since tracking began" : timeframe.title
+    }
 
     /// The names of the filters that are on.
     var filterNames: [String] {

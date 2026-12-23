@@ -20,15 +20,40 @@ struct ClipThumbnail: View {
             .clipped()
             .overlay(alignment: .bottomTrailing) {
                 if let duration = clip.length {
-                    Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
-                        .font(Theme.data)
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.black.opacity(0.8))
-                        .padding(8)
+                    ThumbnailBadge(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
                 }
             }
+    }
+}
+
+/// A few words on a corner of a picture.
+struct ThumbnailBadge: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.data)
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.black.opacity(0.8))
+            .padding(8)
+    }
+}
+
+/// How much of a clip was watched, along the foot of its picture. The words with it say the same.
+struct WatchedBar: View {
+    let percent: Double
+
+    var body: some View {
+        GeometryReader { area in
+            Theme.action.frame(width: area.size.width * min(max(percent / 100, 0), 1))
+        }
+        .frame(height: 4)
+        .background(.black.opacity(0.6))
+        .accessibilityHidden(true)
     }
 }
 

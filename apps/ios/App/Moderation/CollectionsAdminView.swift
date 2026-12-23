@@ -42,9 +42,9 @@ extension APIClient {
         }
         var clips: [Clip] = []
         // The API gives at most 100 at a time.
-        for page in 1...(Self.curatedLimit / 100) {
+        for offset in stride(from: 0, to: Self.curatedLimit, by: 100) {
             let found: Found = try await get(
-                "admin/discovery-lists/\(id.path)/clips", query: ["limit": "100", "page": String(page)]
+                "admin/discovery-lists/\(id.path)/clips", query: ["limit": "100", "offset": String(offset)]
             )
             clips += found.clips ?? []
             if !found.hasMore { break }

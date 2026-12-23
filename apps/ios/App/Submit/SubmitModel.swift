@@ -89,8 +89,13 @@ final class SubmitModel {
 
     /// Takes the address out of pasted text, which may say more than the address.
     func paste(_ text: String) {
-        draft.link = text.split(whereSeparator: \.isWhitespace).first { $0.contains("://") }.map(String.init)
-            ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.link = text.firstLink
+    }
+
+    /// Starts over with the address in text from another app, unless the draft is about that clip already.
+    func take(shared text: String) {
+        source = .link
+        if text.firstLink != draft.link { draft = SubmissionDraft(link: text.firstLink) }
     }
 
     func clear() {

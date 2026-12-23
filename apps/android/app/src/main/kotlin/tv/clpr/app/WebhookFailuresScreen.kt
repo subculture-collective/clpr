@@ -76,7 +76,7 @@ suspend fun ApiClient.webhookFailureCount(): Int =
     get<WebhookPage>("admin/webhooks/dlq", "page" to "1", "limit" to "1").pagination.total
 
 @Composable
-fun WebhooksScreen(api: ApiClient, onBack: () -> Unit) {
+fun WebhookFailuresScreen(api: ApiClient, onBack: () -> Unit) {
     val session = LocalSession.current
     var confirmation by remember { mutableStateOf<Confirmation?>(null) }
     var shown by remember { mutableStateOf<WebhookFailure?>(null) }
@@ -96,7 +96,13 @@ fun WebhooksScreen(api: ApiClient, onBack: () -> Unit) {
                         "Replay this delivery?", "The ${failure.eventType} event is sent to its subscriber again.",
                         "Replay", "The replay didn't go through.", isHarmful = false,
                     ) {
-                        api.text(Method.POST, "admin/webhooks/dlq/${failure.id}/replay")
+                        try {
+                            api.text(Method.POST, "admin/webhooks/dlq/${failure.id}/replay")
+                        } catch (error: ApiError) {
+                            // The failure now says that a replay was tried.
+                            session.moderationVersion++
+                            throw error
+                        }
                         session.show("Delivered.")
                     }
                 },

@@ -52,7 +52,7 @@ struct ModerationDestination: View {
         case .people: AdminPeopleView(api: api)
         case .person(let user): PersonView(user: user)
         case .personID(let id): FoundPersonView(api: api, id: id)
-        case .analytics: AnalyticsView(api: api)
+        case .analytics: PlatformAnalyticsView(api: api)
         case .collections: CollectionsAdminView(api: api)
         case .countdowns: CountdownsAdminView(api: api)
         case .topics: TopicsAdminView(api: api)
@@ -60,7 +60,7 @@ struct ModerationDestination: View {
         case .tagPromotion: TagPromotionView(api: api)
         case .automation: SmartPlaylistsView(api: api, owner: .platform)
         case .sync: SyncView(api: api)
-        case .webhooks: WebhooksView(api: api)
+        case .webhooks: WebhookFailuresView(api: api)
         }
     }
 }

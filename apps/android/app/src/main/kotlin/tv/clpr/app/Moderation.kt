@@ -56,7 +56,7 @@ val Account.canModerate get() = isAdmin || role == "moderator"
 @Serializable data object AdminPeopleRoute
 @Serializable data class PersonRoute(val person: String)
 @Serializable data class FoundPersonRoute(val id: String)
-@Serializable data object AnalyticsRoute
+@Serializable data object PlatformAnalyticsRoute
 @Serializable data object CollectionsAdminRoute
 @Serializable data class CollectionAdminRoute(val id: String, val name: String)
 @Serializable data object CountdownsAdminRoute
@@ -67,7 +67,7 @@ val Account.canModerate get() = isAdmin || role == "moderator"
 @Serializable data object AutomationRoute
 @Serializable data class ScriptRoute(val id: String)
 @Serializable data object SyncRoute
-@Serializable data object WebhooksRoute
+@Serializable data object WebhookFailuresRoute
 
 /** The screens behind the Moderation row on the You tab. */
 fun NavGraphBuilder.moderationScreens(nav: Navigator) {
@@ -90,7 +90,7 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
         PersonScreen(person, nav)
     }
     composable<FoundPersonRoute> { FoundPersonScreen(it.toRoute<FoundPersonRoute>().id, nav) }
-    composable<AnalyticsRoute> { AnalyticsScreen(nav.api, nav::back) }
+    composable<PlatformAnalyticsRoute> { PlatformAnalyticsScreen(nav.api, nav::back) }
     composable<CollectionsAdminRoute> { CollectionsAdminScreen(nav) }
     composable<CollectionAdminRoute> { CollectionAdminScreen(it.toRoute<CollectionAdminRoute>(), nav) }
     composable<CountdownsAdminRoute> { CountdownsAdminScreen(nav) }
@@ -101,7 +101,7 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
     composable<AutomationRoute> { SmartPlaylistsScreen(nav, ScriptOwner.Platform) }
     composable<ScriptRoute> { SmartPlaylistScreen(it.toRoute<ScriptRoute>().id, nav, ScriptOwner.Platform) }
     composable<SyncRoute> { SyncScreen(nav::back) }
-    composable<WebhooksRoute> { WebhooksScreen(nav.api, nav::back) }
+    composable<WebhookFailuresRoute> { WebhookFailuresScreen(nav.api, nav::back) }
 }
 
 fun Navigator.openSubmission(submission: PendingSubmission) = open(PendingSubmissionRoute(json.encodeToString(submission)))
@@ -157,7 +157,7 @@ private fun ModerationScreen(nav: Navigator) = Screen("Moderation", nav::back) {
         }
         if (account.isAdmin) {
             GroupHeading("Overview")
-            Section(AnalyticsRoute, "Platform analytics", "Audience and platform health")
+            Section(PlatformAnalyticsRoute, "Platform analytics", "Audience and platform health")
         }
         GroupHeading("Moderation")
         Section(ReviewQueueRoute, "Review queue", "Prioritized moderation work", waiting.queue)
@@ -182,7 +182,7 @@ private fun ModerationScreen(nav: Navigator) = Screen("Moderation", nav::back) {
         if (account.isAdmin) Section(AdminPeopleRoute, "People", "Signed-in users, imported creators and staff")
         Section(SyncRoute, "Sync controls", "Twitch ingestion controls")
         if (account.isAdmin) {
-            Section(WebhooksRoute, "Webhook failures", "Replay failed deliveries", waiting.webhooks)
+            Section(WebhookFailuresRoute, "Webhook failures", "Replay failed deliveries", waiting.webhooks)
             val uriHandler = LocalUriHandler.current
             LinkRow("API reference", "Opens clpr.tv in your browser") {
                 uriHandler.openUri("https://clpr.tv/admin/api-docs")

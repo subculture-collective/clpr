@@ -134,11 +134,14 @@ struct ScriptFilterFields: View {
         ListField(title: title, values: values)
     }
 
+    /// A field for a formatted value only takes it when typing ends, which tapping Save doesn't do.
     private func number(_ title: String, _ value: Binding<Int?>) -> some View {
-        TextField("\(title) (optional)", value: value, format: .number.grouping(.never))
-            .keyboardType(.numberPad)
-            .font(Theme.body)
-            .frame(minHeight: 32)
+        FormField(
+            "\(title) (optional)",
+            text: Binding { value.wrappedValue.map(String.init) ?? "" } set: { value.wrappedValue = Int($0) }, limit: 9
+        )
+        .keyboardType(.numberPad)
+        .font(Theme.body)
     }
 }
 
