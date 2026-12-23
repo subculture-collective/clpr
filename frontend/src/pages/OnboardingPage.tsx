@@ -21,6 +21,9 @@ const steps = [
     { eyebrow: 'Step 3 of 3', title: 'Pick some tags', detail: 'Tags say what kind of clip it is. Take the ones you like.' },
 ];
 
+/** The most choices of one kind that can be saved. */
+const MAX_PICKS = 10;
+
 export function OnboardingPage() {
     const navigate = useNavigate();
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -105,8 +108,8 @@ export function OnboardingPage() {
                         {creatorOptions.map(creator => {
                             const selected = creators.includes(creator.broadcaster_id);
                             return (
-                                <button key={creator.broadcaster_id} type='button' aria-pressed={selected} disabled={mutation.isPending} onClick={() => toggle(creator.broadcaster_id, creators, setCreators)}
-                                    className={`group relative overflow-hidden rounded-2xl border p-3 text-left transition ${selected ? 'border-primary-500 bg-primary-500/10' : 'border-border bg-card hover:border-primary-500/50'}`}>
+                                <button key={creator.broadcaster_id} type='button' aria-pressed={selected} disabled={mutation.isPending || (!selected && creators.length >= MAX_PICKS)} onClick={() => toggle(creator.broadcaster_id, creators, setCreators)}
+                                    className={`group relative overflow-hidden rounded-2xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary-500 bg-primary-500/10' : 'border-border bg-card hover:border-primary-500/50'}`}>
                                     <img src={creator.latest_clip_thumbnail || '/icons/icon.svg'} alt='' className='mb-3 aspect-square w-full rounded-xl object-cover' />
                                     <span className='block truncate font-bold'>{creator.broadcaster_name}</span>
                                     <span className='mt-1 block truncate text-xs text-muted-foreground'>{creator.twitch_category_name || 'Twitch creator'}</span>
@@ -121,8 +124,8 @@ export function OnboardingPage() {
                     <section className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
                         {(topicQuery.data?.categories || []).map(topic => {
                             const selected = topics.includes(topic.slug);
-                            return <button key={topic.id} type='button' aria-pressed={selected} disabled={mutation.isPending} onClick={() => toggle(topic.slug, topics, setTopics)}
-                                className={`rounded-2xl border p-5 text-left transition ${selected ? 'border-primary-500 bg-primary-500/10' : 'border-border bg-card hover:border-primary-500/50'}`}>
+                            return <button key={topic.id} type='button' aria-pressed={selected} disabled={mutation.isPending || (!selected && topics.length >= MAX_PICKS)} onClick={() => toggle(topic.slug, topics, setTopics)}
+                                className={`rounded-2xl border p-5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary-500 bg-primary-500/10' : 'border-border bg-card hover:border-primary-500/50'}`}>
                                 <span className='flex items-center justify-between text-lg font-bold'>{topic.name}{selected && <Check size={20} />}</span>
                                 {topic.description && <span className='mt-2 block text-sm text-muted-foreground'>{topic.description}</span>}
                             </button>;
@@ -134,8 +137,8 @@ export function OnboardingPage() {
                     <section className='flex flex-wrap gap-3'>
                         {(tagQuery.data?.tags || []).map(tag => {
                             const selected = tags.includes(tag.id);
-                            return <button key={tag.id} type='button' aria-pressed={selected} disabled={mutation.isPending} onClick={() => toggle(tag.id, tags, setTags)}
-                                className={`rounded-full border px-5 py-3 font-semibold transition ${selected ? 'border-primary-500 bg-primary-400 text-background' : 'border-border bg-card hover:border-primary-500/50'}`}>
+                            return <button key={tag.id} type='button' aria-pressed={selected} disabled={mutation.isPending || (!selected && tags.length >= MAX_PICKS)} onClick={() => toggle(tag.id, tags, setTags)}
+                                className={`rounded-full border px-5 py-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary-500 bg-primary-400 text-background' : 'border-border bg-card hover:border-primary-500/50'}`}>
                                 {tag.name}{selected && <Check className='ml-2 inline' size={16} />}
                             </button>;
                         })}
@@ -151,7 +154,7 @@ export function OnboardingPage() {
                     </div>
                 )}
                 {mutation.isError && <p role='alert' className='mt-6 text-sm text-error-400'>That did not save. Your picks are still here, so try again.</p>}
-                <p className='mt-6 text-sm text-muted-foreground'>All choices are optional. You can change your interests later.</p>
+                <p className='mt-6 text-sm text-muted-foreground'>All choices are optional. Pick up to {MAX_PICKS} in each step. You can change your interests later.</p>
 
                 <footer className='mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6'>
                     <Button variant='ghost' disabled={step === 0 || mutation.isPending} onClick={() => changeStep(step - 1)}>

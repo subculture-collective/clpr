@@ -243,6 +243,7 @@ export function ClipDetailPage() {
                         <TheatreMode
                             title={clip.title}
                             hlsUrl={clip.video_url}
+                            isFile={clip.stream_source === 'upload'}
                             captionsUrl={hasArchiveCaptions ? clipCaptionsURL(clip.id) : undefined}
                             captionsLanguage={archiveSource?.captions.language ?? undefined}
                             resumePosition={resumePosition}

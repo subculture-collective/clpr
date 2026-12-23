@@ -235,6 +235,7 @@ export function PlaylistTheatreMode({
                                 <TheatreMode
                                     title={currentClip.title}
                                     hlsUrl={currentClip.video_url}
+                                    isFile={currentClip.stream_source === 'upload'}
                                     onEnded={handleClipEnd}
                                     fit='height'
                                 />

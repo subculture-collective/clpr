@@ -5,6 +5,8 @@ import { AdaptiveBitrateSelector } from '@/lib/adaptive-bitrate';
 
 export interface HlsPlayerProps {
   src: string;
+  /** The source is one video file, as uploads are, which the browser plays by itself. */
+  isFile?: boolean;
   quality: VideoQuality;
   autoQuality: boolean;
   videoRef?: React.RefObject<HTMLVideoElement | null>;
@@ -23,6 +25,7 @@ export interface HlsPlayerProps {
  */
 export function HlsPlayer({
   src,
+  isFile = false,
   quality,
   autoQuality,
   videoRef: externalVideoRef,
@@ -44,6 +47,27 @@ export function HlsPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !src) return;
+
+    if (isFile) {
+      const loaded = () => {
+        setIsLoading(false);
+        video.play().catch(() => {
+          // Autoplay might be prevented, that's okay
+        });
+      };
+      const failed = () => {
+        setIsLoading(false);
+        setError('This video could not be played');
+      };
+      video.addEventListener('loadedmetadata', loaded);
+      video.addEventListener('error', failed);
+      video.src = src;
+      return () => {
+        video.removeEventListener('loadedmetadata', loaded);
+        video.removeEventListener('error', failed);
+        video.removeAttribute('src');
+      };
+    }
 
     // Check if HLS is supported
     if (!Hls.isSupported()) {
@@ -141,7 +165,7 @@ export function HlsPlayer({
         hlsRef.current = null;
       }
     };
-  }, [src, autoQuality, onQualityChange, onBandwidthUpdate, onBufferHealthUpdate, videoRef]);
+  }, [src, isFile, autoQuality, onQualityChange, onBandwidthUpdate, onBufferHealthUpdate, videoRef]);
 
   // Handle manual quality selection
   useEffect(() => {

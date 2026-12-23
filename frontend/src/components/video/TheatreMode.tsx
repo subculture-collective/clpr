@@ -15,6 +15,7 @@ import { PlaybackControls } from './PlaybackControls';
 export interface TheatreModeProps {
     title: string;
     hlsUrl?: string; // Optional HLS URL for clips that support it
+    isFile?: boolean; // hlsUrl is one video file with one quality, as uploads are
     captionsUrl?: string;
     captionsLanguage?: string;
     className?: string;
@@ -45,6 +46,7 @@ const AVAILABLE_QUALITIES: VideoQuality[] = [
 export function TheatreMode({
     title,
     hlsUrl,
+    isFile = false,
     captionsUrl,
     captionsLanguage,
     className,
@@ -360,6 +362,7 @@ export function TheatreMode({
             {/* HLS Video Player */}
             <HlsPlayer
                 src={hlsUrl!}
+                isFile={isFile}
                 quality={quality}
                 autoQuality={quality === 'auto'}
                 videoRef={videoRef}
@@ -372,7 +375,7 @@ export function TheatreMode({
             />
 
             {/* Bitrate Indicator */}
-            {(isTheatreMode || isFullscreen) && (
+            {!isFile && (isTheatreMode || isFullscreen) && (
                 <BitrateIndicator
                     bandwidth={bandwidth}
                     bufferHealth={bufferHealth}
@@ -465,11 +468,13 @@ export function TheatreMode({
 
                         <div className='flex items-center gap-2'>
                             {/* Quality Selector */}
-                            <QualitySelector
-                                value={quality}
-                                onChange={handleQualityChange}
-                                availableQualities={AVAILABLE_QUALITIES}
-                            />
+                            {!isFile && (
+                                <QualitySelector
+                                    value={quality}
+                                    onChange={handleQualityChange}
+                                    availableQualities={AVAILABLE_QUALITIES}
+                                />
+                            )}
 
                             {/* Picture-in-Picture */}
                             <button
