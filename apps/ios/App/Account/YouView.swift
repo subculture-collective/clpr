@@ -23,6 +23,7 @@ struct YouView: View {
                         separator
                     }
                     SubmissionLinks()
+                    SettingsLinks()
                     separator
                     if session.isSignedIn {
                         NavigationLink(value: PeopleRoute.blocked) {

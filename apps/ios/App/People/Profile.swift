@@ -73,10 +73,14 @@ struct Reputation: Decodable, Sendable {
         let id: String
         let name: String
         let description: String
+        var icon: String?
     }
 
     let rank: String
     let badges: [Badge]?
+    var karmaPoints: Int?
+    var trustScore: Int?
+    var engagementScore: Int?
 }
 
 struct KarmaBreakdown: Decodable, Sendable {

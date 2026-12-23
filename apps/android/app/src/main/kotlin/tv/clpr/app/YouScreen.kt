@@ -41,6 +41,7 @@ fun YouScreen(onOpen: (route: Any) -> Unit) = Screen("You") { modifier ->
             HorizontalDivider(color = Theme.border)
         }
         SubmissionRows(onOpen)
+        SettingsRows(onOpen)
         HorizontalDivider(color = Theme.border)
         if (account != null) {
             LinkRow("Blocked users", null) { onOpen(BlockedRoute) }

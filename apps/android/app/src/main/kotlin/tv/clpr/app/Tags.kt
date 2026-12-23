@@ -31,6 +31,7 @@ class ClipTag(
     /** In the tag tree: how many tags are under this one. */
     val childCount: Int? = null,
     val children: List<ClipTag>? = null,
+    val id: String? = null,
 ) {
     /** The name without the prefix some are stored with, like "Language: ". */
     val label get() = displayName?.takeIf { it.isNotEmpty() } ?: name.withoutTagPrefix()

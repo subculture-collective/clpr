@@ -34,6 +34,8 @@ final class Session {
     var link: AppLink?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Set after a first sign-in by someone who hasn't chosen what they want to see.
+    var offersInterests = false
 
     init(api: APIClient) {
         self.api = api
@@ -94,6 +96,19 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    func signOutEverywhere() async throws {
+        try await api.send(.post, "auth/logout-all")
+        _ = await api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
+    }
+
+    /// A screen that can't be loaded isn't worth interrupting anyone for.
+    func offerInterests() async {
+        guard let found = try? await api.interests(), !found.onboardingCompleted, isSignedIn else { return }
+        offersInterests = true
+    }
+
     func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
 
     func show(_ text: String, isProblem: Bool = false) {
@@ -112,6 +127,7 @@ final class Session {
         account = nil
         unread = 0
         prompt = nil
+        offersInterests = false
         clipToAdd = nil
         generation += 1
     }

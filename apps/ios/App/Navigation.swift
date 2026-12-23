@@ -17,5 +17,6 @@ extension View {
             .navigationDestination(for: ClipRoute.self) { ClipDetailView(id: $0.id, clip: nil, api: api) }
             .navigationDestination(for: PeopleRoute.self) { PeopleScreen(route: $0, api: api) }
             .submissionDestinations(api: api)
+            .settingsDestinations(api: api)
     }
 }

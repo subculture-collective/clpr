@@ -40,6 +40,7 @@ struct RootView: View {
         .animation(.default, value: session.notice)
         .tint(Theme.link)
         .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
+        .sheet(isPresented: $session.offersInterests) { InterestsSheet(api: api) }
         .sheet(item: $session.clipToAdd) { AddToPlaylistView(clip: $0, api: api) }
         .sheet(item: $session.link) { AppLinkSheet(link: $0, api: api) }
         .environment(\.openURL, OpenURLAction { open($0) ? .handled : .systemAction })

@@ -45,6 +45,7 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
 fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
     submissionScreens(nav)
+    settingsScreens(nav)
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
         ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav)
