@@ -280,7 +280,7 @@ func (s *FeedService) SearchFeeds(ctx context.Context, query string, limit, offs
 	return s.feedRepo.SearchFeeds(ctx, query, limit, offset)
 }
 
-func (s *FeedService) GetFollowingFeed(ctx context.Context, userID uuid.UUID, limit, offset int) ([]*models.ClipWithSubmitter, int, error) {
+func (s *FeedService) GetFollowingFeed(ctx context.Context, userID uuid.UUID, limit, offset int) ([]ClipWithUserData, int, error) {
 	// GetFollowingFeed retrieves clips from followed users and broadcasters
 	// Validate that the user exists
 	_, err := s.userRepo.GetByID(ctx, userID)
@@ -295,7 +295,22 @@ func (s *FeedService) GetFollowingFeed(ctx context.Context, userID uuid.UUID, li
 		return nil, 0, fmt.Errorf("failed to get following feed clips: %w", err)
 	}
 
-	return clips, total, nil
+	page := make([]models.Clip, len(clips))
+	for i, clip := range clips {
+		page[i] = clip.Clip
+	}
+	result := make([]ClipWithUserData, len(clips))
+	for i, clip := range WithReactions(ctx, s.clipRepo, page, &userID) {
+		result[i] = ClipWithUserData{
+			Clip:          clip.Clip,
+			UserVote:      clip.UserVote,
+			IsFavorited:   clip.IsFavorited,
+			UpvoteCount:   clip.UpvoteCount,
+			DownvoteCount: clip.DownvoteCount,
+			SubmittedBy:   clips[i].SubmittedBy,
+		}
+	}
+	return result, total, nil
 }
 
 // GetFilteredClips retrieves clips with comprehensive filtering
@@ -330,11 +345,17 @@ func (s *FeedService) GetFilteredClipsWithUserData(ctx context.Context, filters 
 		return nil, 0, err
 	}
 
+	return WithReactions(ctx, s.clipRepo, clips, userID), total, nil
+}
+
+// WithReactions adds the vote counts and the viewer's own vote, save and watch progress to a page of clips.
+func WithReactions(ctx context.Context, clipRepo *repository.ClipRepository, clips []models.Clip, viewer *uuid.UUID) []ClipWithUserContext {
 	// Reactions are optional. Keep the page available if enrichment fails.
-	reactions, _ := s.clipRepo.ListReactions(ctx, clips, userID)
+	reactions, _ := clipRepo.ListReactions(ctx, clips, viewer)
 	enrichedClips := make([]ClipWithUserContext, len(clips))
 	for i, clip := range clips {
 		reaction := reactions[clip.ID]
+		clip.WatchProgress = watchProgress(reaction.Progress, reaction.Finished, clip.Duration)
 		enrichedClips[i] = ClipWithUserContext{
 			Clip:          clip,
 			UpvoteCount:   reaction.Upvotes,
@@ -343,5 +364,5 @@ func (s *FeedService) GetFilteredClipsWithUserData(ctx context.Context, filters 
 			IsFavorited:   reaction.IsFavorited,
 		}
 	}
-	return enrichedClips, total, nil
+	return enrichedClips
 }

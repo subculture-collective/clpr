@@ -454,8 +454,6 @@ func TestLimitConstraints(t *testing.T) {
 
 // TestBuildWatchProgressInfo tests the helper method for creating WatchProgressInfo
 func TestBuildWatchProgressInfo(t *testing.T) {
-	svc := &ClipService{}
-
 	tests := []struct {
 		name            string
 		progressSeconds int
@@ -537,7 +535,7 @@ func TestBuildWatchProgressInfo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := svc.buildWatchProgressInfo(tt.progressSeconds, tt.completed, tt.duration)
+			result := watchProgress(tt.progressSeconds, tt.completed, tt.duration)
 
 			if tt.expectNil {
 				if result != nil {
@@ -576,8 +574,6 @@ func TestBuildWatchProgressInfo(t *testing.T) {
 
 // TestWatchProgressPercentCalculation tests progress percentage calculation edge cases
 func TestWatchProgressPercentCalculation(t *testing.T) {
-	svc := &ClipService{}
-
 	tests := []struct {
 		name            string
 		progressSeconds int
@@ -625,7 +621,7 @@ func TestWatchProgressPercentCalculation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			duration := tt.durationSeconds
-			result := svc.buildWatchProgressInfo(tt.progressSeconds, false, &duration)
+			result := watchProgress(tt.progressSeconds, false, &duration)
 
 			if result == nil {
 				t.Fatal("Expected non-nil result")
@@ -640,8 +636,6 @@ func TestWatchProgressPercentCalculation(t *testing.T) {
 
 // TestWatchProgressCompletionLogic tests the completion flag behavior
 func TestWatchProgressCompletionLogic(t *testing.T) {
-	svc := &ClipService{}
-
 	tests := []struct {
 		name              string
 		progressSeconds   int
@@ -687,7 +681,7 @@ func TestWatchProgressCompletionLogic(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			duration := tt.durationSeconds
-			result := svc.buildWatchProgressInfo(tt.progressSeconds, tt.completed, &duration)
+			result := watchProgress(tt.progressSeconds, tt.completed, &duration)
 
 			if result == nil {
 				t.Fatal("Expected non-nil result")
@@ -703,13 +697,11 @@ func TestWatchProgressCompletionLogic(t *testing.T) {
 
 // TestWatchProgressFieldConsistency validates all fields are set correctly
 func TestWatchProgressFieldConsistency(t *testing.T) {
-	svc := &ClipService{}
-
 	progressSeconds := 75
 	duration := 150.0
 	completed := false
 
-	result := svc.buildWatchProgressInfo(progressSeconds, completed, &duration)
+	result := watchProgress(progressSeconds, completed, &duration)
 
 	if result == nil {
 		t.Fatal("Expected non-nil result")

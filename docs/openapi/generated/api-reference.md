@@ -5,7 +5,7 @@ tags: ["api", "reference", "openapi"]
 area: "openapi"
 status: "stable"
 version: "1.0.0"
-generated: 2026-12-23T10:11:34.048Z
+generated: 2026-12-23T15:23:40.459Z
 ---
 
 # Clipper API
@@ -46060,7 +46060,7 @@ func main() {
 
 `GET /api/v1/categories/{slug}/clips`
 
-Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips.
+Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips. A signed-in caller also gets their own vote and save on each clip.
 
 **Tags:** Categories
 

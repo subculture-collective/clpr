@@ -2042,7 +2042,7 @@ AND (
 c.submitted_by_user_id IN (SELECT following_id FROM followed_users)
 OR c.broadcaster_id IN (SELECT broadcaster_id FROM followed_broadcasters)
 )
-AND c.submitted_by_user_id NOT IN (SELECT blocked_user_id FROM blocked_users)
+AND NOT EXISTS (SELECT 1 FROM blocked_users b WHERE b.blocked_user_id = c.submitted_by_user_id)
 ORDER BY c.created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -2108,7 +2108,7 @@ AND (
 c.submitted_by_user_id IN (SELECT following_id FROM followed_users)
 OR c.broadcaster_id IN (SELECT broadcaster_id FROM followed_broadcasters)
 )
-AND c.submitted_by_user_id NOT IN (SELECT blocked_user_id FROM blocked_users)
+AND NOT EXISTS (SELECT 1 FROM blocked_users b WHERE b.blocked_user_id = c.submitted_by_user_id)
 `
 
 	var total int

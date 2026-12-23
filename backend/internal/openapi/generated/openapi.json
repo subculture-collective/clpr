@@ -16051,7 +16051,7 @@
           "Categories"
         ],
         "summary": "List category clips",
-        "description": "Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips.",
+        "description": "Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips. A signed-in caller also gets their own vote and save on each clip.",
         "operationId": "getApiV1CategoriesSlugClips",
         "security": [],
         "parameters": [
@@ -29214,7 +29214,7 @@
             "type": "array",
             "maxItems": 100,
             "items": {
-              "$ref": "#/components/schemas/Clip"
+              "$ref": "#/components/schemas/CreatorClip"
             }
           },
           "pagination": {

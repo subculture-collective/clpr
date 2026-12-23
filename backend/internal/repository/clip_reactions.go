@@ -12,6 +12,9 @@ type ClipReactions struct {
 	Upvotes, Downvotes int
 	UserVote           *int16
 	IsFavorited        bool
+	// How far the viewer has watched, in seconds.
+	Progress int
+	Finished bool
 }
 
 // ListReactions reads one page in a single round trip. Start from the requested
@@ -28,10 +31,12 @@ func (r *ClipRepository) ListReactions(ctx context.Context, clips []models.Clip,
  SELECT page.id, count(*) FILTER (WHERE v.vote_type = 1),
         count(*) FILTER (WHERE v.vote_type = -1),
         max(v.vote_type) FILTER (WHERE v.user_id = $2),
-        EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $2 AND f.clip_id = page.id)
+        EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $2 AND f.clip_id = page.id),
+        COALESCE(h.progress_seconds, 0), COALESCE(h.completed, false)
  FROM (SELECT DISTINCT unnest($1::uuid[]) AS id) page
  LEFT JOIN votes v ON v.clip_id = page.id
- GROUP BY page.id`, ids, viewer)
+ LEFT JOIN watch_history h ON h.user_id = $2 AND h.clip_id = page.id
+ GROUP BY page.id, h.progress_seconds, h.completed`, ids, viewer)
 	if err != nil {
 		return nil, fmt.Errorf("list clip reactions: %w", err)
 	}
@@ -40,7 +45,7 @@ func (r *ClipRepository) ListReactions(ctx context.Context, clips []models.Clip,
 	for rows.Next() {
 		var id uuid.UUID
 		var item ClipReactions
-		if err := rows.Scan(&id, &item.Upvotes, &item.Downvotes, &item.UserVote, &item.IsFavorited); err != nil {
+		if err := rows.Scan(&id, &item.Upvotes, &item.Downvotes, &item.UserVote, &item.IsFavorited, &item.Progress, &item.Finished); err != nil {
 			return nil, err
 		}
 		result[id] = item
