@@ -14,6 +14,7 @@ With an account, they can also:
   follow
 - vote, comment, save clips, keep a queue and see what they watched
 - build playlists, or have them made by rules
+- submit clips from an address or a video, and see what became of them
 - edit their profile and read their notifications (there are no push notifications yet)
 - report clips, comments and accounts, and block people
 
@@ -58,6 +59,13 @@ apps](../../docs/product/native-sign-in.md) describes the exchange.
 Released builds sign in through the system's browser, which can only return to an
 app with associated domains. That needs a paid Apple membership, so debug
 builds show Twitch's page inside the app instead.
+
+## Submitting
+
+`App/Submit` sends a clip's address or a video from the photo picker, and lists
+your submissions. The unfinished link draft is kept in `UserDefaults`. Links are
+pasted with the system's paste button. There is no share extension yet: it needs
+an app group and signing.
 
 ## Playback
 

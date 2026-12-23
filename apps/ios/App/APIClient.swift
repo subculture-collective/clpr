@@ -159,18 +159,23 @@ struct APIClient: Sendable {
         _ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: (any Encodable & Sendable)? = nil
     ) async throws -> Data {
         let request = try request(method, path, query: query, body: body)
+        return try await authorized { try await load(request, token: $0) }
+    }
+
+    /// Runs `load` with the access token, and once more with a new one if the server refuses it.
+    func authorized(_ load: @Sendable (String?) async throws -> Data) async throws -> Data {
         guard let token = try await credentials.accessToken(refresh: refresh) else {
             do {
-                return try await load(request)
+                return try await load(nil)
             } catch APIError.server(status: 401, _, _) {
                 throw APIError.signedOut
             }
         }
         do {
-            return try await load(request, token: token)
+            return try await load(token)
         } catch APIError.server(status: 401, _, _) {
             let fresh = try await credentials.renew(replacing: token, refresh: refresh)
-            return try await load(request, token: fresh)
+            return try await load(fresh)
         }
     }
 
@@ -203,6 +208,11 @@ struct APIClient: Sendable {
         } catch is URLError {
             throw APIError.offline
         }
+        return try Self.checked(data, response)
+    }
+
+    /// The body of an answer that says the request worked.
+    static func checked(_ data: Data, _ response: URLResponse) throws -> Data {
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw APIError.invalidResponse }
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder.clpr.decode(ErrorBody.self, from: data)

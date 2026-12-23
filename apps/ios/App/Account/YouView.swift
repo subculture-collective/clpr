@@ -21,6 +21,10 @@ struct YouView: View {
                         }
                         .buttonStyle(.plain)
                         separator
+                    }
+                    SubmissionLinks()
+                    separator
+                    if session.isSignedIn {
                         NavigationLink(value: PeopleRoute.blocked) {
                             LinkRow(title: "Blocked users", detail: nil)
                         }

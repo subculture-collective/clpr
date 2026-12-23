@@ -30,8 +30,8 @@ extension APIClient {
         return (found.tags ?? []).flatMap { $0.children ?? [] }
     }
 
-    func tags(matching text: String) async throws -> [ClipTag] {
-        let found: TagResponse = try await get("tags/search", query: ["q": text, "limit": "40"])
+    func tags(matching text: String, limit: Int = 40) async throws -> [ClipTag] {
+        let found: TagResponse = try await get("tags/search", query: ["q": text, "limit": "\(limit)"])
         return (found.tags ?? []).asChips()
     }
 }

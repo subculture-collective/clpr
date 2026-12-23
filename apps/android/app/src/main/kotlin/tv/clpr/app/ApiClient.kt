@@ -165,14 +165,27 @@ class ApiClient(
         method: Method, path: String, body: JsonObject? = null, vararg query: Pair<String, String>,
     ): String {
         val request = request(method, path, body, *query)
+        return authorized { load(request, it) }
+    }
+
+    /** A POST that may take minutes, such as a video. Cancelling the caller cancels it. */
+    suspend fun upload(path: String, body: RequestBody): String {
+        val request = Request.Builder().url(baseUrl.newBuilder().addPathSegments(path).build()).post(body).build()
+        val patient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+            .writeTimeout(1, TimeUnit.MINUTES).readTimeout(5, TimeUnit.MINUTES).build()
+        return authorized { load(request, it, patient) }
+    }
+
+    /** Runs [load] with the access token, and once more with a new one if the server refuses it. */
+    private suspend fun authorized(load: suspend (String?) -> String): String {
         val token = credentials.accessToken(::refresh)
         try {
-            return load(request, token)
+            return load(token)
         } catch (error: ApiError.Server) {
             if (error.status != 401) throw error
             if (token == null) throw ApiError.SignedOut
         }
-        return load(request, credentials.renew(token, ::refresh))
+        return load(credentials.renew(token, ::refresh))
     }
 
     private suspend fun refresh(token: String): Tokens =
@@ -189,10 +202,10 @@ class ApiClient(
     }
 
     @PublishedApi
-    internal suspend fun load(request: Request, token: String? = null): String {
+    internal suspend fun load(request: Request, token: String? = null, client: OkHttpClient = http): String {
         val signed = if (token == null) request else request.newBuilder().header("Authorization", "Bearer $token").build()
         val (status, body) = try {
-            http.newCall(signed).read()
+            client.newCall(signed).read()
         } catch (_: IOException) {
             throw ApiError.Offline
         }

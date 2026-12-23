@@ -68,6 +68,10 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         )
         Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
         Paragraph(
+            "If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The " +
+                "app reads only that video from your device, and keeps an unfinished link submission on it.",
+        )
+        Paragraph(
             "Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and " +
                 "collect data under Twitch's privacy policy.",
         )

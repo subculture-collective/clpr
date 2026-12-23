@@ -50,8 +50,8 @@ suspend fun ApiClient.tagOverview(): TagOverview = coroutineScope {
 suspend fun ApiClient.tagGroup(slug: String): List<ClipTag> =
     get<TagResponse>("tags/tree", "root" to slug, "limit" to "500").tags.orEmpty().flatMap { it.children.orEmpty() }
 
-suspend fun ApiClient.searchTags(text: String): List<ClipTag> =
-    get<TagResponse>("tags/search", "q" to text, "limit" to "40").tags.orEmpty().asChips()
+suspend fun ApiClient.searchTags(text: String, limit: Int = 40): List<ClipTag> =
+    get<TagResponse>("tags/search", "q" to text, "limit" to "$limit").tags.orEmpty().asChips()
 
 private fun List<ClipTag>.asChips() = filter { it.isChip }.uniqueByLabel()
 

@@ -90,7 +90,9 @@ class FeedModel(
 
 /** The first tab: every clip, or the ones from the account's follows. */
 @Composable
-fun FeedScreen(model: FeedModel, onOpen: (Clip) -> Unit, onFindCreators: () -> Unit) = Screen("Clips") { modifier ->
+fun FeedScreen(model: FeedModel, onOpen: (Clip) -> Unit, onOpenScreen: (route: Any) -> Unit) = Screen(
+    "Clips", actions = { SubmitButton { onOpenScreen(SubmitRoute()) } },
+) { modifier ->
     val session = LocalSession.current
     var isFiltering by rememberSaveable { mutableStateOf(false) }
     val choice = model.choice
@@ -125,7 +127,7 @@ fun FeedScreen(model: FeedModel, onOpen: (Clip) -> Unit, onFindCreators: () -> U
         } else {
             ClipPages(model, onOpen) {
                 if (isFollowing) {
-                    TextButton(onFindCreators, Modifier.heightIn(min = 48.dp)) {
+                    TextButton({ onOpenScreen(FindCreatorsRoute) }, Modifier.heightIn(min = 48.dp)) {
                         Text("Find creators", color = Theme.link, style = Theme.title)
                     }
                 }

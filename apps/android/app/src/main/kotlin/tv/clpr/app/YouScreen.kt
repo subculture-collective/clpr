@@ -22,9 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun YouScreen(
-    onProfile: (String) -> Unit, onNotifications: () -> Unit, onBlocked: () -> Unit, onHelp: () -> Unit,
-) = Screen("You") { modifier ->
+fun YouScreen(onOpen: (route: Any) -> Unit) = Screen("You") { modifier ->
     val session = LocalSession.current
     var asksToSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { session.refreshAccount() }
@@ -33,16 +31,22 @@ fun YouScreen(
         if (account == null) {
             Invitation { session.prompt = Session.Prompt() }
         } else {
-            Header(account) { onProfile(account.username) }
+            Header(account) { onOpen(UserRoute(account.username)) }
         }
         HorizontalDivider(color = Theme.border)
         if (account != null) {
-            LinkRow("Notifications", session.unread.takeIf { it > 0 }?.let { "$it unread" }, onClick = onNotifications)
-            HorizontalDivider(color = Theme.border)
-            LinkRow("Blocked users", null, onClick = onBlocked)
+            LinkRow("Notifications", session.unread.takeIf { it > 0 }?.let { "$it unread" }) {
+                onOpen(NotificationsRoute)
+            }
             HorizontalDivider(color = Theme.border)
         }
-        LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
+        SubmissionRows(onOpen)
+        HorizontalDivider(color = Theme.border)
+        if (account != null) {
+            LinkRow("Blocked users", null) { onOpen(BlockedRoute) }
+            HorizontalDivider(color = Theme.border)
+        }
+        LinkRow("Help and privacy", "Contact us, and see what this app sends.") { onOpen(Help) }
         if (account != null) {
             HorizontalDivider(color = Theme.border)
             LinkRow("Sign out", null) { asksToSignOut = true }

@@ -59,20 +59,29 @@ class MainActivity : ComponentActivity() {
     /** A link that another app sent here and that isn't open yet. */
     private var link by mutableStateOf<String?>(null)
 
+    /** Text that another app shared here and that isn't open yet. */
+    private var shared by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Android repeats the first intent when it restores the app or reopens it from Recents.
         val isRepeated = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isRepeated) link = intent.dataString
+        if (!isRepeated) {
+            link = intent.dataString
+            shared = intent.sharedText()
+        }
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { ClprApp(session(applicationContext), link) { link = null } }
+        setContent { ClprApp(session(applicationContext), link, shared, { shared = null }) { link = null } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.sharedText()?.let { shared = it }
         link = intent.dataString ?: return
     }
+
+    private fun Intent.sharedText() = if (action == Intent.ACTION_SEND) getStringExtra(Intent.EXTRA_TEXT) else null
 
     private companion object {
         private var session: Session? = null
@@ -118,7 +127,7 @@ private data class SectionRoute(val section: BrowseSection)
 private data class CountdownRoute(val day: String, val series: String, val title: String)
 
 @Serializable
-private data object Help
+data object Help
 
 @Serializable
 private data object Search
@@ -129,9 +138,18 @@ private data object Library
 @Serializable
 private data object You
 
-/** Opens [link] over whatever is on screen, then calls [onLinkOpened]. */
+/**
+ * Opens [link], or a submission of the text another app [shared], over whatever is on
+ * screen, then calls [onLinkOpened] or [onSharedOpened].
+ */
 @Composable
-fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {}) = Theme {
+fun ClprApp(
+    session: Session,
+    link: String? = null,
+    shared: String? = null,
+    onSharedOpened: () -> Unit = {},
+    onLinkOpened: () -> Unit = {},
+) = Theme {
     val signIn = viewModel { SignInModel(session, createSavedStateHandle()) }
     LaunchedEffect(link) {
         if (link == null || !TwitchSignIn.isCallback(link)) return@LaunchedEffect
@@ -144,18 +162,23 @@ fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {
         onPauseOrDispose {}
     }
     CompositionLocalProvider(LocalSession provides session) {
-        key(session.generation) { Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened) }
+        key(session.generation) {
+            Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
+        }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
     }
 }
 
 @Composable
-private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
+private fun Tabs(
+    session: Session, link: String?, onLinkOpened: () -> Unit, shared: String?, onSharedOpened: () -> Unit,
+) {
     val api = session.api
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
     val showsTabs = destination != null &&
-        listOf(ClipRoute::class, CommentsRoute::class, PlaybackRoute::class).none { destination.hasRoute(it) }
+        listOf(ClipRoute::class, CommentsRoute::class, PlaybackRoute::class, SubmitRoute::class)
+            .none { destination.hasRoute(it) }
     val screens = remember(nav) { Navigator(nav, api) }
 
     Column {
@@ -167,7 +190,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     composable<Feed> {
                         val preferences = LocalContext.current.getSharedPreferences("feed", Context.MODE_PRIVATE)
                         val model = viewModel { FeedModel(api, FeedChoice.saved(preferences)) { it.save(preferences) } }
-                        FeedScreen(model, screens::openClip) { screens.open(FindCreatorsRoute) }
+                        FeedScreen(model, screens::openClip, screens::open)
                     }
                     sharedScreens(screens)
                 }
@@ -197,14 +220,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> {
-                        YouScreen(
-                            onProfile = { screens.open(UserRoute(it)) },
-                            onNotifications = { screens.open(NotificationsRoute) },
-                            onBlocked = { screens.open(BlockedRoute) },
-                            onHelp = { screens.open(Help) },
-                        )
-                    }
+                    composable<You> { YouScreen(screens::open) }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }
@@ -222,6 +238,11 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             val route = routeFor(link ?: return@LaunchedEffect)
             if (route != null && !nav.isShowing(route)) nav.navigate(route)
             onLinkOpened()
+        }
+        LaunchedEffect(shared) {
+            if (shared == null) return@LaunchedEffect
+            nav.navigate(SubmitRoute(shared))
+            onSharedOpened()
         }
         if (showsTabs) {
             NavigationBar(containerColor = Theme.surface) {

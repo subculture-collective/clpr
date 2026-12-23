@@ -23,6 +23,11 @@ struct FeedView: View {
             .navigationTitle("Clips")
             // The controls stay above the list, where a large title can't collapse.
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: SubmitRoute()) { Label("Submit a clip", systemImage: "plus") }
+                }
+            }
             .destinations(api: api)
             .sheet(isPresented: $isFiltering) { FeedFilterView(api: api, choice: $choice) }
             .onChange(of: choice) { choice.save() }
