@@ -47,7 +47,7 @@ data class ClipPack(
             }
             return when (status) {
                 "ready" -> listOfNotNull(
-                    clipCount?.let { counted(it.toLong(), "clip") },
+                    clipCount?.let { count(it, "clip") },
                     bytes?.let { it / 1e6 }?.let { String.format(Locale.getDefault(), if (it < 10) "%.1f MB" else "%.0f MB", it) },
                     expiresAt?.let { "available until ${monthAndDay(it)}" },
                 ).joinToString(" · ")

@@ -31,6 +31,14 @@ extension XCTestCase {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// The first tab's answer, made from a shared clip list.
+    func feed(_ name: String = "clips-populated") throws -> String {
+        try fixture(name)
+            .replacingOccurrences(of: "\"data\"", with: "\"clips\"")
+            .replacingOccurrences(of: "\"meta\"", with: "\"pagination\"")
+            .replacingOccurrences(of: "\"has_next\"", with: "\"has_more\"")
+    }
+
     @MainActor func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -49,12 +57,19 @@ extension XCTestCase {
     /// glass, which fails both with white text.
     @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
         var found: [String] = []
+        let keyboard = app.keyboards.firstMatch
+        let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.height
         try app.performAccessibilityAudit { issue in
             let element = issue.element
-            // Larger text pushes the end of a list off the screen, where the audit loses it.
-            if element == nil, issue.auditType == .dynamicType { return true }
+            // Larger text pushes the end of a list off the screen or behind the keyboard, where the audit loses it.
+            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.75 { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
+                return true
+            }
+            // Scrolled up under the navigation bar, where the system fades it.
+            if let element, issue.auditType == .contrast, element.elementType == .staticText,
+               element.frame.minY < app.navigationBars.firstMatch.frame.maxY {
                 return true
             }
             // Twitch's own page.

@@ -5,6 +5,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -91,10 +93,50 @@ class ApiClient(
         return Page(found.games.orEmpty(), if (found.hasMore) page + 1 else null)
     }
 
-    suspend fun creators(): List<CreatorListing> {
+    /** The first page puts today's playlist and the featured ones above the public ones. */
+    suspend fun playlistListings(page: Int): Page<PlaylistListing, Int> = coroutineScope {
+        // The two extras are left out when they can't be read, and there isn't always one for today.
+        val today = async {
+            if (page > 1) return@async null
+            try {
+                get<Envelope<Playlist>>("playlists/today").data
+            } catch (_: ApiError) {
+                null
+            }
+        }
+        val featured = async {
+            if (page > 1) return@async emptyList()
+            try {
+                get<Envelope<List<Playlist>?>>("playlists/featured", "limit" to "10").data.orEmpty()
+            } catch (_: ApiError) {
+                emptyList()
+            }
+        }
+        val public = playlists(page)
+        val listings = listOfNotNull(today.await()).map { PlaylistListing("Playlist of the day", it) } +
+            featured.await().map { PlaylistListing("Featured", it) } +
+            public.items.map { PlaylistListing("Public playlists", it) }
+        Page(listings.distinctBy { it.playlist.id }, public.next)
+    }
+
+    suspend fun creators(): List<CreatorListing> = coroutineScope {
+        // Who is live is left out when it can't be read.
+        val live = async {
+            try {
+                get<Envelope<List<LiveCreator>?>>("broadcasters/live", "limit" to "12").data.orEmpty()
+            } catch (_: ApiError) {
+                emptyList()
+            }
+        }
         val rails = get<CreatorResponse>("broadcasters/discover", "limit" to "12").data
-        return listOf("Moving now" to rails.trending, "On the rise" to rails.rising, "Fresh faces" to rails.new)
-            .flatMap { (heading, creators) -> creators.map { CreatorListing(heading, it) } }
+        fun listed(heading: String, creators: List<Creator>) = creators.map { CreatorListing(heading, it) }
+        val onAir = live.await().map {
+            val name = it.userName ?: it.userLogin ?: it.broadcasterId
+            val detail = listOfNotNull(count(it.viewerCount, "viewer"), it.streamTitle?.takeIf(String::isNotEmpty))
+            CreatorListing("Live right now", Creator(it.broadcasterId, name, 0, null, null), detail.joinToString(" · "))
+        }
+        listed("Moving now", rails.trending) + listed("On the rise", rails.rising) + onAir +
+            listed("Fresh faces", rails.new)
     }
 
     /** Editions from the days before [day], or the latest ones. The cursor is a day, like "2026-11-16". */
@@ -105,13 +147,6 @@ class ApiClient(
 
     suspend fun countdown(day: String, series: String): CountdownEdition =
         get<CountdownDetail>("countdowns/$day/$series").data
-
-    suspend fun search(text: String, scope: SearchScope, page: Int): Page<Clip, Int> {
-        val found = get<SearchResponse>(
-            "search", scope.parameter to text, "type" to "clips", "page" to "$page", "limit" to "20",
-        )
-        return Page(found.results.clips, if (page < found.meta.totalPages) page + 1 else null)
-    }
 
     suspend inline fun <reified T> get(path: String, vararg query: Pair<String, String>): T =
         decode(text(Method.GET, path, query = query))
@@ -130,14 +165,27 @@ class ApiClient(
         method: Method, path: String, body: JsonObject? = null, vararg query: Pair<String, String>,
     ): String {
         val request = request(method, path, body, *query)
+        return authorized { load(request, it) }
+    }
+
+    /** A POST that may take minutes, such as a video. Cancelling the caller cancels it. */
+    suspend fun upload(path: String, body: RequestBody): String {
+        val request = Request.Builder().url(baseUrl.newBuilder().addPathSegments(path).build()).post(body).build()
+        val patient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+            .writeTimeout(1, TimeUnit.MINUTES).readTimeout(5, TimeUnit.MINUTES).build()
+        return authorized { load(request, it, patient) }
+    }
+
+    /** Runs [load] with the access token, and once more with a new one if the server refuses it. */
+    private suspend fun authorized(load: suspend (String?) -> String): String {
         val token = credentials.accessToken(::refresh)
         try {
-            return load(request, token)
+            return load(token)
         } catch (error: ApiError.Server) {
             if (error.status != 401) throw error
             if (token == null) throw ApiError.SignedOut
         }
-        return load(request, credentials.renew(token, ::refresh))
+        return load(credentials.renew(token, ::refresh))
     }
 
     private suspend fun refresh(token: String): Tokens =
@@ -154,10 +202,10 @@ class ApiClient(
     }
 
     @PublishedApi
-    internal suspend fun load(request: Request, token: String? = null): String {
+    internal suspend fun load(request: Request, token: String? = null, client: OkHttpClient = http): String {
         val signed = if (token == null) request else request.newBuilder().header("Authorization", "Bearer $token").build()
         val (status, body) = try {
-            http.newCall(signed).read()
+            client.newCall(signed).read()
         } catch (_: IOException) {
             throw ApiError.Offline
         }

@@ -33,7 +33,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.NumberFormat
 import java.time.ZoneOffset
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -58,14 +57,10 @@ data class ClipFigures(val views: Long, val engagementRate: Double)
 class RankedClip(val clip: Clip, val figures: ClipFigures) {
     val detail
         get() = listOf(
-            counted(figures.views, "view"), counted(clip.voteScore.toLong(), "vote"),
-            counted((clip.commentCount ?: 0).toLong(), "comment"), "${percent(figures.engagementRate)} engagement",
+            count(figures.views, "view"), count(clip.voteScore, "vote"),
+            count(clip.commentCount ?: 0, "comment"), "${percent(figures.engagementRate)} engagement",
         ).joinToString(" · ")
 }
-
-/** "1 view" or "1,234 views", without Android's formatter, so unit tests can read it. */
-fun counted(number: Long, noun: String) =
-    "${NumberFormat.getInstance().format(number)} $noun${if (abs(number) == 1L) "" else "s"}"
 
 /** A fraction as "4.25%". */
 fun percent(fraction: Double, digits: Int = 2): String = String.format(Locale.getDefault(), "%.${digits}f%%", fraction * 100)
@@ -292,7 +287,7 @@ private fun Shares(title: String, parts: List<Triple<String, Long, Double>>) {
     parts.forEach { (name, views, percentage) ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "$name · ${percent(percentage / 100, 1)} · ${counted(views, "view")}", color = Theme.textPrimary,
+                "$name · ${percent(percentage / 100, 1)} · ${count(views, "view")}", color = Theme.textPrimary,
                 style = Theme.body,
             )
             Box(Modifier.fillMaxWidth().height(8.dp).background(Theme.surface)) {

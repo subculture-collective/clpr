@@ -15,7 +15,7 @@ class ContactUiTest : UiTest() {
     fun sendsAMessage() {
         val api = launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("POST contact", 201, "{}"),
             ),
@@ -25,8 +25,7 @@ class ContactUiTest : UiTest() {
         rule.onNode(hasText("viewer@example.com")).assertExists()
         shot("contact form")
         checkAccessibility()
-        rule.onNode(hasText("Send message")).performScrollTo()
-        tap(hasText("Send message"))
+        submit("Send message")
         waitFor(hasText("Message sent. We'll answer by email."))
         assertEquals(
             """POST contact {"email":"viewer@example.com","category":"account","subject":"A test",""" +
@@ -45,8 +44,7 @@ class ContactUiTest : UiTest() {
         waitFor(hasText("Send message") and isNotEnabled())
         type("Your email address", "someone@example.com")
         waitFor(hasText("Send message") and isEnabled())
-        rule.onNode(hasText("Send message")).performScrollTo()
-        tap(hasText("Send message"))
+        submit("Send message")
         waitFor(hasText("Message sent. We'll answer by email."))
     }
 

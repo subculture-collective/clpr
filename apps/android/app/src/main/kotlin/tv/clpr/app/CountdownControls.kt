@@ -51,7 +51,7 @@ data class Placement(
 ) {
     @Serializable
     data class Video(val youtubeVideoId: String, val viewCount: Int? = null) {
-        val viewsText get() = viewCount?.let { counted(it.toLong(), "view") } ?: "views pending"
+        val viewsText get() = viewCount?.let { count(it, "view") } ?: "views pending"
     }
 }
 

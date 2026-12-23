@@ -25,6 +25,8 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     var generation by mutableIntStateOf(0)
         private set
     var prompt by mutableStateOf<Prompt?>(null)
+    /** Unread notifications, for the badge. */
+    var unread by mutableIntStateOf(0)
     var notice by mutableStateOf<Notice?>(null)
 
     /** A clip to choose a playlist for. The app then shows the playlists. */
@@ -54,6 +56,17 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
                 if (!isSignedIn) return@launch
                 account = found
                 api.credentials.remember(found)
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    fun refreshUnread() {
+        if (!isSignedIn) return
+        scope.launch {
+            try {
+                val found = api.unreadNotifications()
+                if (isSignedIn) unread = found
             } catch (_: ApiError) {
             }
         }
@@ -135,6 +148,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         account = null
         prompt = null
         clipToAdd = null
+        unread = 0
         generation++
     }
 }

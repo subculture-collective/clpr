@@ -28,7 +28,8 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
 
     fun openClip(clip: Clip) {
         opened = clip
-        open(ClipRoute(clip.id))
+        // A single top screen would replace the clip that a related one was opened from.
+        if (!nav.isShowing(ClipRoute(clip.id))) nav.navigate(ClipRoute(clip.id))
     }
 
     /** Plays [entries], which are what [route] would load. */
@@ -46,6 +47,7 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
 /** The screens that every tab can open. Each feature adds its own beside its views. */
 fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
+    submissionScreens(nav)
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
         ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav)
@@ -56,17 +58,25 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
         val route = entry.toRoute<CountdownRoute>()
         CountdownScreen(route.title, route.day, route.series, api, nav::back) { nav.open(ClipRoute(it)) }
     }
+    peopleScreens(nav)
     composable<ClipCollection> { entry ->
         val collection = entry.toRoute<ClipCollection>()
-        val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
-        Screen(collection.title, nav::back, actions = {
-            if (collection.kind == ClipCollection.Kind.Creator) ManageButton(collection.id, nav)
-        }) { modifier ->
-            ClipList(
-                model, ListCopy("clips", "No clips here", "${collection.title} has no public clips right now."), modifier,
-                nav::openClip,
-            )
+        when (collection.kind) {
+            ClipCollection.Kind.Creator -> CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip) {
+                ManageButton(collection.id, nav)
+            }
+            ClipCollection.Kind.Category -> CategoryScreen(collection.id, collection.title, api, nav::back, nav::openClip)
+            ClipCollection.Kind.Topic -> {
+                val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
+                Screen(collection.title, nav::back) { modifier ->
+                    ClipList(
+                        model, ListCopy("clips", "No clips here", "${collection.title} has no public clips right now."), modifier,
+                        nav::openClip,
+                    )
+                }
+            }
         }
     }
     libraryScreens(nav)
+    discoveryScreens(nav)
 }

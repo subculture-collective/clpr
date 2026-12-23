@@ -1,5 +1,6 @@
 package tv.clpr.app
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -33,6 +34,13 @@ abstract class UiTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** The first tab's choice and saved searches stay on the device; one test must not pass them to the next. */
+    @Before
+    fun forgetWhatTheDeviceKept() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+    }
+
     /** Contrast is only checked with screenshots, which are off by default. */
     @Before
     fun setUp() = rule.enableAccessibilityChecks(
@@ -63,6 +71,12 @@ abstract class UiTest {
     protected fun tap(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
         waitFor(matcher and hasClickAction(), timeoutMillis)
         rule.onNode(matcher and hasClickAction()).performClick()
+    }
+
+    /** Taps the button at the end of a form, which the keyboard may have pushed out of sight. */
+    protected fun submit(title: String) {
+        rule.onNode(hasText(title) and hasClickAction()).performScrollTo()
+        tap(hasText(title))
     }
 
     protected fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()

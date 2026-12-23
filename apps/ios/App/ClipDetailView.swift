@@ -79,6 +79,16 @@ struct ClipDetailView: View {
                 Text("Clipped by \(clip.creatorName)")
                     .font(Theme.data)
                     .foregroundStyle(Theme.textTertiary)
+                if let submitter = clip.submittedBy {
+                    NavigationLink(value: UserRoute(username: submitter.username)) {
+                        Text("Submitted by \(submitter.displayName)")
+                            .font(Theme.body)
+                            .foregroundStyle(Theme.link)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
                 ClipActions(clip: Binding { self.clip ?? clip } set: { self.clip = $0 })
                 NavigationLink(value: CommentsRoute(clipID: clip.id)) {
                     Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
@@ -86,6 +96,7 @@ struct ClipDetailView: View {
                 .buttonStyle(.secondary)
                 Link("Watch on Twitch", destination: clip.twitchClipUrl).buttonStyle(.secondary)
                 collections(clip)
+                ClipExtras(clipID: clip.id, api: api)
                 Button {
                     session.perform("report this clip", failure: "Couldn't open the report.") {
                         report = ReportTarget(kind: .clip, id: clip.id)

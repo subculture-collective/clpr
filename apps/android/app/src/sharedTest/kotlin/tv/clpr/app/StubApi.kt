@@ -59,6 +59,10 @@ const val VIEWER_JSON =
     """{"id": "00000000-0000-4000-8000-000000000009", "username": "viewer", "display_name": "Fixture viewer",
     "karma_points": 12, "role": "user", "account_type": "member", "email": "viewer@example.com"}"""
 
+/** The first tab's answer, made from a shared clip list. */
+fun feed(name: String = "clips-populated"): String = fixture(name)
+    .replace("\"data\"", "\"clips\"").replace("\"meta\"", "\"pagination\"").replace("\"has_next\"", "\"has_more\"")
+
 /** Reads a shared response from docs/openapi/mobile. */
 fun fixture(name: String): String =
     checkNotNull(StubApi::class.java.getResource("/$name.json")) { "no fixture $name" }.readText()

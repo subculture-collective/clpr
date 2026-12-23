@@ -23,6 +23,13 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     /// 1 or -1 when the person signed in has voted.
     var userVote: Int?
     var isFavorited: Bool?
+    /// Who added it to clpr, on a clip's own page only.
+    var submittedBy: Submitter?
+
+    struct Submitter: Decodable, Sendable, Hashable {
+        let username: String
+        let displayName: String
+    }
     /// On the creator dashboard only.
     var isHidden: Bool?
 }
@@ -33,14 +40,6 @@ struct ClipResponse: Decodable {
     struct Meta: Decodable { let hasNext: Bool }
 
     let data: [Clip]
-    let meta: Meta
-}
-
-struct ClipSearchResponse: Decodable {
-    struct Results: Decodable { let clips: [Clip] }
-    struct Meta: Decodable { let totalPages: Int }
-
-    let results: Results
     let meta: Meta
 }
 

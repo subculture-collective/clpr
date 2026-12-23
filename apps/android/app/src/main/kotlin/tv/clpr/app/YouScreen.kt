@@ -1,6 +1,6 @@
 package tv.clpr.app
 
-import android.icu.text.NumberFormat
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,27 +18,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit, onCreatorTools: () -> Unit) = Screen("You") { modifier ->
+fun YouScreen(onOpen: (route: Any) -> Unit) = Screen("You") { modifier ->
     val session = LocalSession.current
     var asksToSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { session.refreshAccount() }
     Column(modifier.verticalScroll(rememberScrollState())) {
         val account = session.account
-        if (account == null) Invitation { session.prompt = Session.Prompt() } else Header(account)
+        if (account == null) {
+            Invitation { session.prompt = Session.Prompt() }
+        } else {
+            Header(account) { onOpen(UserRoute(account.username)) }
+        }
         HorizontalDivider(color = Theme.border)
         if (account?.hasCreatorTools == true) {
-            LinkRow("Creator tools", "Manage clips and see how they're doing.", onClick = onCreatorTools)
+            LinkRow("Creator tools", "Manage clips and see how they're doing.", onClick = { onOpen(CreatorToolsRoute) })
             HorizontalDivider(color = Theme.border)
         }
         if (account != null) {
-            LinkRow("Blocked users", null, onClick = onBlocked)
+            LinkRow("Notifications", session.unread.takeIf { it > 0 }?.let { "$it unread" }) {
+                onOpen(NotificationsRoute)
+            }
             HorizontalDivider(color = Theme.border)
         }
-        LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
+        SubmissionRows(onOpen)
+        HorizontalDivider(color = Theme.border)
+        if (account != null) {
+            LinkRow("Blocked users", null) { onOpen(BlockedRoute) }
+            HorizontalDivider(color = Theme.border)
+        }
+        LinkRow("Help and privacy", "Contact us, and see what this app sends.") { onOpen(Help) }
         if (account != null) {
             HorizontalDivider(color = Theme.border)
             LinkRow("Sign out", null) { asksToSignOut = true }
@@ -50,9 +62,10 @@ fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit, onCreatorTools: () -> U
 }
 
 @Composable
-private fun Header(account: Account) {
+private fun Header(account: Account, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Open your profile", role = Role.Button, onClick = onOpen)
+            .padding(16.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Avatar(account.avatarUrl, account.displayName, 64.dp)
@@ -60,7 +73,7 @@ private fun Header(account: Account) {
             Text(account.displayName, color = Theme.textPrimary, style = Theme.title)
             Text("@${account.username}", color = Theme.textTertiary, style = Theme.data)
             account.karmaPoints?.let {
-                Text("${NumberFormat.getInstance().format(it)} karma", color = Theme.textTertiary, style = Theme.data)
+                Text("${it.formatted} uppies", color = Theme.textTertiary, style = Theme.data)
             }
         }
     }
