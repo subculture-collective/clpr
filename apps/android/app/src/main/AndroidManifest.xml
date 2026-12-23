@@ -27,7 +27,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Clips, playlists and profiles; the rest of clpr.tv opens in the browser. -->
+            <!-- The pages that Links.kt has a screen for; the rest of clpr.tv opens in the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -37,7 +37,14 @@
                 <data android:pathPattern="/clip/........-....-....-....-............" />
                 <data android:pathPattern="/clips/........-....-....-....-............" />
                 <data android:pathPattern="/playlists/........-....-....-....-............" />
+                <data android:pathPattern="/discover/lists/........-....-....-....-............" />
+                <data android:pathPattern="/countdowns/....-..-../.*" />
                 <data android:pathPrefix="/user/" />
+                <data android:pathPrefix="/broadcaster/" />
+                <data android:pathPrefix="/category/" />
+                <data android:pathPrefix="/topics/" />
+                <data android:pathPrefix="/tag/" />
+                <data android:pathPrefix="/tags/" />
                 <!-- Where Twitch sign-in returns to. -->
                 <data android:path="/app/signed-in" />
             </intent-filter>

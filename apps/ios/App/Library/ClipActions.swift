@@ -126,7 +126,7 @@ extension Session {
     /// is cancelled. Twitch's player doesn't say how far it got, so this counts the time it was open.
     func recordWatching(_ clip: Clip) async {
         guard isSignedIn else { return }
-        let length = max(1, Int(clip.duration ?? 30))
+        let length = max(1, Int(clip.length ?? 30))
         let start = ContinuousClock.now
         try? await Task.sleep(for: .seconds(length))
         let seconds = min(length, Int((ContinuousClock.now - start).components.seconds))

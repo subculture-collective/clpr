@@ -19,7 +19,7 @@ extension StubbedTests { @Suite struct APIClientTests {
     @Test func decodesTheSharedDetailFixture() async throws {
         let clip = try await client(200, fixture("clip-detail")).clip(id: UUID())
         #expect(clip.twitchClipId == "CLPRNativeFixture")
-        #expect(clip.twitchClipUrl.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
+        #expect(clip.twitchClipUrl?.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
         #expect(clip.creatorName == "Fixture creator")
     }
 

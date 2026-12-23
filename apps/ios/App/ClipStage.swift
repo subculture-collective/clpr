@@ -8,6 +8,8 @@ struct ClipStage<Rail: View, Details: View>: View {
     @Binding var isPlaying: Bool
     /// Says when the player appears and goes away, which also happens when the phone turns.
     var onPlayerChange: (Bool) -> Void = { _ in }
+    /// Called when an uploaded clip has played to its end. Twitch's player doesn't say.
+    var onEnd: () -> Void = {}
     @ViewBuilder let rail: Rail
     @ViewBuilder let details: Details
     @State private var playerFailed = false
@@ -21,9 +23,12 @@ struct ClipStage<Rail: View, Details: View>: View {
             // Read here, not from state: a stale value could drop the player mid-rotation.
             let isLandscape = area.size.width > area.size.height
             let railWidth: CGFloat = isLandscape ? 56 : 0
-            let playerSize = TwitchPlayer.size(
-                fitting: CGSize(width: area.size.width - railWidth, height: area.size.height)
-            )
+            let room = CGSize(width: area.size.width - railWidth, height: area.size.height)
+            let playerSize: CGSize? = switch clip.player {
+            case .twitch: TwitchPlayer.size(fitting: room)
+            case .video: CGSize(width: room.width, height: min(room.height, room.width * 9 / 16))
+            case .elsewhere: nil
+            }
             let layout = isLandscape
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
                 : AnyLayout(VStackLayout(spacing: 0))
@@ -37,15 +42,21 @@ struct ClipStage<Rail: View, Details: View>: View {
                 }
                 if isPlaying, !playerFailed, let playerSize {
                     ZStack {
-                        TwitchPlayer(
-                            clipID: clip.twitchClipId, onFailure: { playerFailed = true }, openURL: { openURL($0) }
-                        )
-                        .id(clip.id)
+                        switch clip.player {
+                        case .twitch(let name):
+                            TwitchPlayer(clipID: name, onFailure: { playerFailed = true }, openURL: { openURL($0) })
+                                .id(clip.id)
+                                .task { await session.recordWatching(clip) }
+                        case .video(let address):
+                            UploadedPlayer(clip: clip, address: address, onFailure: { playerFailed = true }, onEnd: onEnd)
+                                .id(clip.id)
+                        case .elsewhere:
+                            EmptyView()
+                        }
                     }
                     .frame(width: playerSize.width, height: playerSize.height)
                     .onAppear { onPlayerChange(true) }
                     .onDisappear { onPlayerChange(false) }
-                    .task(id: clip.id) { await session.recordWatching(clip) }
                 } else {
                     VStack(spacing: 0) { poster(canPlay: playerSize != nil) }
                         .frame(maxWidth: .infinity, maxHeight: isLandscape ? .infinity : nil)
@@ -81,7 +92,13 @@ struct ClipStage<Rail: View, Details: View>: View {
             ClipThumbnail(clip: clip).accessibilityHidden(true)
         }
         if playerFailed {
-            notice("The Twitch player didn't load. Check your connection and try again.")
+            if case .video = clip.player {
+                notice("This video didn't play. Check your connection and try again.")
+            } else {
+                notice("The Twitch player didn't load. Check your connection and try again.")
+            }
+        } else if clip.player == .elsewhere {
+            notice(clip.origin.map { "This clip only plays on \($0)." } ?? "This video isn't ready yet.")
         } else if !canPlay {
             notice("Turn your phone sideways to play this clip here.")
         }

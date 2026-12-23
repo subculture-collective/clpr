@@ -72,11 +72,17 @@ an app group and signing.
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
 Play. Twitch requires at least 400 by 300 points and nothing drawn over its
 player, so phones narrower than 400 points play in landscape only. Every clip
-also has a Watch on Twitch link.
+from another site has a button that opens it there, and that button is the only
+way to watch a clip from a site other than Twitch.
+
+`UploadedPlayer` plays videos that people uploaded to CLPR, with AVKit. It works
+in portrait, shows captions, continues where you stopped, and records the place
+every 30 seconds and when you pause.
 
 Twitch's player doesn't say when a clip ends. A queue or playlist therefore
 starts the next clip once the length of the current one has passed, and the watch
-history records how long the player was open.
+history records how long the player was open. An uploaded clip does say when it
+ends.
 
 ## Library
 
