@@ -14,8 +14,9 @@ import XCTest
             XCTAssertTrue(icon.waitForExistence(timeout: 20))
             icon.press(forDuration: 1.5)
             let button = home.buttons[action].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 20), action)
+            let offered = button.waitForExistence(timeout: 20)
             if action == "Search" { capture("icon menu") }
+            XCTAssertTrue(offered, "The icon doesn't offer \(action): \(home.buttons.allElementsBoundByIndex.map(\.label))")
             button.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
         }
