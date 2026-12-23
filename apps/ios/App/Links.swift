@@ -1,14 +1,12 @@
 import SwiftUI
 
 /// A page of clpr.tv that the app has too.
-enum AppLink: Hashable, Identifiable {
+enum AppLink: Hashable {
     case clip(UUID), playlist(UUID), user(String), submissions, saved, search
     /// `shared` is text another app sent here.
     case submit(shared: String? = nil)
     case creator(String), topic(String), tag(String)
     case collection(UUID), countdown(day: String, series: String)
-
-    var id: Self { self }
 
     /// Nil for any other address. Every slug is lower case, as the website makes them.
     init?(_ url: URL) {
@@ -43,6 +41,12 @@ enum AppLink: Hashable, Identifiable {
         default: return nil
         }
     }
+}
+
+/// A link that someone opened. Each has an ID of its own, so opening the same one again starts its page over.
+struct OpenedLink: Identifiable {
+    let id = UUID()
+    let link: AppLink
 }
 
 /// The app's screen for a link.
@@ -86,11 +90,14 @@ struct AppLinkSheet: View {
         ScreenStack {
             AppLinkView(link: link, api: api)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }.disabled(session.isUploading)
+                    }
                 }
                 .destinations(api: api)
         }
         .id(session.generation)
+        .interactiveDismissDisabled(session.isUploading)
         .sessionSheets(isOnTop: true)
     }
 }

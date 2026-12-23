@@ -38,7 +38,7 @@ struct RootView: View {
         .id(session.generation)
         .tint(Theme.link)
         .sessionSheets(isOnTop: session.link == nil)
-        .sheet(item: $session.link) { AppLinkSheet(link: $0, api: api) }
+        .sheet(item: $session.link) { AppLinkSheet(link: $0.link, api: api) }
         .environment(\.openURL, OpenURLAction { open($0) ? .handled : .systemAction })
         .onOpenURL { _ = open($0) }
         .onChange(of: IconAction.shared.url, initial: true) { _, url in
@@ -53,11 +53,15 @@ struct RootView: View {
     /// Whether the app has the page that a link leads to.
     private func open(_ url: URL) -> Bool {
         guard let link = AppLink(url) else { return false }
+        guard !session.isUploading else {
+            session.show("Open it again once your video is sent.", isProblem: true)
+            return true
+        }
         switch link {
         case .search: tab = .search
         // Its first screen says why to sign in.
         case .saved where !session.isSignedIn: tab = .library
-        default: session.link = link
+        default: session.link = OpenedLink(link: link)
         }
         return true
     }

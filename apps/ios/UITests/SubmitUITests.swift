@@ -65,7 +65,8 @@ final class SubmitUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Clips"].waitForExistence(timeout: 20))
         let link = app.textFields["Clip link"]
         func share(_ address: String) {
-            app.open(URL(string: "tv.clpr.app://share?text=\(address)")!)
+            // The app's own `open` would start it again, without its settings.
+            XCUIDevice.shared.system.open(URL(string: "tv.clpr.app://share?text=\(address)")!)
         }
         func waitForLink(_ address: String) {
             let shown = expectation(for: NSPredicate(format: "value == %@", address), evaluatedWith: link)
@@ -79,8 +80,9 @@ final class SubmitUITests: XCTestCase {
 
         let question = app.alerts["Start over with the shared clip?"]
         share("https://youtu.be/second")
-        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        let asks = question.waitForExistence(timeout: 20)
         capture("start over")
+        XCTAssertTrue(asks)
         question.buttons["Cancel"].tap()
         waitForLink("https://youtu.be/first")
         XCTAssertEqual(title.value as? String, "My own title")

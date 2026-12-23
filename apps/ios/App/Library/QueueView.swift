@@ -117,7 +117,7 @@ struct QueueView: View {
 
     /// Only once the form has gone, as one sheet can't come up over another's way out.
     private func openSaved() {
-        if let saved { session.link = .playlist(saved) }
+        if let saved { session.link = OpenedLink(link: .playlist(saved)) }
         saved = nil
     }
 }

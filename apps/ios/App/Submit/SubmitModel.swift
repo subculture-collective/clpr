@@ -45,6 +45,8 @@ final class SubmitModel {
         self.api = api
     }
 
+    /// Leaving the screen now would lose track of the upload.
+    var isUploading: Bool { isSending && source == .video }
     var address: ClipAddress? { ClipAddress(draft.link) }
 
     var canSubmit: Bool {

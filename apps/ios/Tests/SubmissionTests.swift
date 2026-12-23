@@ -169,6 +169,29 @@ extension StubbedTests { @Suite @MainActor struct SubmitTests {
         #expect(!model.canSubmit)
     }
 
+    /// A link that is opened during an upload mustn't replace the screen that follows it.
+    @Test func knowsThatAVideoIsUploading() async throws {
+        let api = client([.init(status: 503, body: #"{"error": "Hosted uploads are not configured"}"#)])
+        let session = Session(api: api)
+        let model = SubmitModel(api: api)
+        defer { model.clear() }
+        session.submitting = model
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let video = PickedVideo(file: folder.appending(path: "clip.mov"), size: 6)
+        defer { video.delete() }
+        try Data("frames".utf8).write(to: video.file)
+        model.source = .video
+        await model.readVideo { video }
+        #expect(!session.isUploading)
+
+        model.send()
+        #expect(session.isUploading)
+        while model.isSending { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!session.isUploading)
+        #expect(model.problem != nil)
+    }
+
     @Test func takesTheAddressOutOfPastedText() {
         let model = SubmitModel(api: client([]))
         defer { model.clear() }

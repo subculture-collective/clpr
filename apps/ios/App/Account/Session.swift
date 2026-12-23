@@ -31,7 +31,10 @@ final class Session {
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
     /// A page of clpr.tv that someone tapped a link to.
-    var link: AppLink?
+    var link: OpenedLink?
+    /// The submit screen that was opened last. Nothing may replace it while its video uploads.
+    weak var submitting: SubmitModel?
+    var isUploading: Bool { submitting?.isUploading ?? false }
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
     /// Clips as they were left by a vote or a save, so every screen showing one agrees.

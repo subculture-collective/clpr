@@ -36,6 +36,7 @@ struct SubmitView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .onAppear {
+            session.submitting = model
             if let shared { model.take(shared: shared) }
             shared = nil
         }
@@ -53,7 +54,7 @@ struct SubmitView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         // Leaving would lose track of the upload, so it has to be cancelled first.
-        .navigationBarBackButtonHidden(model.isSending && model.source == .video)
+        .navigationBarBackButtonHidden(model.isUploading)
     }
 
     // A scroll view, not a Form: a Form drops rows that large text pushes off screen.
@@ -231,7 +232,7 @@ struct SubmitView: View {
 
     @ViewBuilder private var sendFields: some View {
         if let problem = model.problem { warning(problem) }
-        if model.isSending, model.source == .video {
+        if model.isUploading {
             ProgressView(value: model.progress) {
                 Text(model.progress < 1 ? "Uploading" : "Finishing")
             }
