@@ -184,7 +184,12 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> { YouScreen(onHelp = { screens.open(Help) }, onBlocked = { screens.open(BlockedRoute) }) }
+                    composable<You> {
+                        YouScreen(
+                            onHelp = { screens.open(Help) }, onBlocked = { screens.open(BlockedRoute) },
+                            onModeration = { screens.open(ModerationRoute) },
+                        )
+                    }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }

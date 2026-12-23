@@ -1,0 +1,124 @@
+import SwiftUI
+
+extension Account {
+    var isAdmin: Bool { role == "admin" }
+    var canModerate: Bool { isAdmin || role == "moderator" }
+}
+
+/// The screens behind the Moderation row on the You tab.
+enum ModerationRoute: Hashable {
+    case home
+    case queue
+    case reports
+    case report(Report)
+    case clips
+    case clip(UUID)
+    case comments
+    case submissions
+    case submission(Submission)
+    case moderators
+    case auditLog(about: AuditSubject?)
+    case people
+    case person(AdminUser)
+    case personID(UUID)
+}
+
+struct ModerationDestination: View {
+    let route: ModerationRoute
+    let api: APIClient
+
+    var body: some View {
+        switch route {
+        case .home: ModerationView(api: api)
+        case .queue: ReviewQueueView(api: api)
+        case .reports: ReportsView(api: api)
+        case .report(let report): ReportView(api: api, report: report)
+        case .clips: ModeratedClipsView(api: api)
+        case .clip(let id): ClipDetailView(id: id, clip: nil, api: api)
+        case .comments: ReviewQueueView(api: api, only: "comment")
+        case .submissions: SubmissionsView(api: api)
+        case .submission(let submission): SubmissionView(submission: submission)
+        case .moderators: ModeratorsView(api: api)
+        case .auditLog(let subject): AuditLogView(api: api, subject: subject)
+        case .people: PeopleView(api: api)
+        case .person(let user): PersonView(user: user)
+        case .personID(let id): FoundPersonView(api: api, id: id)
+        }
+    }
+}
+
+/// How much is waiting beside each section.
+struct WaitingCounts: Sendable {
+    var queue = 0
+    var reports = 0
+    var submissions = 0
+}
+
+extension APIClient {
+    /// A count that can't be loaded is left out.
+    func waitingCounts(isAdmin: Bool) async -> WaitingCounts {
+        async let queue = try? queueStats().totalPending
+        async let reports = isAdmin ? (try? reports(status: "pending", type: nil, page: 1, limit: 1).meta.total) : nil
+        async let submissions = try? submissions(page: 1, limit: 1).meta.total
+        return await WaitingCounts(queue: queue ?? 0, reports: reports ?? 0, submissions: submissions ?? 0)
+    }
+}
+
+struct ModerationView: View {
+    let api: APIClient
+    @Environment(Session.self) private var session
+    @State private var waiting = WaitingCounts()
+
+    var body: some View {
+        let isAdmin = session.account?.isAdmin == true
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if session.account?.canModerate == true {
+                    heading("Moderation")
+                    row(.queue, "Review queue", "Prioritized moderation work", waiting: waiting.queue)
+                    if isAdmin { row(.reports, "Reports", "User-submitted reports", waiting: waiting.reports) }
+                    row(.clips, "Clips", "Review and manage clips")
+                    row(.comments, "Comments", "Review community replies")
+                    row(.submissions, "Submissions", "Approve community submissions", waiting: waiting.submissions)
+                    if isAdmin { row(.moderators, "Moderators", "Roles and permissions") }
+                    row(.auditLog(about: nil), "Audit logs", "Administrative activity")
+                    if isAdmin {
+                        heading("Operations")
+                        row(.people, "People", "Signed-in users, imported creators and staff")
+                    }
+                } else {
+                    Text("This account can't use moderation tools.")
+                        .font(Theme.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(16)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+        .navigationTitle("Moderation")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: session.moderationVersion) { waiting = await api.waitingCounts(isAdmin: isAdmin) }
+        .refreshable { waiting = await api.waitingCounts(isAdmin: isAdmin) }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.title)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 16)
+            .padding(.top, 24)
+            .padding(.bottom, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ route: ModerationRoute, _ title: String, _ detail: String, waiting: Int = 0) -> some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: route) {
+                LinkRow(title: title, detail: waiting > 0 ? "\(waiting.formatted()) waiting" : detail)
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+    }
+}

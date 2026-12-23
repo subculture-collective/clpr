@@ -68,6 +68,7 @@ fun ClipStage(
     onPlayingChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onPlayerChange: (Boolean) -> Unit = {},
+    recordsHistory: Boolean = true,
     rail: @Composable ColumnScope.() -> Unit = {},
     details: @Composable () -> Unit,
 ) = BoxWithConstraints {
@@ -85,7 +86,7 @@ fun ClipStage(
             if (isPlaying && !playerFailed && playerSize != null) {
                 key(clip.id) { TwitchPlayer(clip.twitchClipId, { playerFailed = true }, Modifier.size(playerSize)) }
                 val session = LocalSession.current
-                LaunchedEffect(clip.id) { session.recordWatching(clip) }
+                LaunchedEffect(clip.id) { if (recordsHistory) session.recordWatching(clip) }
                 DisposableEffect(Unit) {
                     onPlayerChange(true)
                     onDispose { onPlayerChange(false) }

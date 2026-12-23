@@ -30,6 +30,8 @@ final class Session {
     var clipToAdd: Clip?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Counts the decisions made on the moderation screens, so their lists load again.
+    var moderationVersion = 0
 
     init(api: APIClient) {
         self.api = api

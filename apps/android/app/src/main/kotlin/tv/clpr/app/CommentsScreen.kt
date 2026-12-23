@@ -131,9 +131,15 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit) {
     }
 
     deleting?.let { comment ->
-        ConfirmDialog("Delete this comment?", "This can't be undone.", "Delete", { deleting = null }) {
-            session.perform("delete your comment", "Couldn't delete the comment.") {
-                model.delete(comment, isOwn = comment.userId == session.account?.id)
+        val isOwn = comment.userId == session.account?.id
+        val verb = if (isOwn) "Delete" else "Remove"
+        ConfirmDialog(
+            "$verb this comment?",
+            if (isOwn) "This can't be undone." else "Everyone sees that a moderator removed it. This can't be undone.",
+            verb, { deleting = null },
+        ) {
+            session.perform("delete your comment", "Couldn't ${verb.lowercase()} the comment.") {
+                model.delete(comment, isOwn)
             }
         }
     }
@@ -352,7 +358,7 @@ private fun Menu(comment: Comment, actions: CommentActions) {
             if (isOwn && (Clock.System.now() - comment.createdAt).inWholeSeconds < EDIT_WINDOW_SECONDS) {
                 Item("Edit") { actions.edit(comment) }
             }
-            if (isOwn || account?.role == "admin") Item("Delete") { actions.delete(comment) }
+            if (isOwn || account?.canModerate == true) Item(if (isOwn) "Delete" else "Remove") { actions.delete(comment) }
             Item("Share") { context.share(Website.comment(comment.id, actions.clipId)) }
             if (comment.children.isNotEmpty()) {
                 Item(if (comment.id in model.collapsed) "Show replies" else "Hide replies") {

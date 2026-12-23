@@ -74,6 +74,14 @@ the server. Screens show a change at once and take it back if the request fails.
 After a change, call `session.changed` with the part of the library it affects,
 and the screens that show it load again.
 
+## Moderation
+
+Accounts with the moderator or admin role get a Moderation row on the You tab,
+with the review queue, reports, submissions, clips, comments, people, moderators
+and the audit log. The app only hides what a role can't use; the API decides.
+The website asks for two-factor sign-in for these tools, and the app says so when
+the API refuses for that reason. Removing a clip or a comment can't be undone.
+
 ## Links
 
 Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,

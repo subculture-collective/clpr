@@ -10,6 +10,13 @@ struct YouView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let account = session.account { header(account) } else { invitation }
                     separator
+                    if session.account?.canModerate == true {
+                        NavigationLink(value: ModerationRoute.home) {
+                            LinkRow(title: "Moderation", detail: "Review queue, submissions and more.")
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     if session.isSignedIn {
                         NavigationLink { BlockedUsersView() } label: {
                             LinkRow(title: "Blocked users", detail: nil)

@@ -49,11 +49,15 @@ struct CommentsView: View {
             .toolbar { if root == nil { sortMenu } }
             .navigationDestination(item: $thread) { CommentsView(model: model, root: $0) }
             .sheet(item: $report) { ReportSheet(target: $0) }
-            .alert("Delete this comment?", isPresented: presence(of: $deleting), presenting: deleting) { comment in
-                Button("Delete", role: .destructive) { delete(comment) }
+            .alert(
+                "\(verb(for: deleting)) this comment?", isPresented: presence(of: $deleting), presenting: deleting
+            ) { comment in
+                Button(verb(for: comment), role: .destructive) { delete(comment) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("This can't be undone.")
+            } message: { comment in
+                Text(comment.userId == session.account?.id
+                    ? "This can't be undone."
+                    : "Everyone sees that a moderator removed it. This can't be undone.")
             }
             .alert(
                 "Block \(blocking?.authorDisplayName ?? "this person")?", isPresented: presence(of: $blocking),
@@ -253,8 +257,8 @@ struct CommentsView: View {
             if isOwn, comment.createdAt.timeIntervalSinceNow > -Comment.editWindow {
                 Button("Edit", systemImage: "pencil") { write(.edit(comment)) }
             }
-            if isOwn || session.account?.role == "admin" {
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = comment }
+            if isOwn || session.account?.canModerate == true {
+                Button(verb(for: comment), systemImage: "trash", role: .destructive) { deleting = comment }
             }
             ShareLink(item: Website.comment(comment.id, onClip: model.clipID))
             if !comment.children.isEmpty {
@@ -395,6 +399,11 @@ struct CommentsView: View {
                 session.show(error, "Couldn't load the replies.")
             }
         }
+    }
+
+    /// A moderator removes what someone else wrote.
+    private func verb(for comment: Comment?) -> String {
+        comment?.userId == session.account?.id ? "Delete" : "Remove"
     }
 
     private func delete(_ comment: Comment) {

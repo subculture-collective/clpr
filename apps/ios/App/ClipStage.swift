@@ -6,6 +6,8 @@ import SwiftUI
 struct ClipStage<Rail: View, Details: View>: View {
     let clip: Clip
     @Binding var isPlaying: Bool
+    /// Off for something that isn't in clpr's library yet.
+    var recordsHistory = true
     /// Says when the player appears and goes away, which also happens when the phone turns.
     var onPlayerChange: (Bool) -> Void = { _ in }
     @ViewBuilder let rail: Rail
@@ -45,7 +47,7 @@ struct ClipStage<Rail: View, Details: View>: View {
                     .frame(width: playerSize.width, height: playerSize.height)
                     .onAppear { onPlayerChange(true) }
                     .onDisappear { onPlayerChange(false) }
-                    .task(id: clip.id) { await session.recordWatching(clip) }
+                    .task(id: clip.id) { if recordsHistory { await session.recordWatching(clip) } }
                 } else {
                     VStack(spacing: 0) { poster(canPlay: playerSize != nil) }
                         .frame(maxWidth: .infinity, maxHeight: isLandscape ? .infinity : nil)

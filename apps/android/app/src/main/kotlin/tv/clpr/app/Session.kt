@@ -30,6 +30,9 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     /** A clip to choose a playlist for. The app then shows the playlists. */
     var clipToAdd by mutableStateOf<Clip?>(null)
 
+    /** Counts moderation decisions, so their lists know when to load again. */
+    var moderationVersion by mutableIntStateOf(0)
+
     /** Counts the changes to each part of the library, so its screens know when to load again. */
     private val changes = mutableStateMapOf<LibraryPart, Int>()
     val isSignedIn get() = account != null
