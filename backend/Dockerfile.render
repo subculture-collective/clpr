@@ -1,6 +1,6 @@
 # Render host worker for countdown videos (#77, #78; ADR-002). It holds clip
 # media only in its own volume and deletes it within 24 hours. Run it on the
-# render host (Almaz or Kvant), never on Dozor or the API host.
+# render host (the production server or the development host), never on the monitoring host or the API host.
 
 # Build stage
 FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS builder

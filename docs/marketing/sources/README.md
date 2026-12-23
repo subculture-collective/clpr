@@ -2,9 +2,9 @@
 
 Reviewed October 19, 2026. Research informs this packet; release scope governs public capability claims. This is a source record, not a verification of the current production service.
 
-## User inputs from Sputnik
+## User inputs from the Linux workstation
 
-The five original files were untracked in `/home/onnwee/Work/Subcult/clpr/docs/marketing/` on Sputnik. Copies in the private [marketing-reference repository](https://git.subcult.tv/subculture-collective/marketing-reference) preserve their bytes; [provenance.json](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/provenance.json) records SHA-256 hashes and source paths. Originals on Sputnik were not changed. The imported documents are research references, not final campaign copy.
+The five original files were untracked in `~/Work/Subcult/clpr/docs/marketing/` on the Linux workstation. Copies in the private [marketing-reference repository](https://git.subcult.tv/subculture-collective/marketing-reference) preserve their bytes; [provenance.json](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/provenance.json) records SHA-256 hashes and source paths. Originals on the Linux workstation were not changed. The imported documents are research references, not final campaign copy.
 
 - [Marketing Strategy](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/Marketing%20Strategy.md): audience assumptions, positioning, channel priorities, and four-week plan.
 - [Product Information](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/Product%20Information.md): generated product description and claimed feature list.

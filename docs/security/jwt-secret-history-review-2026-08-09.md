@@ -17,7 +17,7 @@ revision. This review does not expose or record any secret values.
 - The JWT/PEM audit reviewed 45 historical signing-configuration assignments
   and the three private-key detector hits. The hits contain PEM markers or
   placeholders, but no encoded private-key payload.
-- `/opt/server/projects/clpr/.env` was inspected by key name and comparison only.
+- `$SERVER_ROOT/projects/clpr/.env` was inspected by key name and comparison only.
   It is mode `0600`; secret values were neither printed nor copied. Its exact
   `JWT_PRIVATE_KEY_B64` value was searched across all Git revisions without a
   match.

@@ -68,8 +68,8 @@ uninstall it. There is no automatic update.
 ## Signing
 
 The app ID is `tv.clpr.app`. The release key, made on December 21, 2026, belongs
-to SUBCULT and lives on the host Kvant in `~/.config/clpr-android`, with a copy
-encrypted to the fleet recovery key on Kvant and on Almaz. It is never committed,
+to SUBCULT and lives on the development host in `~/.config/clpr-android`, with a copy
+encrypted to the fleet recovery key on the development host and on the production server. It is never committed,
 and CI doesn't have it. Losing it would mean every tester has to uninstall the
 app before the next build. Its certificate's SHA-256 fingerprint is in
 `assetlinks.json`.

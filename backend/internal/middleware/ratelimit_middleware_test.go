@@ -412,22 +412,22 @@ func TestInitRateLimitWhitelist(t *testing.T) {
 		},
 		{
 			name:         "multiple IPs",
-			whitelistIPs: "192.168.1.100,10.0.0.50,173.165.22.142",
+			whitelistIPs: "192.168.1.100,10.20.30.50,173.165.22.142",
 			checkIPs: map[string]bool{
 				"127.0.0.1":      true,  // localhost always included
 				"::1":            true,  // IPv6 localhost always included
 				"192.168.1.100":  true,  // whitelisted
-				"10.0.0.50":      true,  // whitelisted
+				"10.20.30.50":    true,  // whitelisted
 				"173.165.22.142": true,  // whitelisted
 				"192.168.1.101":  false, // not whitelisted
 			},
 		},
 		{
 			name:         "IPs with spaces",
-			whitelistIPs: " 192.168.1.100 , 10.0.0.50 ",
+			whitelistIPs: " 192.168.1.100 , 10.20.30.50 ",
 			checkIPs: map[string]bool{
 				"192.168.1.100": true,  // whitelisted (trimmed)
-				"10.0.0.50":     true,  // whitelisted (trimmed)
+				"10.20.30.50":   true,  // whitelisted (trimmed)
 				"192.168.1.101": false, // not whitelisted
 			},
 		},

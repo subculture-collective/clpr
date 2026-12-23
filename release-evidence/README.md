@@ -14,10 +14,10 @@ required pull-request image gate runs the same checks. The HTTP result is retain
 with the candidate evidence as `frontend-http.json`.
 
 After publication, main pushes can deliver only the frontend to the reviewed
-Almaz native release through the guarded lane described below. Native service
+production-server native release through the guarded lane described below. Native service
 and schema promotion retain their separate operator evidence requirements.
 
-## Automatic frontend delivery on Almaz
+## Automatic frontend delivery on the production server
 
 The candidate job signs an additional `frontend-delivery.json` receipt and
 Sigstore bundle with the existing production signing key. The receipt binds

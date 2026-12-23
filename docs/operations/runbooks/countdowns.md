@@ -28,7 +28,7 @@ The worker runs a cycle every minute (`COUNTDOWN_MEDIA_INTERVAL_SECONDS`). A 10-
 
 ## Deploying the worker
 
-The worker is image `backend/Dockerfile.render` with command `countdown-media`. Run it on the render host beside the database (Almaz), never on Dozor.
+The worker is image `backend/Dockerfile.render` with command `countdown-media`. Run it on the render host beside the database (the production server), never on the monitoring host.
 
 - **Volumes:** three named volumes: `/var/lib/clpr-countdown-media` (source clips, deleted within 24 hours), `/var/lib/clpr-countdown-renders` (renders, deleted after 7 days) and `/var/lib/clpr-clip-packs` (weekly clip packs, deleted after 7 days). The Whisper model downloads to `/var/lib/clpr-whisper-models` inside the container on first use.
 - **Environment:**
@@ -40,9 +40,9 @@ The worker is image `backend/Dockerfile.render` with command `countdown-media`. 
   - for transcript search, nothing: popular clips are transcribed whenever Whisper is available ([ADR-003](../../adr/003-transcribing-clips-for-search.md)). `SEARCH_TRANSCRIPTS=off` stops it, and `SEARCH_TRANSCRIPT_MIN_VIEWS`, `SEARCH_TRANSCRIPT_MAX_AGE_DAYS` and `SEARCH_TRANSCRIPT_DAILY_LIMIT` change its bounds (see [Transcript search](../../features/transcript-search.md#settings));
   - for weekly clip packs, `CLIP_PACK_LINK_SECRET_FILE` (a random secret of at least 32 bytes from the secret store) and `CLIP_PACK_BASE_URL`, the public address of the pack server. Give the API the same two values as `CLIP_PACK_LINK_SECRET` and `CLIP_PACK_BASE_URL`. Packs also need `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`: they use only Helix downloads, and the worker renews broadcasters' Twitch tokens, which last about four hours, with the client secret.
 - **Resources:** about 2 GB of memory and up to 4 CPUs while rendering. The image is about 1.6 GB.
-- **Metrics:** port 9464 (`COUNTDOWN_MEDIA_METRICS_ADDR`). Publish it on the LAN address only, and add a Prometheus scrape job named `clpr-countdown-media` on Dozor.
-- **Clip pack server:** port 9465 (`CLIP_PACK_ADDR`) serves only `GET /packs/<id>.zip` with a signed link. Route the `CLIP_PACK_BASE_URL` hostname to it through the edge (Caddy on Almaz), without Authelia, since broadcasters download with the link alone. It is off while `CLIP_PACK_LINK_SECRET` is unset.
-- **Alert rules:** the `clpr-countdowns` group in `monitoring/prometheus/clpr-slo-rules.yml`. Copy it into Dozor's rules with the scrape job. Critical alerts page through the existing ntfy route; warnings go to the daily digest.
+- **Metrics:** port 9464 (`COUNTDOWN_MEDIA_METRICS_ADDR`). Publish it on the LAN address only, and add a Prometheus scrape job named `clpr-countdown-media` on the monitoring host.
+- **Clip pack server:** port 9465 (`CLIP_PACK_ADDR`) serves only `GET /packs/<id>.zip` with a signed link. Route the `CLIP_PACK_BASE_URL` hostname to it through the edge (Caddy on the production server), without Authelia, since broadcasters download with the link alone. It is off while `CLIP_PACK_LINK_SECRET` is unset.
+- **Alert rules:** the `clpr-countdowns` group in `monitoring/prometheus/clpr-slo-rules.yml`. Copy it into the monitoring host's rules with the scrape job. Critical alerts page through the existing ntfy route; warnings go to the daily digest.
 
 Check after deploying:
 
