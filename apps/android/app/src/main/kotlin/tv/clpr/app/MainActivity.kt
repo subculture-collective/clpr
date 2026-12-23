@@ -107,7 +107,7 @@ private data object LibraryTab
 @Serializable
 private data object YouTab
 
-private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
+enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
     Clips(ClipsTab, "Clips", R.drawable.ic_clips),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
     Library(LibraryTab, "Library", R.drawable.ic_library),
@@ -231,7 +231,13 @@ private fun Tabs(
         }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
-            if (route == null) context.openInBrowser(link) else if (!nav.isShowing(route)) nav.navigate(route)
+            when {
+                route == null -> context.openInBrowser(link)
+                route is Tab -> nav.switchTo(route)
+                // Its first screen says why to sign in.
+                route is LibraryRoute && !session.isSignedIn -> nav.switchTo(Tab.Library)
+                !nav.isShowing(route) -> nav.navigate(route)
+            }
             onLinkOpened()
         }
         LaunchedEffect(shared) {
@@ -288,6 +294,9 @@ fun NavController.isShowing(route: Any): Boolean {
         is ClipCollection -> current.shows<ClipCollection> { it.kind == route.kind && it.id == route.id }
         is TagRoute -> current.shows<TagRoute> { it.slug == route.slug }
         is CollectionRoute -> current.shows<CollectionRoute> { it.id == route.id }
+        is LibraryRoute -> current.shows<LibraryRoute> { it == route }
+        // Never on top of what is being typed.
+        is SubmitRoute -> current.destination.hasRoute<SubmitRoute>()
         is CountdownRoute -> current.shows<CountdownRoute> { it.day == route.day && it.series == route.series }
         else -> false
     }

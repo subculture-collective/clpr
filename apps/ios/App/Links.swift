@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A page of clpr.tv that the app has too.
 enum AppLink: Hashable, Identifiable {
-    case clip(UUID), playlist(UUID), user(String), submissions, creator(String), topic(String), tag(String)
+    case clip(UUID), playlist(UUID), user(String), submissions, submit, saved, search
+    case creator(String), topic(String), tag(String)
     case collection(UUID), countdown(day: String, series: String)
 
     var id: Self { self }
@@ -21,6 +22,9 @@ enum AppLink: Hashable, Identifiable {
             self = .playlist(id)
         case ("user", 2): self = .user(parts[1])
         case ("submissions", 1): self = .submissions
+        case ("submit", 1): self = .submit
+        case ("favorites", 1): self = .saved
+        case ("search", 1): self = .search
         case ("broadcaster", 2) where parts[1].allSatisfy(\.isNumber): self = .creator(parts[1])
         case ("topics", 2), ("category", 2): self = .topic(parts[1])
         // A tag's slug has a slash in it, which the website writes either way.
@@ -46,6 +50,9 @@ struct AppLinkView: View {
         case .playlist(let id): PlaylistView(id: id, title: "Playlist", api: api)
         case .user(let username): ProfileView(username: username)
         case .submissions: SubmissionsView(api: api)
+        case .submit: SubmitView(api: api)
+        case .saved: SavedClipsView(api: api)
+        case .search: SearchView(api: api)
         case .creator(let id): CreatorView(id: id, name: "Creator", api: api)
         case .topic(let slug):
             ClipCollectionView(collection: ClipCollection(title: slug.asTitle, source: .topic(slug: slug)), api: api)

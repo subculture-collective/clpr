@@ -34,6 +34,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.xmlpull.v1.XmlPullParser
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest : UiTest() {
@@ -251,6 +252,24 @@ class AppTest : UiTest() {
         waitFor(hasText("Clip") and isHeading())
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(hasText("Clips") and isHeading())
+    }
+
+    @Test
+    fun opensWhatTheIconOffers() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val links = resources.getXml(R.xml.shortcuts).use { xml ->
+            generateSequence { xml.next().takeIf { it != XmlPullParser.END_DOCUMENT } }
+                .filter { it == XmlPullParser.START_TAG && xml.name == "intent" }
+                .map { xml.getAttributeValue("http://schemas.android.com/apk/res/android", "data") }.toList()
+        }
+        var link by mutableStateOf<String?>(null)
+        val api = StubApi(200 to feed())
+        rule.setContent { ClprApp(remember { Session(api.client) }, link) { link = null } }
+        for ((next, title) in links.zip(listOf("Search", "Library", "Submit a clip"), ::Pair)) {
+            link = next
+            waitFor(hasText(title) and isHeading())
+        }
+        assertEquals(3, links.size)
     }
 
     @Test
