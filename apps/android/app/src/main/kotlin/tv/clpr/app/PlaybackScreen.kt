@@ -143,11 +143,13 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
 private fun Player(title: String, model: PlaybackModel, nav: Navigator) {
     val clip = model.clip
     val place = model.index
+    val session = LocalSession.current
     LaunchedEffect(place, model.isCounting) { if (model.isCounting) model.count() }
     LaunchedEffect(clip.id) {
         // Lists leave out the person's own vote.
         try {
             val found = nav.api.clip(clip.id)
+            session.read(found)
             model.update(place) { found }
         } catch (_: ApiError) {
         }

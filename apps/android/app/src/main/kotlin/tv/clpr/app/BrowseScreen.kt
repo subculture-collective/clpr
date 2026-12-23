@@ -1,7 +1,16 @@
 package tv.clpr.app
 
 import java.text.NumberFormat
+import java.time.format.FormatStyle
 import androidx.annotation.Keep
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -105,6 +114,35 @@ fun SectionScreen(
 /** One edition's screen. [title] is what to call it until its clips arrive. */
 @Serializable
 data class CountdownRoute(val day: String, val series: String, val title: String)
+
+/** One place that a clip or a creator took in a daily countdown. */
+@Serializable
+class CountdownFeature(val editionDate: String, val seriesSlug: String, val seriesName: String, val position: Int) {
+    val title get() = "#$position · $seriesName · ${countdownDay(editionDate, FormatStyle.MEDIUM)}"
+    val route get() = CountdownRoute(editionDate, seriesSlug, seriesName)
+}
+
+/** [of] is a clip_id or a broadcaster_id. */
+suspend fun ApiClient.countdownFeatures(of: Pair<String, String>): List<CountdownFeature> =
+    get<Envelope<List<CountdownFeature>?>>("countdowns/featured", of).data.orEmpty()
+
+/** Where a clip or a creator has placed in a daily countdown. Shows nothing until one has. */
+@Composable
+fun CountdownFeatures(features: List<CountdownFeature>, onOpen: (CountdownRoute) -> Unit) {
+    if (features.isEmpty()) return
+    Column {
+        Text("Featured in countdown", Modifier.semantics { heading() }, Theme.textSecondary, style = Theme.title)
+        features.take(3).forEach { feature ->
+            Text(
+                feature.title,
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(feature.route) }
+                    .heightIn(min = 48.dp).wrapContentHeight(),
+                Theme.link, style = Theme.body,
+            )
+        }
+        if (features.size > 3) Text("and ${features.size - 3} more", color = Theme.textSecondary, style = Theme.body)
+    }
+}
 
 /** Counts down from the lowest rank to number 1. Ranks have gaps where a clip is gone. */
 @Composable

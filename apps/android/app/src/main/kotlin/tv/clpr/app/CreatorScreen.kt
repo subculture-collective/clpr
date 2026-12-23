@@ -41,6 +41,7 @@ data class CreatorProfile(
     val followerCount: Int,
     val totalViews: Long,
     val isFollowing: Boolean,
+    val avgVoteScore: Double? = null,
 ) {
     fun following(follows: Boolean) =
         if (follows == isFollowing) this else copy(isFollowing = follows, followerCount = followerCount + if (follows) 1 else -1)
@@ -75,6 +76,18 @@ private class CreatorClips(val data: List<Clip>?, val meta: Meta) {
     class Meta(val totalPages: Int)
 }
 
+/** Where a creator ranks among the first hundred by engagement. */
+data class CreatorStanding(val rank: Int, val engagementScore: Double)
+
+@Serializable
+private class RankedCreator(val broadcasterId: String, val engagementScore: Double)
+
+suspend fun ApiClient.standing(creatorId: String): CreatorStanding? {
+    val found = get<Envelope<List<RankedCreator>?>>("broadcasters/rankings", "limit" to "100").data.orEmpty()
+    val index = found.indexOfFirst { it.broadcasterId == creatorId }
+    return if (index < 0) null else CreatorStanding(index + 1, found[index].engagementScore)
+}
+
 suspend fun ApiClient.creator(id: String): CreatorProfile = get("broadcasters/$id")
 
 suspend fun ApiClient.liveStatus(id: String): LiveStatus = get("broadcasters/$id/live-status")
@@ -92,11 +105,16 @@ suspend fun ApiClient.followCreator(id: String, follows: Boolean) {
 
 /** A creator's channel: who they are, whether they're live, and their clips. */
 @Composable
-fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
-    Screen(name, onBack) { modifier ->
+fun CreatorScreen(
+    id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit,
+    onCountdown: (CountdownRoute) -> Unit,
+) = Screen(name, onBack) { modifier ->
         val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
         // A creator whose status can't be read is shown as not live.
         val live = viewModel(key = "live") { LoadedModel { api.liveStatus(id) } }
+        // Both are extra; the page is complete without them.
+        val standing = viewModel(key = "standing") { LoadedModel { api.standing(id) ?: CreatorStanding(0, 0.0) } }
+        val placements = viewModel(key = "placements") { LoadedModel { api.countdownFeatures("broadcaster_id" to id) } }
         var sort by rememberSaveable { mutableStateOf(CreatorSort.Recent) }
         Loaded(profile, "creators", modifier) { creator ->
             val chosen = sort
@@ -107,7 +125,10 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
                 ClipList(
                     clips, ListCopy("clips", "No clips yet", "$name has no public clips right now."), onOpen = onOpen,
                     header = {
-                        CreatorHeader(creator, live.value, sort, { sort = it }) { follows ->
+                        CreatorHeader(
+                            creator, live.value, standing.value?.takeIf { it.rank > 0 }, sort, { sort = it },
+                            { CountdownFeatures(placements.value.orEmpty(), onCountdown) },
+                        ) { follows ->
                             profile.value = profile.value?.following(follows)
                         }
                     },
@@ -120,8 +141,10 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
 private fun CreatorHeader(
     creator: CreatorProfile,
     live: LiveStatus?,
+    standing: CreatorStanding?,
     sort: CreatorSort,
     onSort: (CreatorSort) -> Unit,
+    placements: @Composable () -> Unit,
     showFollowing: (Boolean) -> Unit,
 ) {
     val api = LocalSession.current.api
@@ -137,18 +160,30 @@ private fun CreatorHeader(
                     ).joinToString(" · "),
                     color = Theme.textTertiary, style = Theme.data,
                 )
+                val scores = scores(creator, standing)
+                if (scores.isNotEmpty()) Text(scores, color = Theme.textTertiary, style = Theme.data)
             }
         }
         if (live?.isLive == true) LiveRow(live, creator.twitchUrl)
         creator.bio?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
         FollowButton(creator.displayName, creator.isFollowing, showFollowing) { api.followCreator(creator.broadcasterId, it) }
         creator.twitchUrl?.let { WebButton("View on Twitch", it) }
+        placements()
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             CreatorSort.entries.forEach {
                 SegmentedButton(it == sort, { onSort(it) }, RectangleShape, icon = {}) { Text(it.name, style = Theme.body) }
             }
         }
     }
+}
+
+private fun scores(creator: CreatorProfile, standing: CreatorStanding?): String {
+    val oneDecimal = NumberFormat.getInstance().apply { maximumFractionDigits = 1 }
+    return listOfNotNull(
+        creator.avgVoteScore?.let { "Average score %.1f".format(it) },
+        standing?.let { "Engagement score ${oneDecimal.format(it.engagementScore)}" },
+        standing?.let { "Rank #${it.rank}" },
+    ).joinToString(" · ")
 }
 
 @Composable

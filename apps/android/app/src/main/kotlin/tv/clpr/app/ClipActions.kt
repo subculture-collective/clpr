@@ -31,38 +31,49 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** What someone can do with a clip, under its title. [update] changes the clip on screen. */
+/**
+ * What someone can do with a clip, under its title. [update] changes the clip on screen.
+ * [subject] is the clip's title on a list, where the same buttons repeat down the screen.
+ */
 @Composable
-fun ClipActions(clip: Clip, update: ((Clip) -> Clip) -> Unit) {
+fun ClipActions(clip: Clip, subject: String? = null, update: ((Clip) -> Clip) -> Unit) {
     val session = LocalSession.current
     val context = LocalContext.current
-    val isSaved = clip.isFavorited == true
+    val shown = session.current(clip)
+    val isSaved = shown.isFavorited == true
+    fun label(action: String) = if (subject == null) action else "$action, $subject"
     FlowRow(Modifier.intoMargins().fillMaxWidth(), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VoteButton(clip, 1, update)
-            Text(
-                compact(clip.voteScore), Modifier.clearAndSetSemantics {}, Theme.textSecondary, style = Theme.data,
-            )
-            VoteButton(clip, -1, update)
+            VoteButton(shown, 1, label("Vote up"), update)
+            Count(shown.voteScore)
+            VoteButton(shown, -1, label("Vote down"), update)
         }
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             ActionButton(
-                if (isSaved) "Remove from saved clips" else "Save clip",
+                label(if (isSaved) "Remove from saved clips" else "Save clip"),
                 if (isSaved) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-            ) { session.save(clip, !isSaved, update) }
-            MenuButton("Watch later", R.drawable.ic_watch_later) { WatchLaterItems(clip, it) }
-            ActionButton("Share clip", R.drawable.ic_share) { context.share(Website.clip(clip.id)) }
+                Modifier.semantics { shown.favoriteCount?.let { stateDescription = counted(it, "save") } },
+            ) { session.save(shown, !isSaved, update) }
+            shown.favoriteCount?.let { Count(it) }
+            MenuButton(label("Watch later"), R.drawable.ic_watch_later) { WatchLaterItems(shown, it) }
+            ActionButton(label("Share clip"), R.drawable.ic_share) { context.share(Website.clip(clip.id)) }
         }
     }
 }
 
+/** Spoken by the button beside it. */
 @Composable
-private fun VoteButton(clip: Clip, choice: Int, update: ((Clip) -> Clip) -> Unit) {
+private fun Count(value: Int) {
+    Text(compact(value), Modifier.clearAndSetSemantics {}, Theme.textSecondary, style = Theme.data)
+}
+
+@Composable
+private fun VoteButton(clip: Clip, choice: Int, label: String, update: ((Clip) -> Clip) -> Unit) {
     val session = LocalSession.current
     val isChosen = clip.userVote == choice
     val next = if (isChosen) 0 else choice
     ActionButton(
-        if (choice > 0) "Vote up" else "Vote down",
+        label,
         if (isChosen) R.drawable.ic_vote_filled else R.drawable.ic_vote,
         Modifier.rotate(if (choice > 0) 0f else 180f).semantics {
             selected = isChosen
@@ -70,14 +81,19 @@ private fun VoteButton(clip: Clip, choice: Int, update: ((Clip) -> Clip) -> Unit
         },
     ) {
         session.perform("vote", "Couldn't count your vote.") {
-            update { it.copy(voteScore = it.voteScore + next - (it.userVote ?: 0), userVote = next) }
+            val before = session.current(clip)
+            fun put(change: (Clip) -> Clip) {
+                session.keep(change(session.current(clip)))
+                update(change)
+            }
+            put { it.copy(voteScore = before.voteScore + next - (before.userVote ?: 0), userVote = next) }
             val result = try {
                 session.api.vote(next, clip.id)
             } catch (error: ApiError) {
-                update { it.copy(voteScore = clip.voteScore, userVote = clip.userVote) }
+                put { it.copy(voteScore = before.voteScore, userVote = before.userVote) }
                 throw error
             }
-            update { it.copy(voteScore = result.voteScore, userVote = result.userVote) }
+            put { it.copy(voteScore = result.voteScore, userVote = result.userVote) }
         }
     }
 }
@@ -117,7 +133,7 @@ private fun WatchLaterItems(clip: Clip, close: () -> Unit) {
 fun ClipMenu(clip: Clip, close: () -> Unit) {
     val session = LocalSession.current
     val context = LocalContext.current
-    val isSaved = clip.isFavorited == true
+    val isSaved = session.current(clip).isFavorited == true
     MenuItem(if (isSaved) "Remove from saved clips" else "Save clip") {
         close()
         session.save(clip, !isSaved)
@@ -132,11 +148,18 @@ fun ClipMenu(clip: Clip, close: () -> Unit) {
 /** Calls [update] at once, and again to put things back if the request fails. */
 private fun Session.save(clip: Clip, isSaved: Boolean, update: ((Clip) -> Clip) -> Unit = {}) =
     perform("save clips", if (isSaved) "Couldn't save the clip." else "Couldn't remove the clip.") {
-        update { it.copy(isFavorited = isSaved) }
+        val before = current(clip)
+        fun put(saved: Boolean?, saves: Int?) {
+            val change = { it: Clip -> it.copy(isFavorited = saved, favoriteCount = saves) }
+            keep(change(current(clip)))
+            update(change)
+        }
+        val step = if ((before.isFavorited == true) == isSaved) 0 else if (isSaved) 1 else -1
+        put(isSaved, before.favoriteCount?.let { max(0, it + step) })
         try {
             api.save(clip.id, isSaved)
         } catch (error: ApiError) {
-            update { it.copy(isFavorited = !isSaved) }
+            put(before.isFavorited, before.favoriteCount)
             throw error
         }
         changed(LibraryPart.Saved)

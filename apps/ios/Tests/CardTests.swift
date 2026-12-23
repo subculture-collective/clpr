@@ -45,6 +45,29 @@ extension StubbedTests { @Suite struct CardTests {
         #expect(clips.map { $0.id.uuidString.suffix(1) } == ["2", "1"])
     }
 
+    @MainActor @Test func keepsWhatWasDoneToAClipAndAsksForItsRowsTagsOnce() async throws {
+        let text = try fixture("clips-populated").replacingOccurrences(
+            of: #""is_featured": false"#,
+            with: #""is_featured": true, "watch_progress": {"progress_percent": 40, "completed": false}"#
+        )
+        let clip = try #require(try JSONDecoder.clpr.decode(ClipResponse.self, from: Data(text.utf8)).data.first)
+        #expect(clip.isFeatured == true && clip.favoriteCount == 0 && clip.watchProgress?.progressPercent == 40)
+
+        let session = Session(api: client([.init(
+            route: "GET clips/\(clip.id.uuidString.lowercased())/tags", status: 200,
+            body: #"{"tags": [{"id": "00000000-0000-4000-8000-000000000005", "name": "Funny", "slug": "funny"}]}"#
+        )]))
+        var voted = clip
+        voted.voteScore = 4
+        voted.userVote = 1
+        session.keep(voted)
+        #expect(session.current(clip).voteScore == 4 && session.current(clip).userVote == 1)
+
+        #expect(await session.tags(forRowOf: clip.id).map(\.label) == ["Funny"])
+        #expect(await session.tags(forRowOf: clip.id).map(\.label) == ["Funny"])
+        #expect(StubURLProtocol.requests.count == 1)
+    }
+
     @Test func saysHowFarAWatchGotAndWhatItShowed() {
         var entry = WatchedClip(
             id: UUID(), clip: .sample(), progressPercent: 16.6, progressSeconds: 5, durationSeconds: 90,

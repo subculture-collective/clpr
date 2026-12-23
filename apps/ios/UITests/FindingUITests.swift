@@ -16,7 +16,7 @@ final class FindingUITests: XCTestCase {
     func testSearchesEverythingAndKeepsSavedSearches() throws {
         let found = try fixture("search-populated").replacingOccurrences(of: #""creators": []"#, with: """
         "creators": [{"id": "00000000-0000-4000-8000-000000000005", "username": "fixture-fan", \
-        "display_name": "Fixture fan", "karma_points": 3}]
+        "display_name": "Fixture fan", "karma_points": 3, "bio": "Clips speedruns."}]
         """)
         let app = try launch(
             [
@@ -46,12 +46,19 @@ final class FindingUITests: XCTestCase {
         capture("suggestions")
         try auditFinding(app)
         suggestion.tap()
-        appears(app.buttons["Fixture fan, @fixture-fan · 3 uppies"])
+        appears(app.buttons["Fixture fan, @fixture-fan · 3 uppies, Clips speedruns."])
+        appears(app.staticTexts["1 result"])
         appears(app.staticTexts["Creators"])
         capture("search results")
         try auditFinding(app)
 
         tap(app.buttons["Save search"])
+        let name = app.alerts["Save search"].textFields.firstMatch
+        appears(name)
+        capture("name search")
+        tap(name)
+        name.typeText("Fixture finds")
+        app.alerts.buttons["Save"].tap()
         appears(app.buttons["Remove saved search"])
         tap(app.buttons["Sort: Relevance"])
         tap(app.buttons["Recent"])
@@ -66,8 +73,9 @@ final class FindingUITests: XCTestCase {
         appears(app.buttons["Remove filter: Past week"])
 
         tap(app.buttons["Clear text"])
-        let remove = app.buttons["Remove saved search Fixture category"]
+        let remove = app.buttons["Remove saved search Fixture finds"]
         appears(remove)
+        appears(app.buttons["Fixture finds, “Fixture category”"])
         capture("saved searches")
         try auditFinding(app)
         tap(app.buttons["Clear all"])
@@ -145,7 +153,7 @@ final class FindingUITests: XCTestCase {
         app.buttons["Engagement"].tap()
         appears(app.staticTexts["No rankings yet"])
         app.buttons["Creators"].tap()
-        appears(app.buttons["Number 1, Fixture channel, 4 clips · 1 comment · 2 followers"])
+        appears(app.buttons["Number 1, Fixture channel, Engagement score 9.5 · 4 clips · 1 comment · 2 followers"])
         capture("creator rankings")
         try auditFinding(app)
         back(app)

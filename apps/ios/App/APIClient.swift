@@ -123,8 +123,18 @@ struct APIClient: Sendable {
     }
 
     func countdown(_ edition: CountdownEdition) async throws -> CountdownEdition {
-        let found: CountdownDetail = try await get("countdowns/\(edition.editionDate)/\(edition.seriesSlug)")
+        try await countdown(CountdownRoute(day: edition.editionDate, series: edition.seriesSlug))
+    }
+
+    func countdown(_ route: CountdownRoute) async throws -> CountdownEdition {
+        let found: CountdownDetail = try await get("countdowns/\(route.day)/\(route.series)")
         return found.data
+    }
+
+    /// `query` names a clip_id or a broadcaster_id.
+    func countdownFeatures(_ query: [String: String]) async throws -> [CountdownFeature] {
+        let found: ListEnvelope<CountdownFeature> = try await get("countdowns/featured", query: query)
+        return found.data ?? []
     }
 
     /// The countdown's clips in the order they're counted down. A countdown names them without

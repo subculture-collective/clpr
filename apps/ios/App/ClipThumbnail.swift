@@ -20,15 +20,26 @@ struct ClipThumbnail: View {
             .clipped()
             .overlay(alignment: .bottomTrailing) {
                 if let duration = clip.duration {
-                    Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
-                        .font(Theme.data)
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.black.opacity(0.8))
-                        .padding(8)
+                    ThumbnailBadge(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
                 }
             }
+    }
+}
+
+/// A few words on a corner of a picture.
+struct ThumbnailBadge: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.data)
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.black.opacity(0.8))
+            .padding(8)
     }
 }
 

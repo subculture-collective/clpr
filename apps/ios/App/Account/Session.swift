@@ -32,6 +32,9 @@ final class Session {
     var clipToAdd: Clip?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Clips as they were left by a vote or a save, so every screen showing one agrees.
+    private var marks: [UUID: Clip] = [:]
+    @ObservationIgnored private var rowTags: [UUID: [ClipTag]] = [:]
 
     init(api: APIClient) {
         self.api = api
@@ -92,6 +95,32 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    /// `clip` with any vote or save made since it was loaded.
+    func current(_ clip: Clip) -> Clip {
+        guard let mark = marks[clip.id] else { return clip }
+        var clip = clip
+        clip.voteScore = mark.voteScore
+        clip.userVote = mark.userVote
+        clip.isFavorited = mark.isFavorited
+        clip.favoriteCount = mark.favoriteCount
+        return clip
+    }
+
+    func keep(_ clip: Clip) { marks[clip.id] = clip }
+
+    /// A clip the server has just sent on its own is newer than what was kept.
+    func read(_ clip: Clip) {
+        if marks[clip.id] != nil { keep(clip) }
+    }
+
+    /// The tags for a clip's row, asked for once.
+    func tags(forRowOf id: UUID) async -> [ClipTag] {
+        if let found = rowTags[id] { return found }
+        guard let found = try? await api.tags(ofClip: id) else { return [] }
+        rowTags[id] = found
+        return found
+    }
+
     func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
 
     func show(_ text: String, isProblem: Bool = false) {
@@ -111,6 +140,7 @@ final class Session {
         unread = 0
         prompt = nil
         clipToAdd = nil
+        marks = [:]
         generation += 1
     }
 }

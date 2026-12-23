@@ -78,7 +78,12 @@ extension StubbedTests { @Suite struct FeedTests {
             {"id": "00000000-0000-4000-8000-000000000004", "name": "Short", "slug": "duration/short", "display_name": "Short (0-30s)"}
         ]}
         """#
-        let tags = try await client((200, body)).tags(ofClip: UUID())
+        let id = UUID()
+        let configuration = URLSessionConfiguration.ephemeral
+        let route = "GET clips/\(id.uuidString.lowercased())/tags"
+        StubURLProtocol.install([.init(route: route, status: 200, body: body)], in: configuration)
+        let api = APIClient(baseURL: URL(string: "https://clpr.test/api/v1")!, session: URLSession(configuration: configuration))
+        let tags = try await api.tags(ofClip: id)
         #expect(tags.map(\.label) == ["IRL"])
         let all = try await client((200, body)).popularTags()
         #expect(all.map(\.label) == ["IRL", "irl", "English", "Short (0-30s)"])

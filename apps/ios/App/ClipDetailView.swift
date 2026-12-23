@@ -3,6 +3,7 @@ import SwiftUI
 struct ClipDetailView: View {
     @State private var clip: Clip?
     @State private var topics: [ClipTopic] = []
+    @State private var placements: [CountdownFeature] = []
     @State private var error: APIError?
     @State private var attempt = 0
     @State private var isRemoved = false
@@ -50,7 +51,9 @@ struct ClipDetailView: View {
         .task(id: attempt) {
             error = nil
             do {
-                clip = try await api.clip(id: id)
+                let found = try await api.clip(id: id)
+                session.read(found)
+                clip = found
             } catch APIError.server(status: 404, _, _) {
                 isRemoved = true
                 return
@@ -61,8 +64,9 @@ struct ClipDetailView: View {
                 self.error = error as? APIError ?? .invalidResponse
                 if clip == nil { return }
             }
-            // Topics are extra; the clip is complete without them.
+            // Topics and countdown places are extra; the clip is complete without them.
             if let found = try? await api.topics(ofClip: id) { topics = found }
+            if let found = try? await api.countdownFeatures(["clip_id": id.path]) { placements = found }
         }
     }
 
@@ -93,6 +97,8 @@ struct ClipDetailView: View {
                 }
                 .buttonStyle(.secondary)
                 Link("Watch on Twitch", destination: clip.twitchClipUrl).buttonStyle(.secondary)
+                CountdownFeatures(features: placements)
+                if let source = clip.sourceMetadata?.archive { archiveSource(source) }
                 collections(clip)
                 ClipExtras(clipID: clip.id, api: api)
                 Button {
@@ -127,6 +133,20 @@ struct ClipDetailView: View {
             .buttonStyle(.plain)
         } else {
             Text("Clipped by \(clip.creatorName)")
+                .font(Theme.data)
+                .foregroundStyle(Theme.textTertiary)
+        }
+    }
+
+    @ViewBuilder private func archiveSource(_ source: Clip.ArchiveSource) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // The address is the submitter's, so only a secure one is opened.
+            if source.passage.url.scheme == "https" {
+                Link("Source: \(source.title)", destination: source.passage.url).barControl()
+            } else {
+                Text("Source: \(source.title)").font(Theme.body).foregroundStyle(Theme.textSecondary)
+            }
+            Text("Provenance declared by the archive, not verified by clpr.")
                 .font(Theme.data)
                 .foregroundStyle(Theme.textTertiary)
         }

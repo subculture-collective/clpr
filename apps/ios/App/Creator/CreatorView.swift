@@ -31,18 +31,21 @@ struct CreatorView: View {
     let api: APIClient
     @State private var profile: CreatorProfile?
     @State private var live: LiveStatus?
+    @State private var standing: CreatorStanding?
+    @State private var placements: [CountdownFeature] = []
     @State private var sort = CreatorSort.recent
 
     var body: some View {
         // Read here, so that its arrival redraws the header inside the list.
         let status = live
+        let (rank, places) = (standing, placements)
         Loaded("creators", load: { [api, id] in try await api.creator(id: id) }) { $found in
             PagedList(
                 ListCopy(items: "clips", emptyTitle: "No clips yet", emptyAdvice: "\(name) has no public clips right now."),
-                header: AnyView(header($found, live: status)),
+                header: AnyView(header($found, live: status, standing: rank, placements: places)),
                 fetch: { [api, id, sort] in try await api.clips(byCreator: id, sort: sort, page: $0 ?? 1) }
             ) { _, clip in
-                NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
+                ClipCard(clip: clip)
             }
             .id(sort)
         }
@@ -50,9 +53,14 @@ struct CreatorView: View {
         .navigationBarTitleDisplayMode(.inline)
         // A creator whose status can't be read is shown as not live.
         .task { live = try? await api.liveStatus(ofCreator: id) }
+        // Both are extra; the page is complete without them.
+        .task { standing = try? await api.standing(ofCreator: id) }
+        .task { if let found = try? await api.countdownFeatures(["broadcaster_id": id]) { placements = found } }
     }
 
-    private func header(_ profile: Binding<CreatorProfile>, live: LiveStatus?) -> some View {
+    private func header(
+        _ profile: Binding<CreatorProfile>, live: LiveStatus?, standing: CreatorStanding?, placements: [CountdownFeature]
+    ) -> some View {
         let creator = profile.wrappedValue
         let following = Binding {
             profile.wrappedValue.isFollowing
@@ -74,6 +82,10 @@ struct CreatorView: View {
                     ].joined(separator: " · "))
                         .font(Theme.data)
                         .foregroundStyle(Theme.textTertiary)
+                    let scores = scores(creator, standing)
+                    if !scores.isEmpty {
+                        Text(scores).font(Theme.data).foregroundStyle(Theme.textTertiary)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -87,6 +99,7 @@ struct CreatorView: View {
             if let url = creator.twitchUrl {
                 Link("View on Twitch", destination: url).barControl()
             }
+            CountdownFeatures(features: placements)
             Picker("Sort", selection: $sort) {
                 ForEach(CreatorSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -94,6 +107,18 @@ struct CreatorView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func scores(_ creator: CreatorProfile, _ standing: CreatorStanding?) -> String {
+        var parts: [String] = []
+        if let average = creator.avgVoteScore {
+            parts.append("Average score \(average.formatted(.number.precision(.fractionLength(1))))")
+        }
+        if let standing {
+            parts.append("Engagement score \(standing.engagementScore.formatted(.number.precision(.fractionLength(0...1))))")
+            parts.append("Rank #\(standing.rank)")
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder private func liveRow(_ live: LiveStatus, channel: URL?) -> some View {

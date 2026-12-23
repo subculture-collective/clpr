@@ -1,7 +1,12 @@
 package tv.clpr.app
 
+import java.util.Locale
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 @Serializable
 data class Clip(
@@ -29,10 +34,40 @@ data class Clip(
     /** 1 or -1 when the person signed in has voted. */
     val userVote: Int? = null,
     val isFavorited: Boolean? = null,
+    val isFeatured: Boolean = false,
+    /** How many people have saved it. */
+    val favoriteCount: Int? = null,
+    /** How far the person signed in got, once they have watched some of it. */
+    val watchProgress: Progress? = null,
     val submittedBy: Submitter? = null,
+    /** Read for [archiveSource] only. */
+    val sourceMetadata: JsonElement? = null,
 ) {
+    /** Where an uploaded clip came from, when an archive said so. */
+    val archiveSource: ArchiveSource?
+        get() {
+            val record = (sourceMetadata as? JsonObject)?.get("archive_provenance") as? JsonObject ?: return null
+            val name = (record["archive"] as? JsonObject)?.get("name") as? JsonPrimitive ?: return null
+            val passage = record["passage"] as? JsonObject ?: return null
+            val url = passage["url"] as? JsonPrimitive ?: return null
+            val start = (passage["start_ms"] as? JsonPrimitive)?.intOrNull ?: return null
+            val end = (passage["end_ms"] as? JsonPrimitive)?.intOrNull ?: return null
+            return ArchiveSource(name.content, url.content, start, end)
+        }
+
+    @Serializable
+    data class Progress(val progressPercent: Double, val completed: Boolean)
+
     @Serializable
     data class Submitter(val username: String, val displayName: String)
+}
+
+/** The passage of an archive's recording that a clip was cut from, as the archive declared it. */
+data class ArchiveSource(val name: String, val url: String, val startMs: Int, val endMs: Int) {
+    val title get() = "$name passage, ${time(startMs)}–${time(endMs)}"
+
+    /** "1:02.5" */
+    private fun time(milliseconds: Int) = "%d:%04.1f".format(Locale.US, milliseconds / 60_000, milliseconds % 60_000 / 1000.0)
 }
 
 @Serializable

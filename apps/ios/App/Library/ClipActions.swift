@@ -3,7 +3,13 @@ import SwiftUI
 /// What someone can do with a clip, under its title.
 struct ClipActions: View {
     @Binding var clip: Clip
+    /// The clip's title on a list, where the same buttons repeat down the screen.
+    var subject: String?
     @Environment(Session.self) private var session
+
+    private var shown: Clip { session.current(clip) }
+
+    private func label(_ action: String) -> String { subject.map { "\(action), \($0)" } ?? action }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -23,48 +29,65 @@ struct ClipActions: View {
 
     @ViewBuilder private var votes: some View {
         voteButton("Vote up", "arrowshape.up", 1)
-        Text(clip.voteScore.formatted(.number.notation(.compactName)))
-            .font(Theme.data)
-            .foregroundStyle(Theme.textSecondary)
-            .accessibilityHidden(true)
+        count(shown.voteScore)
         voteButton("Vote down", "arrowshape.down", -1)
     }
 
     @ViewBuilder private var tools: some View {
-        let isSaved = clip.isFavorited == true
-        Button(isSaved ? "Remove from saved clips" : "Save clip", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
-            save(!isSaved)
+        let isSaved = shown.isFavorited == true
+        Button(label(isSaved ? "Remove from saved clips" : "Save clip"), systemImage: isSaved ? "bookmark.fill" : "bookmark") {
+            session.save(shown, !isSaved) { clip = $0 }
         }
         .buttonStyle(.icon)
-        Menu("Watch later", systemImage: "text.badge.plus") { KeepClipMenu(clip: clip) }.buttonStyle(.icon)
-        ShareLink("Share clip", item: Website.clip(clip.id), message: Text(clip.title)).buttonStyle(.icon)
+        .accessibilityValue(shown.favoriteCount?.counted("save") ?? "")
+        if let saves = shown.favoriteCount { count(saves) }
+        Menu(label("Watch later"), systemImage: "text.badge.plus") { KeepClipMenu(clip: shown) }.buttonStyle(.icon)
+        ShareLink(label("Share clip"), item: Website.clip(clip.id), message: Text(clip.title)).buttonStyle(.icon)
+    }
+
+    /// Spoken by the button beside it.
+    private func count(_ value: Int) -> some View {
+        Text(value.formatted(.number.notation(.compactName)))
+            .font(Theme.data)
+            .foregroundStyle(Theme.textSecondary)
+            .accessibilityHidden(true)
     }
 
     private func voteButton(_ title: String, _ image: String, _ choice: Int) -> some View {
-        let isChosen = clip.userVote == choice
-        return Button(title, systemImage: isChosen ? "\(image).fill" : image) { vote(isChosen ? 0 : choice) }
+        let isChosen = shown.userVote == choice
+        return Button(label(title), systemImage: isChosen ? "\(image).fill" : image) { vote(isChosen ? 0 : choice) }
             .buttonStyle(.icon)
             .accessibilityAddTraits(isChosen ? .isSelected : [])
-            .accessibilityValue(clip.voteScore.counted("point"))
+            .accessibilityValue(shown.voteScore.counted("point"))
     }
 
     private func vote(_ choice: Int) {
         session.perform("vote", failure: "Couldn't count your vote.") {
-            let before = (clip.voteScore, clip.userVote)
-            clip.voteScore += choice - (clip.userVote ?? 0)
-            clip.userVote = choice
+            let before = shown
+            var next = before
+            next.voteScore += choice - (before.userVote ?? 0)
+            next.userVote = choice
+            put(next)
             do {
                 let result = try await session.api.vote(choice, on: clip.id)
-                (clip.voteScore, clip.userVote) = (result.voteScore, result.userVote)
+                put(score: result.voteScore, choice: result.userVote)
             } catch {
-                (clip.voteScore, clip.userVote) = before
+                put(score: before.voteScore, choice: before.userVote)
                 throw error
             }
         }
     }
 
-    private func save(_ isSaved: Bool) {
-        session.save(clip, isSaved) { clip.isFavorited = $0 }
+    private func put(score: Int, choice: Int?) {
+        var next = shown
+        next.voteScore = score
+        next.userVote = choice
+        put(next)
+    }
+
+    private func put(_ next: Clip) {
+        session.keep(next)
+        clip = next
     }
 }
 
@@ -96,9 +119,9 @@ struct ClipMenu: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        let isSaved = clip.isFavorited == true
+        let isSaved = session.current(clip).isFavorited == true
         Button(isSaved ? "Remove from saved clips" : "Save clip", systemImage: isSaved ? "bookmark.slash" : "bookmark") {
-            session.save(clip, !isSaved) { _ in }
+            session.save(clip, !isSaved)
         }
         KeepClipMenu(clip: clip)
         ShareLink("Share clip", item: Website.clip(clip.id), message: Text(clip.title))
@@ -107,14 +130,25 @@ struct ClipMenu: View {
 
 extension Session {
     /// Calls `update` at once, and again to put things back if the request fails.
-    func save(_ clip: Clip, _ isSaved: Bool, update: @escaping @MainActor (Bool) -> Void) {
+    func save(_ clip: Clip, _ isSaved: Bool, update: @escaping @MainActor (Clip) -> Void = { _ in }) {
         let failure = isSaved ? "Couldn't save the clip." : "Couldn't remove the clip."
         perform("save clips", failure: failure) { [self] in
-            update(isSaved)
+            let before = current(clip)
+            var next = before
+            next.isFavorited = isSaved
+            if (before.isFavorited == true) != isSaved {
+                next.favoriteCount = before.favoriteCount.map { max(0, $0 + (isSaved ? 1 : -1)) }
+            }
+            keep(next)
+            update(next)
             do {
                 try await api.save(clip.id, isSaved)
             } catch {
-                update(!isSaved)
+                var back = current(clip)
+                back.isFavorited = before.isFavorited
+                back.favoriteCount = before.favoriteCount
+                keep(back)
+                update(back)
                 throw error
             }
             changed(.saved)

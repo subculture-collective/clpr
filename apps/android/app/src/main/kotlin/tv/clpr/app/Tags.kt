@@ -100,7 +100,7 @@ fun ClipExtras(tags: List<ClipTag>, related: List<Clip>, onOpenTag: (ClipTag) ->
         Column {
             SectionHeading("Related clips", Modifier.padding(vertical = 4.dp))
             related.forEach { clip ->
-                Box(Modifier.reachingPast(16.dp)) { ClipRow(clip, rank = null) { onOpenClip(clip) } }
+                Box(Modifier.reachingPast(16.dp)) { ClipRow(clip, rank = null, hasActions = false) { onOpenClip(clip) } }
             }
         }
     }

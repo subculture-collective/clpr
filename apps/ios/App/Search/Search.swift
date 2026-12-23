@@ -70,6 +70,15 @@ struct SearchRequest: Codable, Hashable, Sendable {
     var age = Age.any
     var category: FeedChoice.Named?
     var language: FeedChoice.Named?
+    /// What someone called it when saving it.
+    var name: String?
+
+    /// What is searched, whatever it is called.
+    var unnamed: SearchRequest {
+        var unnamed = self
+        unnamed.name = nil
+        return unnamed
+    }
 
     /// The words as the API takes them: it accepts up to 200 characters.
     var words: String { String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) }
@@ -119,6 +128,8 @@ struct SearchRequest: Codable, Hashable, Sendable {
 
 /// An account found by its name.
 struct SearchPerson: Decodable, Sendable {
+    var avatarUrl: String?
+    var bio: String?
     let id: String
     let twitchId: String?
     let username: String
@@ -180,7 +191,9 @@ struct Suggestion: Decodable, Sendable {
 extension APIClient {
     /// A page of results. When everything is listed, the first page starts with a few creators,
     /// categories and tags, and the pages after it are clips.
-    func search(_ request: SearchRequest, page: Int) async throws -> Page<SearchHit, Int> {
+    func search(
+        _ request: SearchRequest, page: Int, total: @MainActor @Sendable (Int) -> Void = { _ in }
+    ) async throws -> Page<SearchHit, Int> {
         /// The API sends null for some empty lists.
         struct Response: Decodable {
             struct Results: Decodable {
@@ -190,7 +203,10 @@ extension APIClient {
                 let games: [SearchGame]?
                 let tags: [ClipTag]?
             }
-            struct Meta: Decodable { let totalPages: Int }
+            struct Meta: Decodable {
+                let totalPages: Int
+                let totalItems: Int?
+            }
 
             let results: Results
             let meta: Meta
@@ -207,6 +223,7 @@ extension APIClient {
             query["language"] = request.language.map { String($0.id.dropFirst("lang/".count)) }
         }
         let found: Response = try await get("search", query: query)
+        if let count = found.meta.totalItems { await total(count) }
         let results = found.results
         let clips = (results.clips ?? []).map(SearchHit.clip)
         let creators = (results.creators ?? []).map(SearchHit.person)

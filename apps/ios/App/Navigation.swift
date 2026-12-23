@@ -7,6 +7,9 @@ extension View {
             .navigationDestination(for: CountdownClip.self) { ClipDetailView(id: $0.clipId, clip: nil, api: api) }
             .navigationDestination(for: ClipCollection.self) { ClipCollectionView(collection: $0, api: api) }
             .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
+            .navigationDestination(for: CountdownRoute.self) { route in
+                Loaded("countdowns", load: { try await api.countdown(route) }) { CountdownView(edition: $0.wrappedValue, api: api) }
+            }
             .navigationDestination(for: CommentsRoute.self) { CommentsScreen(clipID: $0.clipID, api: api) }
             .navigationDestination(for: Playback.self) { PlaybackView(playback: $0, api: api) }
             .navigationDestination(for: ClipTag.self) { TagView(tag: $0, api: api) }

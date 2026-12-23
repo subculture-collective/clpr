@@ -109,10 +109,30 @@ struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
     var id: String { "\(editionDate)/\(seriesSlug)" }
     var title: String { "Top \(size): \(seriesName)" }
 
-    var day: String {
+    var day: String { Self.day(editionDate, .long) }
+
+    static func day(_ editionDate: String, _ style: Date.FormatStyle.DateStyle) -> String {
         guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(editionDate) else { return editionDate }
-        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
+        return date.formatted(Date.FormatStyle(date: style, time: .omitted, timeZone: .gmt))
     }
+}
+
+/// One place that a clip or a creator took in a daily countdown.
+struct CountdownFeature: Decodable, Hashable, Sendable {
+    let editionDate: String
+    let seriesSlug: String
+    let seriesName: String
+    let position: Int
+    let clipId: UUID
+
+    var title: String { "#\(position) · \(seriesName) · \(CountdownEdition.day(editionDate, .abbreviated))" }
+    var edition: CountdownRoute { CountdownRoute(day: editionDate, series: seriesSlug) }
+}
+
+/// A countdown that is known only by its day and series.
+struct CountdownRoute: Hashable {
+    let day: String
+    let series: String
 }
 
 struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {

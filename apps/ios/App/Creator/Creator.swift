@@ -10,6 +10,13 @@ struct CreatorProfile: Decodable, Sendable {
     var followerCount: Int
     let totalViews: Int
     var isFollowing: Bool
+    var avgVoteScore: Double?
+}
+
+/// Where a creator ranks among the first hundred by engagement.
+struct CreatorStanding: Sendable {
+    let rank: Int
+    let engagementScore: Double
 }
 
 struct LiveStatus: Decodable, Sendable {
@@ -39,6 +46,17 @@ enum CreatorSort: String, CaseIterable, Sendable {
 }
 
 extension APIClient {
+    func standing(ofCreator id: String) async throws -> CreatorStanding? {
+        struct Entry: Decodable {
+            let broadcasterId: String
+            let engagementScore: Double
+        }
+        let found: ListEnvelope<Entry> = try await get("broadcasters/rankings", query: ["limit": "100"])
+        guard let index = found.data?.firstIndex(where: { $0.broadcasterId == id }), let entry = found.data?[index]
+        else { return nil }
+        return CreatorStanding(rank: index + 1, engagementScore: entry.engagementScore)
+    }
+
     func creator(id: String) async throws -> CreatorProfile {
         try await get("broadcasters/\(id)")
     }

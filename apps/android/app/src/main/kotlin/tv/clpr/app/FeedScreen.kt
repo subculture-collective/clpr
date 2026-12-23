@@ -201,7 +201,7 @@ fun SortBar(choice: FeedChoice, onChoose: (FeedChoice) -> Unit, trailing: @Compo
             listOfNotNull(
                 FeedChoice.Sort.entries.map { MenuChoice(it.label, it == choice.sort) { onChoose(choice.copy(sort = it)) } },
                 FeedChoice.Timeframe.entries.map {
-                    MenuChoice(it.label, it == choice.timeframe) { onChoose(choice.copy(timeframe = it)) }
+                    MenuChoice(choice.label(it), it == choice.timeframe) { onChoose(choice.copy(timeframe = it)) }
                 }.takeIf { choice.usesTimeframe },
             ),
         )

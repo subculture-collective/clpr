@@ -10,6 +10,11 @@ struct SearchView: View {
     @State private var saved = SearchRequest.saved()
     @State private var suggestions: [Suggestion] = []
     @State private var isFiltering = false
+    /// How many results the search on screen found, once it has answered.
+    @State private var total: Int?
+    /// The search being given a name, while it is being saved.
+    @State private var naming: SearchRequest?
+    @State private var name = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -37,6 +42,12 @@ struct SearchView: View {
             .onChange(of: saved) { SearchRequest.save(saved) }
             .task(id: isTyping ? request.words : "") { await suggest() }
             .sheet(isPresented: $isFiltering) { SearchFilterView(api: api, request: $request) }
+            .alert("Save search", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) {
+                search in
+                TextField("Name (optional)", text: $name)
+                Button("Save") { keep(search) }
+                Button("Cancel", role: .cancel) {}
+            }
             .destinations(api: api)
         }
     }
@@ -67,6 +78,13 @@ struct SearchView: View {
         var next = request
         next.text = request.words
         searched = next.text.isEmpty ? nil : next
+        total = nil
+    }
+
+    private func keep(_ search: SearchRequest) {
+        var kept = search
+        kept.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100)).nonEmpty
+        saved = Array(([kept] + saved).prefix(50))
     }
 
     private func search(_ text: String) {
@@ -110,6 +128,13 @@ struct SearchView: View {
         // The controls scroll with the results, which large text leaves no room to keep in place.
         hits(search, header: AnyView(VStack(spacing: 0) {
             controls(search)
+            if let total, total > 0 {
+                Text(total.counted("result"))
+                    .font(Theme.data)
+                    .foregroundStyle(Theme.textTertiary)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if request.narrowsClips, !request.filterNames.isEmpty {
                 ActiveFilters(
                     names: request.filterNames, remove: { request.remove($0) }, clear: { request.clearFilters() }
@@ -145,14 +170,16 @@ struct SearchView: View {
             }
             .buttonStyle(.plain)
         }
+        let isSaved = saved.contains { $0.unnamed == search.unnamed }
         Button {
-            if saved.contains(search) {
-                saved.removeAll { $0 == search }
+            if isSaved {
+                saved.removeAll { $0.unnamed == search.unnamed }
             } else {
-                saved = Array(([search] + saved).prefix(50))
+                name = ""
+                naming = search
             }
         } label: {
-            Text(saved.contains(search) ? "Remove saved search" : "Save search").barControl()
+            Text(isSaved ? "Remove saved search" : "Save search").barControl()
         }
         .buttonStyle(.plain)
     }
@@ -182,7 +209,7 @@ struct SearchView: View {
                 return hit.kind == .clips ? "Matching clips" : hit.kind.title
             },
             header: header,
-            fetch: { [api] in try await api.search(search, page: $0 ?? 1) }
+            fetch: { [api] in try await api.search(search, page: $0 ?? 1) { total = $0 } }
         ) { _, hit in
             row(hit)
         }
@@ -191,12 +218,13 @@ struct SearchView: View {
     @ViewBuilder private func row(_ hit: SearchHit) -> some View {
         switch hit {
         case .clip(let clip):
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
+            ClipCard(clip: clip)
         case .person(let person):
             Button { open(person) } label: {
                 LinkRow(
                     title: person.displayName,
-                    detail: "@\(person.username) · \(person.karmaPoints.counted("uppie"))"
+                    detail: "@\(person.username) · \(person.karmaPoints.counted("uppie"))",
+                    portrait: .some(person.avatarUrl.flatMap(URL.init(string:))), note: person.bio?.nonEmpty
                 )
             }
         case .game(let game):
@@ -322,8 +350,13 @@ private struct SearchStart: View {
         }
         ForEach(saved, id: \.self) { entry in
             HStack(spacing: 0) {
+                // A named search still says what it searches for.
+                let words = entry.name == nil ? nil : "“\(entry.text)”"
                 Button { open(entry) } label: {
-                    LinkRow(title: entry.text, detail: entry.summary.isEmpty ? nil : entry.summary)
+                    LinkRow(
+                        title: entry.name ?? entry.text,
+                        detail: [words, entry.summary.nonEmpty].compactMap(\.self).joined(separator: " · ").nonEmpty
+                    )
                 }
                 .buttonStyle(.plain)
                 Button { saved.removeAll { $0 == entry } } label: {
@@ -332,7 +365,7 @@ private struct SearchStart: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
-                .accessibilityLabel("Remove saved search \(entry.text)")
+                .accessibilityLabel("Remove saved search \(entry.name ?? entry.text)")
                 .padding(.trailing, 8)
             }
             Rectangle().fill(Theme.border).frame(height: 1)
