@@ -12,8 +12,11 @@ struct SubmitView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var asksToClear = false
     @State private var recent: [Submission] = []
+    /// Text another app sent here, until the form has taken it.
+    @State private var shared: String?
 
-    init(api: APIClient) {
+    init(api: APIClient, shared: String? = nil) {
+        _shared = State(initialValue: shared)
         _model = State(initialValue: SubmitModel(api: api))
     }
 
@@ -32,6 +35,10 @@ struct SubmitView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
+        .onAppear {
+            if let shared { model.take(shared: shared) }
+            shared = nil
+        }
         .navigationTitle("Submit a clip")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)

@@ -14,7 +14,7 @@ targets:
   CLPR:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Share/SharedText.swift]
     settings:
       base:
         # Not registered with Apple yet; see docs/product/native-apps-plan.md.
@@ -29,6 +29,10 @@ targets:
         CLPRAPIBaseURL: $(CLPR_API_BASE_URL)
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
+        # Only the share sheet's extension uses this address; see Share/SharedText.swift.
+        CFBundleURLTypes:
+          - CFBundleURLName: tv.clpr.app
+            CFBundleURLSchemes: [tv.clpr.app]
         # The menu of the app's icon; see IconActions.swift.
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: https://clpr.tv/search
@@ -49,11 +53,57 @@ targets:
           - BarlowCondensed-Bold.ttf
           - BarlowCondensed-ExtraBold.ttf
           - IBMPlexMono-Medium.ttf
+    dependencies: [{target: TopClipWidget}, {target: ShareToClpr}]
+  ShareToClpr:
+    type: app-extension
+    platform: iOS
+    sources: [Share]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.clpr.app.share
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: clpr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+  TopClipWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - App/Theme.swift
+      - path: App/Fonts
+        includes: [Barlow-Regular.ttf, BarlowCondensed-Bold.ttf, IBMPlexMono-Medium.ttf]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.clpr.app.topclip
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: clpr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CLPRAPIBaseURL: $(CLPR_API_BASE_URL)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - Barlow-Regular.ttf
+          - BarlowCondensed-Bold.ttf
+          - IBMPlexMono-Medium.ttf
   CLPRTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - Tests
+      - Widget/TopClip.swift
       - &fixtures
         path: ../../docs/openapi/mobile
         name: Fixtures

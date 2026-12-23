@@ -8,6 +8,7 @@ people can:
 - browse countdowns, playlists, collections, creators, categories, topics, tags and
   leaderboards
 - read the comments on a clip and the profiles of the people who wrote them
+- put the day's top clip on the home screen, as a widget that updates every hour
 
 With an account, they can also:
 
@@ -78,8 +79,8 @@ until it is sent or cleared.
 
 `SubmitScreen` sends a clip's address or a video from the photo picker, and
 `SubmissionsScreen` lists your submissions. A link shared from another app as text
-(`ACTION_SEND`) opens in the same form, where you check it before sending. The
-unfinished link draft stays on the device.
+(`ACTION_SEND`) opens in the same form, where you check it before sending; a page
+of clpr.tv opens as a link would. The unfinished link draft stays on the device.
 
 ## Settings
 

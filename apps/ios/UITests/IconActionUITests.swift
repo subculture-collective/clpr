@@ -19,5 +19,22 @@ import XCTest
             button.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
         }
+        // Signing in comes up over the sheet.
+        tap(app.buttons["Sign in with Twitch"])
+        XCTAssertTrue(app.navigationBars["Sign in"].waitForExistence(timeout: 10))
+        capture("sign in over a link")
+    }
+
+    /// From a clip's own page, as another app would share its address.
+    func testOpensWhatIsSharedToTheApp() throws {
+        let app = try launch([Stub(try feed())])
+        tap(app.item("Native contract fixture"))
+        tap(app.buttons["Share clip"])
+        let row = app.cells["clpr"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "clpr isn't in the share sheet")
+        capture("share sheet")
+        row.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "The shared clip did not open")
+        capture("opened from the share sheet")
     }
 }

@@ -99,6 +99,7 @@ struct PendingSubmissionView: View {
         } details: {
             ScrollView { facts }
         }
+        .background(Theme.background)
         .navigationTitle("Submission")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isRejecting) {

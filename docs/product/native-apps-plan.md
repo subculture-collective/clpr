@@ -70,7 +70,7 @@ The apps have no analytics. The website's privacy page says what they send.
 | The Support page's Patreon link | Apple's payment rules need a decision first |
 | Automated account deletion and data export | Disabled in the API; the apps open an email to the privacy address |
 | Push notifications | They need Apple Developer Program membership and a server that sends them |
-| Links that open the iOS app | They need Apple Developer Program membership |
+| Links that open the iOS app by themselves | They need Apple Developer Program membership; sharing a clpr.tv page to clpr opens it in the app |
 | Playing clips inside the feed | Twitch's player doesn't fit in a row on a phone |
 | Cookie settings, the API reference and archive import | Only useful in a browser |
 | Clips that are HLS streams, on Android | The player component isn't included |

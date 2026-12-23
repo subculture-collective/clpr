@@ -36,12 +36,8 @@ struct RootView: View {
             Tab("You", systemImage: "person.crop.circle", value: .you) { YouView() }.badge(session.unread)
         }
         .id(session.generation)
-        .overlay(alignment: .bottom) { NoticeView() }
-        .animation(.default, value: session.notice)
         .tint(Theme.link)
-        .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
-        .sheet(isPresented: $session.offersInterests) { InterestsSheet(api: api) }
-        .sheet(item: $session.clipToAdd) { AddToPlaylistView(clip: $0, api: api) }
+        .sessionSheets(isOnTop: session.link == nil)
         .sheet(item: $session.link) { AppLinkSheet(link: $0, api: api) }
         .environment(\.openURL, OpenURLAction { open($0) ? .handled : .systemAction })
         .onOpenURL { _ = open($0) }
@@ -64,5 +60,31 @@ struct RootView: View {
         default: session.link = link
         }
         return true
+    }
+}
+
+extension View {
+    /// The messages and sheets that any screen can ask the session for. A screen shows one sheet
+    /// at a time, so a sheet with screens of its own needs these too, and only the one on top shows them.
+    func sessionSheets(isOnTop: Bool) -> some View { modifier(SessionSheets(isOnTop: isOnTop)) }
+}
+
+private struct SessionSheets: ViewModifier {
+    let isOnTop: Bool
+    @Environment(Session.self) private var session
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) { if isOnTop { NoticeView() } }
+            .animation(.default, value: session.notice)
+            .sheet(item: Binding { isOnTop ? session.prompt : nil } set: { if isOnTop { session.prompt = $0 } }) {
+                SignInView(purpose: $0.purpose)
+            }
+            .sheet(isPresented: Binding { isOnTop && session.offersInterests } set: { if isOnTop { session.offersInterests = $0 } }) {
+                InterestsSheet(api: session.api)
+            }
+            .sheet(item: Binding { isOnTop ? session.clipToAdd : nil } set: { if isOnTop { session.clipToAdd = $0 } }) {
+                AddToPlaylistView(clip: $0, api: session.api)
+            }
     }
 }
