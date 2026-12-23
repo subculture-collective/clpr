@@ -16,6 +16,7 @@ import (
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/pkg/metrics"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Handler handles search-related requests
@@ -512,6 +513,21 @@ func (h *Handler) GetSearchHistory(c *gin.Context) {
 		"search_history": history,
 		"limit":          limit,
 	})
+}
+
+// ClearSearchHistory deletes the user's searches, or those for the query in ?query=.
+// DELETE /api/v1/search/history
+func (h *Handler) ClearSearchHistory(c *gin.Context) {
+	userID, ok := c.MustGet("user_id").(uuid.UUID)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid user ID"})
+		return
+	}
+	if err := h.searchRepo.ClearUserSearchHistory(c.Request.Context(), userID, c.Query("query")); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to clear search history"})
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // GetSearchAnalytics returns overall search analytics (admin only)

@@ -5,7 +5,7 @@ tags: ["api", "reference", "openapi"]
 area: "openapi"
 status: "stable"
 version: "1.0.0"
-generated: 2026-12-21T20:39:46.390Z
+generated: 2026-12-23T10:11:34.048Z
 ---
 
 # Clipper API
@@ -9417,6 +9417,109 @@ import (
 
 func main() {
     req, err := http.NewRequest("GET", "/api/v1/search/history", nil)
+    if err != nil {
+        // Handle error
+        return
+    }
+
+    client := &http.Client{}
+    resp, err := client.Do(req)
+    if err != nil {
+        // Handle error
+        return
+    }
+    defer resp.Body.Close()
+    body, err := io.ReadAll(resp.Body)
+    if err != nil {
+        // Handle error
+        return
+    }
+    // Process body
+    _ = body
+}
+```
+
+---
+
+### Clear search history
+
+`DELETE /api/v1/search/history`
+
+Permanently deletes the user's searches, or only those for one query. Cookie-authenticated requests must also send the CSRF token.
+
+**Tags:** Search
+
+#### Parameters
+
+| Name | In | Type | Required | Description |
+|------|-------|------|----------|-------------|
+| query | query | string |  | Deletes only the searches for exactly this text. |
+|  |  | string |  |  |
+
+#### Responses
+
+**204** - Search history cleared
+
+**401** - Success
+
+**500** - Success
+
+#### Code Examples
+
+##### cURL
+
+```bash
+curl -X DELETE "https://clpr.tv/api/v1/search/history"
+```
+
+##### JavaScript
+
+```javascript
+// Using fetch API
+try {
+  const response = await fetch('/api/v1/search/history', {
+    method: 'DELETE',
+  });
+
+  if (!response.ok) {
+    throw new Error('HTTP error ' + response.status);
+  }
+
+  const data = await response.json();
+  // Process data
+} catch (error) {
+  console.error('Error:', error);
+}
+```
+
+##### Python
+
+```python
+import requests
+
+try:
+    response = requests.delete(
+        '/api/v1/search/history'
+    )
+    response.raise_for_status()  # Raise error for bad status
+    data = response.json()
+    # Process data
+except requests.exceptions.RequestException as e:
+    print(f"Error: {e}")
+```
+
+##### Go
+
+```go
+package main
+
+import (
+    "net/http"
+    "io"
+)
+
+func main() {
+    req, err := http.NewRequest("DELETE", "/api/v1/search/history", nil)
     if err != nil {
         // Handle error
         return
@@ -19589,6 +19692,7 @@ func main() {
 |------|-------|------|----------|-------------|
 | filter | query | string |  |  |
 | limit | query | integer |  |  |
+| offset | query | integer |  | How many of the newest entries to skip. |
 
 #### Responses
 

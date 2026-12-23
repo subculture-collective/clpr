@@ -87,7 +87,11 @@ export function VideoPlayer({
     const fits = useTwitchEmbedFits(containerRef);
     const [requestedClip, setRequestedClip] = useState<string>();
     const showPoster = startOnClick && requestedClip !== clipId;
-    const showPlayer = fits === true && !showPoster;
+    // Only Twitch's player may be framed here; other sites' clips link out.
+    const externalSite = twitchClipId?.startsWith('external:') && /^https?:/i.test(embedUrl) ?
+            siteName(embedUrl)
+        :   undefined;
+    const showPlayer = fits === true && !showPoster && !externalSite;
     useRegisterTwitchPlayer(containerRef, showPlayer);
 
     // Global playback control — only one video plays at a time
@@ -187,7 +191,8 @@ export function VideoPlayer({
         typeof window !== 'undefined' ? window.location.hostname : 'localhost';
     const twitchEmbedUrl = `${embedUrl}&parent=${parentDomain}&autoplay=true&muted=${embedMuted}`;
 
-    const twitchUrl = twitchClipId ?
+    const twitchUrl = externalSite ? embedUrl
+        : twitchClipId ?
             `https://clips.twitch.tv/${encodeURIComponent(twitchClipId)}`
         :   twitchClipUrlFromEmbed(embedUrl);
     const showSoundHint = showPlayer && embedMuted && !hasSetPreference;
@@ -211,7 +216,7 @@ export function VideoPlayer({
                     :   'w-full max-sm:aspect-[4/3]',
                 )}
             >
-                {fits && showPoster && (
+                {fits && showPoster && !externalSite && (
                     <button
                         type='button'
                         className='absolute inset-0 grid w-full cursor-pointer place-items-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring'
@@ -243,14 +248,16 @@ export function VideoPlayer({
                     />
                 )}
 
-                {fits === false && (
+                {(fits === false || externalSite) && (
                     <div className='absolute inset-0 grid place-items-center p-4 text-center text-white'>
                         {thumbnailUrl && (
                             <img src={thumbnailUrl} alt='' className='absolute inset-0 h-full w-full object-cover opacity-50' />
                         )}
                         <div className='relative bg-black/75 px-4 py-3'>
                             <p className='text-sm font-semibold'>
-                                {fit === 'width' ? 'Rotate your phone to watch here.' : 'The player needs a larger window.'}
+                                {externalSite ? `This clip only plays on ${externalSite}.`
+                                : fit === 'width' ? 'Rotate your phone to watch here.'
+                                : 'The player needs a larger window.'}
                             </p>
                             <a
                                 href={twitchUrl}
@@ -258,7 +265,7 @@ export function VideoPlayer({
                                 rel='noopener noreferrer'
                                 className='mt-2 inline-flex min-h-11 items-center gap-2 bg-primary-400 px-4 text-sm font-semibold text-background hover:bg-primary-300'
                             >
-                                Watch on Twitch{' '}
+                                Watch on {externalSite ?? 'Twitch'}{' '}
                                 <ExternalLink size={16} aria-hidden='true' />
                             </a>
                         </div>
@@ -277,6 +284,13 @@ export function VideoPlayer({
             :   fit === 'height' && <div className='h-11 shrink-0' />}
         </div>
     );
+}
+
+function siteName(url: string): string {
+    const names: Record<string, string> = { 'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'kick.com': 'Kick', 'tiktok.com': 'TikTok' };
+    const host = new URL(url).hostname;
+    const site = Object.keys(names).find((name) => host === name || host.endsWith(`.${name}`));
+    return site ? names[site] : host.replace(/^www\./, '');
 }
 
 function twitchClipUrlFromEmbed(embedUrl: string): string {

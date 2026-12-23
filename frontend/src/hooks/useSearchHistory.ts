@@ -112,11 +112,8 @@ export function useSearchHistory() {
         setError(null);
 
         try {
-            // Clear localStorage
+            if (isAuthenticated) await searchApi.clearSearchHistory();
             localStorage.removeItem('searchHistory');
-
-            // Clear backend if authenticated (would need DELETE endpoint)
-            // For now, just clear local state
             setHistory([]);
         } catch (err) {
             setError('Failed to clear search history');
@@ -124,7 +121,7 @@ export function useSearchHistory() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [isAuthenticated]);
 
     // Load on mount and when auth state changes
     useEffect(() => {

@@ -49,7 +49,7 @@ func (r *WatchHistoryRepository) RecordWatchProgress(ctx context.Context, userID
 }
 
 // GetWatchHistory retrieves watch history for a user with optional filters
-func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uuid.UUID, filterType string, limit int) ([]models.WatchHistoryEntry, error) {
+func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uuid.UUID, filterType string, limit, offset int) ([]models.WatchHistoryEntry, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -76,11 +76,11 @@ func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uui
 		FROM watch_history wh
 		LEFT JOIN clips c ON wh.clip_id = c.id
 		WHERE wh.user_id = $1 %s
-		ORDER BY wh.watched_at DESC
-		LIMIT $2
+		ORDER BY wh.watched_at DESC, wh.id
+		LIMIT $2 OFFSET $3
 	`, whereClause)
 
-	rows, err := r.pool.Query(ctx, query, userID, limit)
+	rows, err := r.pool.Query(ctx, query, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

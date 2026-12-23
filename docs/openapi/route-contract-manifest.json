@@ -2128,6 +2128,13 @@
     "contract_level": "route-specific"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/search/history",
+    "handler": "git.subcult.tv/subculture-collective/clpr/internal/search.(*Handler).ClearSearchHistory-fm",
+    "operation_id": "clearSearchHistory",
+    "contract_level": "route-specific"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/search/history",
     "handler": "git.subcult.tv/subculture-collective/clpr/internal/search.(*Handler).GetSearchHistory-fm",

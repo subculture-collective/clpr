@@ -3452,21 +3452,40 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "search_history",
+                    "limit"
+                  ],
                   "properties": {
-                    "history": {
-                      "type": "array",
+                    "search_history": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "object",
+                        "required": [
+                          "query",
+                          "result_count",
+                          "created_at"
+                        ],
                         "properties": {
                           "query": {
                             "type": "string"
                           },
-                          "timestamp": {
+                          "result_count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "created_at": {
                             "type": "string",
                             "format": "date-time"
                           }
                         }
                       }
+                    },
+                    "limit": {
+                      "type": "integer"
                     }
                   }
                 }
@@ -3475,6 +3494,38 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Clear search history",
+        "description": "Permanently deletes the user's searches, or only those for one query. Cookie-authenticated requests must also send the CSRF token.",
+        "operationId": "clearSearchHistory",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Deletes only the searches for exactly this text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Search history cleared"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           }
         }
       }
@@ -7019,6 +7070,16 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many of the newest entries to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           }
         ],
@@ -23965,7 +24026,8 @@
         "type": "object",
         "required": [
           "history",
-          "total"
+          "total",
+          "has_more"
         ],
         "properties": {
           "history": {
@@ -23976,7 +24038,11 @@
           },
           "total": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many entries this page has."
+          },
+          "has_more": {
+            "type": "boolean"
           }
         }
       },

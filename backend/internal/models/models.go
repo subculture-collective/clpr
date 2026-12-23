@@ -3462,6 +3462,7 @@ type RecordWatchProgressRequest struct {
 type WatchHistoryResponse struct {
 	History []WatchHistoryEntry `json:"history"`
 	Total   int                 `json:"total"`
+	HasMore bool                `json:"has_more"`
 }
 
 // ResumePositionResponse represents the response for resume position
