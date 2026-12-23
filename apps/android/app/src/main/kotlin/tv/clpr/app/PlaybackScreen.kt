@@ -38,11 +38,13 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 /**
- * Plays the clips of [playlistId] or of the countdown "day/series", or of the queue without
- * either, from [start].
+ * Plays the clips of [playlistId], of the countdown "day/series" or of [room], or of the queue
+ * without any of them, from [start].
  */
 @Serializable
-data class PlaybackRoute(val title: String, val playlistId: String?, val start: Int, val countdown: String? = null)
+data class PlaybackRoute(
+    val title: String, val playlistId: String?, val start: Int, val countdown: String? = null, val room: String? = null,
+)
 
 data class PlaybackEntry(val clip: Clip, val queueItem: String? = null)
 
@@ -50,6 +52,7 @@ private suspend fun ApiClient.entries(route: PlaybackRoute): List<PlaybackEntry>
     route.countdown != null ->
         countdownClips(route.countdown.substringBefore('/'), route.countdown.substringAfter('/')).map { PlaybackEntry(it) }
     route.playlistId != null -> playlist(route.playlistId).clips.orEmpty().map { PlaybackEntry(it) }
+    route.room != null -> clipRoom(route.room).approved.mapNotNull { it.clip }.map { PlaybackEntry(it) }
     else -> queue().map { PlaybackEntry(it.clip, it.id) }
 }
 

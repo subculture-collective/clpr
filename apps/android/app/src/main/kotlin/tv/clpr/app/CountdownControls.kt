@@ -77,7 +77,7 @@ private enum class CountdownQuestion { LeaveOut, StopFeaturing }
 fun MyCountdowns(nav: Navigator) {
     val session = LocalSession.current
     val api = nav.api
-    val model = viewModel { LoadedModel { api.countdownStatus() } }
+    val model = viewModel(key = "countdowns") { LoadedModel { api.countdownStatus() } }
     var question by remember { mutableStateOf<CountdownQuestion?>(null) }
 
     /** Shows [expected] at once, and goes back if [request] fails. */

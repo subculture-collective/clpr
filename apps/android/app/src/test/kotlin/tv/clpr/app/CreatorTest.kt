@@ -1,5 +1,6 @@
 package tv.clpr.app
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -119,5 +120,78 @@ class CreatorTest {
         assertEquals("1 view · 3 votes · 0 comments · 4.25% engagement", report.clips.single().detail)
         assertEquals("13 in total. Most on Nov 10: 9.", report.views.summary)
         assertEquals("Germany", report.audience.topCountries?.first()?.name)
+    }
+
+    @Test
+    fun readsAClipRoomAndChangesIt() = runBlocking {
+        fun item(id: Int, position: Int) =
+            """{"id": "$id", "source_url": "https://clips.twitch.tv/a", "source_type": "twitch", "position": $position,
+                "twitch_username": "fan", "detected_at": "2026-11-09T12:00:00Z"}"""
+        val room = """{"id": "r", "twitch_channel": "streamer", "approval_mode": "manual", "is_active": true,
+            "submissions_open": true, "submissions_close_at": "2026-11-09T12:10:00Z"}"""
+        val api = StubApi(
+            200 to """{"data": {"room": $room, "approved_items": [${item(3, 2)}, ${item(2, 1)}], "pending_items": null}}""",
+            200 to "{}",
+        )
+        val found = api.client.clipRoom("streamer")
+        assertEquals(listOf("2", "3"), found.approved.map { it.id })
+        assertTrue(found.pending.isEmpty())
+        assertEquals("Awaiting clip import", found.approved.first().title)
+        assertEquals("Twitch link · @fan", found.approved.first().from)
+        val closes = found.room.submissionsCloseAt!!
+        assertEquals("Submissions open · 9:05", found.room.submissions(closes - 545.seconds))
+        assertEquals("Submissions closed", found.room.submissions(closes))
+
+        api.client.setListening("streamer", false)
+        api.client.setSubmissions("streamer", true, 15)
+        api.client.decide("2", "r", approve = false)
+        api.client.order(listOf("3", "2"), "r")
+        assertEquals(
+            listOf(
+                "POST streamer-clip-rooms/streamer/stop",
+                """PUT streamer-clip-rooms/streamer/submissions {"enabled":true,"duration_minutes":15}""",
+                "POST streamer-clip-rooms/r/items/2/reject",
+                """PUT streamer-clip-rooms/r/items/order {"item_ids":["3","2"]}""",
+            ),
+            api.sent.drop(1),
+        )
+    }
+
+    @Test
+    fun saysWhyTheRoomRefused() {
+        val bot = ApiError.Server(403, "no", "TWITCH_BOT_AUTH_REQUIRED")
+        assertEquals("Authorize the clpr bot for your channel before you start the listener.", bot.roomRefusal)
+        assertEquals("Room not found", ApiError.Server(404, "Room not found").roomRefusal)
+        assertNull(ApiError.Offline.roomRefusal)
+    }
+
+    @Test
+    fun managesWebhooks() = runBlocking {
+        val webhook = """{"id": "w", "url": "https://example.com/hook", "events": ["clip.approved"], "is_active": false,
+            "created_at": "2026-11-09T12:00:00Z", "target_type": "discord"}"""
+        val delivery = """{"id": "d", "event_type": "clip.approved", "status": "failed", "attempt_count": 5,
+            "max_attempts": 5, "created_at": "2026-11-09T12:00:00Z"}"""
+        val api = StubApi(
+            listOf(
+                Stub("GET webhooks", 200, """{"data": null}"""),
+                Stub(
+                    "GET webhooks/events", 200,
+                    """{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}""",
+                ),
+                Stub("GET webhooks/w", 200, """{"data": $webhook}"""),
+                Stub("GET webhooks/w/deliveries", 200, """{"data": [${List(20) { delivery }.joinToString()}], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"""),
+                Stub("POST webhooks", 201, """{"data": $webhook, "secret": "shown once"}"""),
+                Stub(null, 200, "{}"),
+            ),
+        )
+        assertTrue(api.client.webhooks().isEmpty())
+        val events = api.client.webhookEvents()
+        assertEquals(listOf("clip.approved", "daily.top_clips"), events.choices(forDiscord = false))
+        assertEquals(listOf("daily.top_clips"), events.choices(forDiscord = true))
+        assertEquals("Paused · Discord · clip.approved", api.client.webhook("w").summary)
+        assertEquals("shown once", api.client.createWebhook(JsonObject(emptyMap())).secret)
+        assertEquals(2, api.client.deliveries("w", 1).next)
+        api.client.changeWebhook("w", JsonObject(mapOf("is_active" to JsonPrimitive(true))))
+        assertEquals("""PATCH webhooks/w {"is_active":true}""", api.sent.last())
     }
 }

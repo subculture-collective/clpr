@@ -57,7 +57,7 @@ extension APIClient {
     }
 }
 
-struct WebhooksView: View {
+struct WebhookFailuresView: View {
     let api: APIClient
     @Environment(Session.self) private var session
     @State private var confirmation: Confirmation?
