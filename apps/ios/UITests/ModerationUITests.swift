@@ -351,7 +351,7 @@ final class ModerationUITests: XCTestCase {
         try audit(app)
         app.swipeUp()
         capture("script filters")
-        try audit(app, grows: ["Leave out mature clips", "Top 10K creators only"])
+        try audit(app, grows: ["Leave out mature clips", "Top 10K creators only"], faded: true)
         app.navigationBars["Edit script"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Edit script"].waitForNonExistence(timeout: 10))
         app.buttons["More"].tap()

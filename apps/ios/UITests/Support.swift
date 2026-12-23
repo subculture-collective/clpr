@@ -50,8 +50,8 @@ extension XCTestCase {
     /// catch colors that are fading, or run out of time on a slow machine.
     /// `grows` names texts that were seen to grow with larger text by eye. In a long scrolled
     /// form, the rows above push them away and the audit loses them. `faded` is for a screen
-    /// scrolled part of the way, where text fading under the navigation bar is read by sight
-    /// but belongs to nothing.
+    /// scrolled part of the way, where text fading under the navigation bar is seen, and cut
+    /// off, but belongs to nothing.
     @MainActor func audit(
         _ app: XCUIApplication, grows: [String] = [], faded: Bool = false,
         file: StaticString = #filePath, line: UInt = #line
@@ -75,7 +75,7 @@ extension XCTestCase {
             // The keyboard's own keys.
             if let element, let keyboard, element.frame.minY >= keyboard - 1 { return true }
             if issue.auditType == .dynamicType, let element, grows.contains(element.label) { return true }
-            if faded, issue.auditType == .elementDetection, element == nil { return true }
+            if faded, element == nil, issue.auditType == .elementDetection || issue.auditType == .textClipped { return true }
             // Larger text pushes the lower half of a list off the screen or behind the keyboard, where the audit loses it.
             if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.5 { return true }
             if issue.auditType == .contrast, let element, element.frame.maxY > covered { return true }

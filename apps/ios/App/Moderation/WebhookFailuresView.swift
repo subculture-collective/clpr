@@ -81,10 +81,12 @@ struct WebhookFailuresView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(failure.eventType).font(Theme.title)
-                        Text(failure.readablePayload).font(Theme.data).textSelection(.enabled)
+                        FactRow("Event", failure.eventType)
+                        Text(failure.readablePayload)
+                            .font(Theme.data)
+                            .foregroundStyle(Theme.textPrimary)
+                            .textSelection(.enabled)
                     }
-                    .foregroundStyle(Theme.textPrimary)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
