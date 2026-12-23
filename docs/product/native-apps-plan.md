@@ -1,31 +1,33 @@
 ---
 title: "Separate native iOS and Android apps"
-summary: "Planning scope, API prerequisites and verification for two native CLPR clients."
+summary: "Scope, decisions and verification for the two native CLPR apps."
 tags: ["product", "mobile", "planning"]
 area: "product"
 status: "draft"
 owner: "team-core"
-version: "1.2"
-last_reviewed: 2026-12-21
+version: "1.3"
+last_reviewed: 2026-12-23
 ---
 
 # Separate native iOS and Android apps
 
 ## Goal and current state
 
-On November 16, 2026 the owner requested planning for two separate native apps.
-The owner confirmed a viewer-first private beta: discovery, search, Twitch
-playback, saved clips/playlists and submitting an existing clip. Creator tools
-and clip-room workflows come later, after that journey is qualified.
+CLPR has two native apps: iOS in `apps/ios` and Android in `apps/android`. Both
+do what the website does for viewers, creators and moderators, apart from the list
+in [What the apps leave out](#what-the-apps-leave-out). Their READMEs cover
+building and testing.
 
-The iOS app in `apps/ios` has every screen of the anonymous build; its README
-covers building and testing. The Android app in `apps/android` has the feed,
-search, browsing, playback and links, checked in the emulator only. The earlier React Native
-and Expo material is [historical planning](../archive/mobile/index.md). This
-document starts a new effort; it does not establish a release date or authorize
-store publication. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
-tracks the shared prerequisites and separate platform issues. Implementation
-issues remain blocked until the relevant spikes settle their contracts.
+They have run in the iOS simulator and the Android emulator, with stubbed
+responses and against a disposable API. Still to be checked: a real Twitch
+sign-in, both apps on physical phones, and an upload with real storage.
+
+[Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436) tracks
+the work. Neither app is in a store, and this plan sets no release date. The older
+React Native and Expo material is [historical](../archive/mobile/index.md).
+
+The sections below the owner decisions are the plan of November 16. They record
+the gates and evidence for a private beta, not what the apps have today.
 
 ## Owner decisions, December 20, 2026
 
@@ -53,8 +55,25 @@ a recorded analytics choice.
 - Design sign-in after that, once for both apps. The contract is approved:
   [Sign-in for the native apps](./native-sign-in.md).
 
-Contact, clip reports and privacy open pages on clpr.tv, and the apps have no
-analytics. The website's privacy page says what they send.
+The apps have no analytics. The website's privacy page says what they send.
+
+## Owner decisions, December 23, 2026
+
+- Both apps should do everything the website does, including creator tools and
+  moderation. This replaces the viewer-first scope below.
+
+## What the apps leave out
+
+| Feature | Why |
+| --- | --- |
+| Watch parties, site chat, forum, ads and paid subscriptions | Disabled or retired on the website too |
+| The Support page's Patreon link | Apple's payment rules need a decision first |
+| Automated account deletion and data export | Disabled in the API; the apps open an email to the privacy address |
+| Push notifications | They need Apple Developer Program membership and a server that sends them |
+| Links that open the iOS app | They need Apple Developer Program membership |
+| Playing clips inside the feed | Twitch's player doesn't fit in a row on a phone |
+| Cookie settings, the API reference and archive import | Only useful in a browser |
+| Clips that are HLS streams, on Android | The player component isn't included |
 
 ## Architecture decisions
 
@@ -218,8 +237,5 @@ Official guidance checked November 16, 2026:
 - [Twitch OAuth token flows](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/)
 - [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 
-The first beta audience is confirmed: viewers, with creator tools later.
-Remaining decisions: who enrolls in the Apple Developer Program, the iOS bundle
-identifier, and the native session callback contract. Physical-iPhone playback
-evidence is also outstanding. The first two spikes turn the technical unknowns
-into evidence before implementation dates are committed.
+Remaining decisions: who enrolls in the Apple Developer Program, and when either
+app goes to a store. Physical-iPhone playback evidence is also outstanding.
