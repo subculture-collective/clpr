@@ -379,7 +379,7 @@ private fun Room(
                     ) {
                         val clips = playing.mapNotNull { it.clip }
                         nav.play(
-                            PlaybackRoute("Clip room", null, clips.indexOfFirst { it.id == clip.id }, channel),
+                            PlaybackRoute("Clip room", null, clips.indexOfFirst { it.id == clip.id }, room = channel),
                             clips.map { PlaybackEntry(it) },
                         )
                     }

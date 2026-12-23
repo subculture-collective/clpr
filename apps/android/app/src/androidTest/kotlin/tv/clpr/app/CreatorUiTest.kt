@@ -242,7 +242,7 @@ class CreatorUiTest : UiTest() {
                 ),
                 Stub("POST webhooks", 201, """{"data": $hook, "secret": "made-up-secret"}"""),
                 Stub("GET webhooks/$CLIP", 200, """{"data": $hook}"""),
-                Stub("GET webhooks/$CLIP/deliveries", 200, """{"data": [$delivery]}"""),
+                Stub("GET webhooks/$CLIP/deliveries", 200, """{"data": [$delivery], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"""),
                 Stub("DELETE webhooks/$CLIP", 200, "{}"),
             ),
             account,
@@ -297,7 +297,9 @@ class CreatorUiTest : UiTest() {
             fillWebhook(url)
             tap(hasText("I've saved it"), 30_000)
             tap(row(url), 30_000)
-            waitFor(hasText("No deliveries yet"), 30_000)
+            // Below the header, where the list doesn't draw it until scrolled to.
+            waitFor(hasText("Deliveries"), 30_000)
+            rule.waitUntil(30_000) { runCatching { scrollTo(hasText("No deliveries yet")) }.isSuccess }
             shot("live webhook")
             deleteWebhook()
             rule.waitUntil(30_000) { runBlocking { session.api.webhooks() }.none { it.url == url } }

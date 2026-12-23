@@ -179,7 +179,7 @@ class CreatorTest {
                     """{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}""",
                 ),
                 Stub("GET webhooks/w", 200, """{"data": $webhook}"""),
-                Stub("GET webhooks/w/deliveries", 200, """{"data": [${List(20) { delivery }.joinToString()}]}"""),
+                Stub("GET webhooks/w/deliveries", 200, """{"data": [${List(20) { delivery }.joinToString()}], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"""),
                 Stub("POST webhooks", 201, """{"data": $webhook, "secret": "shown once"}"""),
                 Stub(null, 200, "{}"),
             ),

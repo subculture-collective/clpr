@@ -132,7 +132,8 @@ suspend fun ApiClient.newWebhookSecret(id: String): String =
     send<WebhookSecret>(Method.POST, "webhooks/$id/regenerate-secret").secret
 
 suspend fun ApiClient.deliveries(id: String, page: Int): Page<WebhookDelivery, Int> {
-    val found = get<ListEnvelope<WebhookDelivery>>("webhooks/$id/deliveries", "page" to "$page", "limit" to "20")
+    // Not a ListEnvelope: its meta counts pages and has no has_next.
+    val found = get<Envelope<List<WebhookDelivery>?>>("webhooks/$id/deliveries", "page" to "$page", "limit" to "20")
     return Page(found.data.orEmpty(), if (found.data?.size == 20) page + 1 else null)
 }
 
