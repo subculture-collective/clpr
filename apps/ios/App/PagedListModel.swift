@@ -53,6 +53,11 @@ final class PagedListModel<Item: Identifiable & Sendable, Cursor: Hashable & Sen
         }
     }
 
+    /// Changes what is on screen after the person did something to it.
+    func update(_ change: (inout [Item]) -> Void) {
+        change(&items)
+    }
+
     /// Clears the error so the list shows its loading footer, which requests the page again.
     func retryNextPage() {
         pagingError = nil

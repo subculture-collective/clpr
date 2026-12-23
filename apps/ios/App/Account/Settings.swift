@@ -61,31 +61,11 @@ struct Statistics: Decodable, Sendable {
     let lastActiveAt: Date?
 }
 
-struct Reputation: Decodable, Sendable {
-    let karmaPoints: Int
-    let rank: String
-    let trustScore: Int
-    let engagementScore: Int
-    let badges: [Badge]?
-}
-
-struct Badge: Decodable, Sendable {
-    let name: String
-    let description: String
-    let icon: String
-}
-
 /// What someone chose to see more of.
 struct Interests: Decodable, Sendable {
     let preferredTopics: [String]?
     let preferredTags: [String]?
     let onboardingCompleted: Bool
-}
-
-struct TagChoice: Decodable, Identifiable, Sendable {
-    let id: String
-    let name: String
-    let displayName: String?
 }
 
 extension APIError {
@@ -167,10 +147,6 @@ extension APIClient {
         }
     }
 
-    func reputation(of user: UUID) async throws -> Reputation {
-        try await get("users/\(user.path)/reputation")
-    }
-
     func interests() async throws -> Interests {
         try await get("recommendations/preferences")
     }
@@ -178,12 +154,6 @@ extension APIClient {
     func featuredTopics() async throws -> [Topic] {
         let found: TopicResponse = try await get("categories", query: ["featured": "true"])
         return found.categories ?? []
-    }
-
-    func popularTags() async throws -> [TagChoice] {
-        struct Answer: Decodable { let tags: [TagChoice]? }
-        let answer: Answer = try await get("tags", query: ["sort": "popularity", "limit": "24"])
-        return answer.tags ?? []
     }
 
     /// Changes the topics and tags, and leaves the followed creators as they are.

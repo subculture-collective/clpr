@@ -1,6 +1,7 @@
 package tv.clpr.app
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,7 +25,7 @@ fun Screen(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
-    Scaffold(topBar = { TitleBar(title, onBack, actions) }) { content(Modifier.padding(it)) }
+    Scaffold(topBar = { TitleBar(title, onBack, actions) }) { content(Modifier.padding(it).consumeWindowInsets(it)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,11 +63,13 @@ fun ClipList(
 
 @Composable
 fun ClipList(
-    model: PagedListModel<Clip, Int>,
+    model: PagedListModel<Clip, *>,
     copy: ListCopy,
     modifier: Modifier = Modifier,
     onOpen: (Clip) -> Unit,
     showsRanks: Boolean = false,
-) = PagedList(model, copy, modifier) { index, clip ->
+    header: (@Composable () -> Unit)? = null,
+    emptyAction: @Composable () -> Unit = {},
+) = PagedList(model, copy, modifier, header = header, emptyAction = emptyAction) { index, clip ->
     ClipRow(clip, rank = if (showsRanks) index + 1 else null) { onOpen(clip) }
 }

@@ -29,18 +29,10 @@ extension StubbedTests { @Suite struct APIClientTests {
         }
     }
 
-    @Test func decodesTheSharedSearchFixtures() async throws {
-        let search = ClipSearch(text: "fixture", scope: .everything)!
-        let page = try await client(200, fixture("search-populated")).search(search, page: 1)
-        #expect(page.items.first?.transcriptSnippet == "A \u{E000}fixture\u{E001} phrase")
-        #expect(page.next == nil)
-        #expect(try await client(200, fixture("search-empty")).search(search, page: 1).items.isEmpty)
-    }
-
     @Test func decodesTheSharedDiscoveryFixtures() async throws {
         #expect(try await client(200, fixture("clips-populated")).clips(page: 1).items.first?.broadcasterId == "fixture-channel")
         let creators = try await client(200, fixture("creators-populated")).creators()
-        #expect(creators.map(\.rail) == [.trending])
+        #expect(creators.map(\.heading) == ["Moving now"])
         #expect(creators.first?.creator.collection == .init(title: "Fixture channel", source: .creator(id: "fixture-channel")))
         let categories = try await client(200, fixture("categories-populated")).categories(page: 1)
         #expect(categories.next == nil)
@@ -77,9 +69,10 @@ extension StubbedTests { @Suite struct APIClientTests {
         #expect(hidden?.isMissing == true)
     }
 
-    @Test func reportsAClipOnTheWebsite() {
+    @Test func linksToACommentOnTheWebsite() {
         let id = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!
-        #expect(Website.report(clip: id).absoluteString == "https://clpr.tv/contact?clip=00000000-0000-4000-8000-00000000000a")
+        #expect(Website.comment(id, onClip: id).absoluteString
+            == "https://clpr.tv/clip/00000000-0000-4000-8000-00000000000a#comment-00000000-0000-4000-8000-00000000000a")
     }
 
     @Test func readsEmptyDiscoveryLists() async throws {

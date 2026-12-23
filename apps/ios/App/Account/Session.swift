@@ -22,10 +22,16 @@ final class Session {
 
     let api: APIClient
     private(set) var account: Account?
+    /// Unread notifications, shown on the You tab.
+    var unread = 0
     /// Changes when someone signs out, so every screen starts over without their data.
     private(set) var generation = 0
     var prompt: Prompt?
     var notice: Notice?
+    /// The clip that someone is choosing a playlist for.
+    var clipToAdd: Clip?
+    /// Counts the changes to each part of the library, so its screens know when to load again.
+    private(set) var changes: [LibraryPart: Int] = [:]
     /// Set after a first sign-in by someone who hasn't chosen what they want to see.
     var offersInterests = false
 
@@ -101,6 +107,8 @@ final class Session {
         offersInterests = true
     }
 
+    func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
+
     func show(_ text: String, isProblem: Bool = false) {
         notice = Notice(text: text, isProblem: isProblem)
     }
@@ -115,8 +123,10 @@ final class Session {
 
     private func forget() {
         account = nil
+        unread = 0
         prompt = nil
         offersInterests = false
+        clipToAdd = nil
         generation += 1
     }
 }

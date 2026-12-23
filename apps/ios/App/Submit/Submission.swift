@@ -56,11 +56,6 @@ struct ClipStatus: Decodable, Sendable {
     let clip: Found?
 }
 
-struct TagSuggestion: Decodable, Identifiable, Sendable {
-    let id: UUID
-    let slug: String
-}
-
 /// A submission as it is being written. It stays on the device until it is sent.
 struct SubmissionDraft: Codable, Equatable, Sendable {
     var link = ""
@@ -269,12 +264,6 @@ extension APIClient {
             if let stats { entries.insert(.stats(stats.data), at: 0) }
         }
         return Page(items: entries, next: found.meta.page < found.meta.totalPages ? page + 1 : nil)
-    }
-
-    func tags(matching text: String) async throws -> [TagSuggestion] {
-        struct Answer: Decodable { let tags: [TagSuggestion]? }
-        let answer: Answer = try await get("tags/search", query: ["q": text, "limit": "5"])
-        return answer.tags ?? []
     }
 }
 

@@ -67,9 +67,6 @@ data class ClipStatus(val exists: Boolean, val canBeClaimed: Boolean, val clip: 
     data class Found(val id: String)
 }
 
-@Serializable
-data class TagSuggestion(val slug: String)
-
 /** A submission as it is being written. It stays on the device until it is sent. */
 @Serializable
 data class SubmissionDraft(
@@ -211,9 +208,6 @@ class SubmissionPage(val data: List<Submission>? = null, val meta: Meta) {
 @Serializable
 private class SubmittedAnswer(val submission: Submission)
 
-@Serializable
-private class TagSearch(val tags: List<TagSuggestion>? = null)
-
 suspend fun ApiClient.clipStatus(slug: String): ClipStatus = get("submissions/check/$slug")
 
 suspend fun ApiClient.preview(link: String): ClipPreview =
@@ -256,6 +250,3 @@ suspend fun ApiClient.submissions(page: Int): Page<SubmissionEntry, Int> {
     }
     return Page(listOfNotNull(totals) + entries, if (found.meta.page < found.meta.totalPages) page + 1 else null)
 }
-
-suspend fun ApiClient.tagsMatching(text: String): List<TagSuggestion> =
-    get<TagSearch>("tags/search", "q" to text, "limit" to "5").tags.orEmpty()

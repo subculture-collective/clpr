@@ -11,10 +11,172 @@ final class LiveUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    override func tearDown() async throws {
+        if testRun?.failureCount != 0 { capture("failure") }
+    }
+
     func testSignsInWithATestAccount() throws {
         let app = signIn()
         XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
         capture("live account")
+    }
+
+    func testCommentsOnAClip() throws {
+        let app = signIn()
+        app.tabBars.buttons["Clips"].tap()
+        tap(app.item("Number 1, "))
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comments")).firstMatch)
+        let field = app.textFields["Add a comment"].exists ? app.textFields["Add a comment"] : app.textViews["Add a comment"]
+        tap(field)
+        let text = "Live check \(Int.random(in: 1000...9999))"
+        app.typeText(text)
+        app.buttons["Post comment"].tap()
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
+        capture("live comment")
+        tap(app.buttons["Sort, Best"])
+        tap(app.buttons["New"])
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
+        capture("live newest comments")
+        tap(app.buttons["More for Mobile Viewer: \(text)"])
+        tap(app.buttons["Delete"])
+        tap(app.alerts.buttons["Delete"])
+        XCTAssertTrue(app.staticTexts["Deleted by its author"].firstMatch.waitForExistence(timeout: 20))
+    }
+
+    func testFollowsFromTheFeedAndBack() {
+        let app = signIn()
+        XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
+        tap(app.tabBars.buttons["Clips"])
+        let ranked = app.item("Number 1, ")
+        XCTAssertTrue(ranked.waitForExistence(timeout: 30))
+        capture("live feed")
+        app.buttons["Following"].tap()
+        XCTAssertTrue(app.scrollViews.buttons.element(boundBy: 0).waitForExistence(timeout: 30))
+        capture("live following")
+        app.buttons["All clips"].tap()
+
+        tap(ranked)
+        let creator = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Creator, '")).firstMatch
+        togglesFollow(behind: creator, in: app, "live creator")
+        let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Category, '")).firstMatch
+        togglesFollow(behind: category, in: app, "live category")
+        let tag = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tag, '")).firstMatch
+        for _ in 0..<4 where !tag.isHittable { app.swipeUp() }
+        capture("live clip extras")
+        tap(tag)
+        XCTAssertTrue(app.item("Number 1, ").waitForExistence(timeout: 30))
+        capture("live tag")
+        // Back past the tag and the clip, to where the tab bar is.
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(2)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tap(app.tabBars.buttons["Browse"])
+        tap(app.item("Collections, "))
+        XCTAssertTrue(app.staticTexts["No collections yet"].waitForExistence(timeout: 30))
+        capture("live collections")
+    }
+
+    /// Reads the disposable backend. The saved search is removed again; the API keeps no way
+    /// to clear its history.
+    func testFindsAndBrowses() {
+        let app = signIn()
+        XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
+        tap(app.tabBars.buttons["Search"])
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("just")
+        let suggestion = app.buttons["Just Chatting, Tag"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 30))
+        capture("live suggestions")
+        suggestion.tap()
+        XCTAssertTrue(app.staticTexts["Categories"].waitForExistence(timeout: 30))
+        sleep(2)
+        capture("live search")
+        if app.buttons["Save search"].exists { app.buttons["Save search"].tap() }
+        tap(app.buttons["Clear text"])
+        let remove = app.buttons["Remove saved search Just Chatting"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Trending searches"].waitForExistence(timeout: 30))
+        capture("live search start")
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+
+        tap(app.tabBars.buttons["Browse"])
+        tap(app.item("Tags, "))
+        XCTAssertTrue(app.staticTexts["Tag groups"].waitForExistence(timeout: 30))
+        capture("live tags")
+        let group = app.item("Content, ")
+        for _ in 0..<8 where !group.isHittable { app.swipeUp() }
+        tap(group)
+        XCTAssertTrue(app.item("Funny, ").waitForExistence(timeout: 30))
+        capture("live tag group")
+        for _ in 0..<2 { tap(app.navigationBars.buttons.firstMatch) }
+        tap(app.item("Leaderboards, "))
+        XCTAssertTrue(app.item("Number 1, ").waitForExistence(timeout: 30))
+        capture("live leaderboard")
+        app.buttons["Creators"].tap()
+        XCTAssertTrue(app.staticTexts["No rankings yet"].waitForExistence(timeout: 30))
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.item("Playlists, "))
+        XCTAssertTrue(app.staticTexts["Public playlists"].waitForExistence(timeout: 30))
+        sleep(2)
+        capture("live playlists")
+    }
+
+    /// Follows or unfollows on the page behind `link`, checks that the server kept it, and puts it back.
+    private func togglesFollow(behind link: XCUIElement, in app: XCUIApplication, _ name: String) {
+        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+        tap(link)
+        let follow = app.buttons["Follow"]
+        let unfollow = app.buttons["Unfollow"]
+        // The button starts as Follow until the page has read the state.
+        sleep(3)
+        let wasFollowing = unfollow.exists
+        let (before, after) = wasFollowing ? (unfollow, follow) : (follow, unfollow)
+        tap(before)
+        XCTAssertTrue(after.waitForExistence(timeout: 10))
+        sleep(2)
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(link)
+        XCTAssertTrue(after.waitForExistence(timeout: 30), "The server didn't keep the change")
+        sleep(2)
+        capture(name)
+        after.tap()
+        XCTAssertTrue(before.waitForExistence(timeout: 10))
+        sleep(2)
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    func testFollowsAndSavesAPreference() throws {
+        let app = signIn()
+        tap(app.item("Mobile Viewer, @mobile-viewer"))
+        XCTAssertTrue(app.staticTexts["@mobile-viewer"].waitForExistence(timeout: 20))
+        app.swipeUp()
+        tap(app.item("Following, 1 person"))
+        tap(app.item("Mobile Friend, @mobile-friend"))
+        // Unfollow and follow again, so the account ends as it began.
+        tap(app.buttons["Unfollow"])
+        tap(app.buttons["Follow"])
+        XCTAssertTrue(app.buttons["Unfollow"].waitForExistence(timeout: 20))
+        capture("live profile")
+
+        app.launch()
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Notifications"))
+        XCTAssertTrue(app.item("Mobile Friend replied to your comment").waitForExistence(timeout: 20))
+        capture("live notifications")
+        tap(app.navigationBars.buttons["Preferences"])
+        XCTAssertTrue(app.item("Email notifications").waitForExistence(timeout: 20))
+        let marketing = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Marketing")).firstMatch
+        for _ in 0..<8 where !marketing.isHittable { app.swipeUp() }
+        // Turned on and off again, so the account ends as it began.
+        for value in ["1", "0"] {
+            marketing.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: marketing)
+            waitForExpectations(timeout: 20)
+        }
+        capture("live preferences")
     }
 
     /// Leaves a submission waiting for review, which a disposable backend can keep.
@@ -96,7 +258,7 @@ final class LiveUITests: XCTestCase {
     }
 
     /// Opens the app as a seeded account, signing in first if needed.
-    private func signIn(_ arguments: [String] = [], as account: String? = nil) -> XCUIApplication {
+    func signIn(_ arguments: [String] = [], as account: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
         app.launch()

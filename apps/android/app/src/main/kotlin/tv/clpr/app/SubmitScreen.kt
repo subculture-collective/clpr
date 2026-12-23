@@ -295,7 +295,7 @@ private fun VideoChoice(model: SubmitModel, enabled: Boolean) {
 @Composable
 private fun Tags(model: SubmitModel, enabled: Boolean) {
     var text by rememberSaveable { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf(emptyList<TagSuggestion>()) }
+    var suggestions by remember { mutableStateOf(emptyList<ClipTag>()) }
     val tags = model.draft.tags
     val api = LocalSession.current.api
     fun add(tag: String) {
@@ -307,7 +307,7 @@ private fun Tags(model: SubmitModel, enabled: Boolean) {
         if (text.isBlank()) return@LaunchedEffect
         delay(300)
         suggestions = try {
-            api.tagsMatching(text.trim())
+            api.searchTags(text.trim(), limit = 5)
         } catch (_: ApiError) {
             emptyList()
         }

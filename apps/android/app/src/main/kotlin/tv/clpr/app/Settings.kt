@@ -53,27 +53,9 @@ class Statistics(
     val lastActiveAt: Instant?,
 )
 
-@Serializable
-class Reputation(
-    val karmaPoints: Int,
-    val rank: String,
-    val trustScore: Int,
-    val engagementScore: Int,
-    val badges: List<Badge>?,
-)
-
-@Serializable
-class Badge(val name: String, val description: String, val icon: String)
-
 /** What someone chose to see more of. */
 @Serializable
 class Interests(val preferredTopics: List<String>?, val preferredTags: List<String>?, val onboardingCompleted: Boolean)
-
-@Serializable
-class TagChoice(val id: String, val name: String, val displayName: String?)
-
-@Serializable
-class TagChoices(val tags: List<TagChoice>?)
 
 suspend fun ApiClient.privacySettings(): PrivacySettings = get<SettingsAnswer>("users/me/settings").settings
 
@@ -130,15 +112,10 @@ suspend fun ApiClient.statistics(): Statistics? = try {
     null
 }
 
-suspend fun ApiClient.reputation(userId: String): Reputation = get("users/$userId/reputation")
-
 suspend fun ApiClient.interests(): Interests = get("recommendations/preferences")
 
 suspend fun ApiClient.featuredTopics(): List<Topic> =
     get<TopicResponse>("categories", "featured" to "true").categories.orEmpty()
-
-suspend fun ApiClient.popularTags(): List<TagChoice> =
-    get<TagChoices>("tags", "sort" to "popularity", "limit" to "24").tags.orEmpty()
 
 private fun strings(values: Collection<String>) = JsonArray(values.map(::JsonPrimitive))
 

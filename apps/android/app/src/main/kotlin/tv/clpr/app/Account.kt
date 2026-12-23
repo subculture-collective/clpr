@@ -17,6 +17,7 @@ data class Account(
     /** "user", "moderator" or "admin". */
     val role: String,
     val accountType: String?,
+    val email: String?,
 )
 
 /** The tokens that sign-in and refresh return. A refresh leaves out [expiresIn], which is in seconds. */

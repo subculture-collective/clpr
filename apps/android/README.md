@@ -1,9 +1,24 @@
 # clpr for Android
 
-Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
-ranked clip feed from the public API, searches clips by text or by what was said
-in them, browses creators, topics, Twitch categories and countdowns, and plays
-clips in Twitch's own player. None of that needs an account.
+Kotlin and Jetpack Compose app for Android 8 (API 26) and later. Without an account,
+people can:
+
+- watch the website's clip feeds with their sorts and filters, in Twitch's own player
+- search clips, creators, categories and tags, or what was said in a clip
+- browse countdowns, playlists, collections, creators, categories, topics, tags and
+  leaderboards
+- read the comments on a clip and the profiles of the people who wrote them
+
+With an account, they can also:
+
+- follow people, creators, categories and collections, and see a feed of what they
+  follow
+- vote, comment, save clips, keep a queue and see what they watched
+- build playlists, or have them made by rules
+- submit clips from an address or a video, and see what became of them
+- edit their profile and read their notifications (there are no push notifications yet)
+- report clips, comments and accounts, and block people
+
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 
@@ -74,6 +89,17 @@ so phones narrower than 400 dp play in landscape only. Every clip also has a
 Watch on Twitch button.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
+
+Twitch's player doesn't say when a clip ends. A queue or playlist therefore
+starts the next clip once the length of the current one has passed, and the watch
+history records how long the player was open.
+
+## Library
+
+Saved clips, playlists, smart playlists, the queue and the watch history live on
+the server. Screens show a change at once and take it back if the request fails.
+After a change, call `session.changed` with the part of the library it affects,
+and the screens that show it load again.
 
 ## Links
 

@@ -15,7 +15,7 @@ struct StatisticsView: View {
     private func numbers(for user: UUID) -> some View {
         Loaded("statistics") { [api] in
             async let statistics = api.statistics()
-            async let reputation = api.reputation(of: user)
+            async let reputation = api.reputation(user)
             return (statistics: try await statistics, reputation: try await reputation)
         } content: { found in
             let (statistics, reputation) = found.wrappedValue
@@ -24,14 +24,14 @@ struct StatisticsView: View {
                     SectionTitle("Reputation")
                     totals([
                         ("Rank", reputation.rank),
-                        ("Karma", reputation.karmaPoints.formatted()),
-                        ("Trust score", reputation.trustScore.formatted()),
-                        ("Engagement", reputation.engagementScore.formatted()),
+                        ("Uppies", (reputation.karmaPoints ?? 0).formatted()),
+                        ("Trust score", (reputation.trustScore ?? 0).formatted()),
+                        ("Engagement", (reputation.engagementScore ?? 0).formatted()),
                     ])
                     SectionTitle("Badges")
                     let badges = reputation.badges ?? []
                     if badges.isEmpty { note("No badges yet.") }
-                    ForEach(badges, id: \.name) { row($0) }
+                    ForEach(badges) { row($0) }
                     Divide()
                     SectionTitle("Activity")
                     if let statistics {
@@ -42,7 +42,7 @@ struct StatisticsView: View {
                             ("Clips saved", statistics.clipsFavorited.formatted()),
                             ("Searches", statistics.searchesPerformed.formatted()),
                             ("Days active", statistics.daysActive.formatted()),
-                            ("Karma earned", statistics.totalKarmaEarned.formatted()),
+                            ("Uppies earned", statistics.totalKarmaEarned.formatted()),
                             ("Last active", statistics.lastActiveAt?.formatted(date: .abbreviated, time: .omitted) ?? "Never"),
                         ])
                     } else {
@@ -62,9 +62,9 @@ struct StatisticsView: View {
         .padding(.bottom, 8)
     }
 
-    private func row(_ badge: Badge) -> some View {
+    private func row(_ badge: Reputation.Badge) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(badge.icon).font(Theme.title).accessibilityHidden(true)
+            Text(badge.icon ?? "").font(Theme.title).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(badge.name).font(Theme.title).foregroundStyle(Theme.textPrimary)
                 Text(badge.description).font(Theme.body).foregroundStyle(Theme.textSecondary)

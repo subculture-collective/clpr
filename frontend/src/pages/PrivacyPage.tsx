@@ -153,7 +153,7 @@ export function PrivacyPage() {
               <li>We store the words you search for so we can improve search. They are linked to your account while you're signed in.</li>
               <li>If you sign in, we receive your Twitch name, picture and email address, and store what you do with your account, as this policy describes for the website. The app keeps your sign-in on your device.</li>
               <li>Clip pictures load from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.</li>
-              <li>Reporting a clip or contacting support opens this website, and the parts of this policy about the website apply there.</li>
+              <li>Reports and messages to support go to us from the app. We handle them as this policy describes for the website.</li>
             </ul>
           </CardBody>
         </Card>

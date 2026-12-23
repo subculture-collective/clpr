@@ -7,10 +7,8 @@ struct ClipDetailView: View {
     @State private var attempt = 0
     @State private var isRemoved = false
     @State private var isPlaying = false
-    @State private var playerFailed = false
-    @State private var hidesBar = false
-    @Environment(\.openURL) private var openURL
-    @Environment(\.dismiss) private var dismiss
+    @State private var report: ReportTarget?
+    @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     private let id: UUID
     private let api: APIClient
@@ -31,7 +29,7 @@ struct ClipDetailView: View {
                     Text("It was removed or is no longer public.").font(Theme.body)
                 }
             } else if let clip {
-                content(clip)
+                ClipStage(clip: clip, isPlaying: $isPlaying) {} details: { details(clip) }
             } else if let error {
                 ContentUnavailableView {
                     Text(error.title(for: "clips")).font(Theme.title)
@@ -48,11 +46,7 @@ struct ClipDetailView: View {
         .background(Theme.background)
         .navigationTitle(clip?.broadcasterName ?? "Clip")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(hidesBar && !isRemoved && clip != nil ? .hidden : .automatic, for: .navigationBar)
-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { hidesBar = $0 }
         .toolbar(.hidden, for: .tabBar)
-        // Another tab can cover this screen without closing it.
-        .onDisappear { isPlaying = false }
         .task(id: attempt) {
             error = nil
             do {
@@ -72,69 +66,6 @@ struct ClipDetailView: View {
         }
     }
 
-    /// The player sits above the scrolling details, so nothing can slide over it.
-    /// In landscape a back button beside the player replaces the navigation bar,
-    /// which would leave less than Twitch's minimum height on small phones.
-    private func content(_ clip: Clip) -> some View {
-        GeometryReader { area in
-            // Read here, not from state: a stale value could drop the player mid-rotation.
-            let isLandscape = area.size.width > area.size.height
-            let backWidth: CGFloat = isLandscape ? 56 : 0
-            let playerSize = TwitchPlayer.size(
-                fitting: CGSize(width: area.size.width - backWidth, height: area.size.height)
-            )
-            let layout = isLandscape
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
-                : AnyLayout(VStackLayout(spacing: 0))
-            layout {
-                if isLandscape { backButton.frame(width: backWidth) }
-                if isPlaying, !playerFailed, let playerSize {
-                    TwitchPlayer(clipID: clip.twitchClipId, onFailure: { playerFailed = true }, openURL: { openURL($0) })
-                        .frame(width: playerSize.width, height: playerSize.height)
-                } else {
-                    VStack(spacing: 0) { poster(clip, canPlay: playerSize != nil) }
-                        .frame(maxWidth: .infinity, maxHeight: isLandscape ? .infinity : nil)
-                }
-                if !isLandscape { details(clip) }
-            }
-        }
-    }
-
-    private var backButton: some View {
-        Button("Back", systemImage: "chevron.left") { dismiss() }
-            .labelStyle(.iconOnly)
-            .font(.title3)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-    }
-
-    @ViewBuilder private func poster(_ clip: Clip, canPlay: Bool) -> some View {
-        if canPlay {
-            Button {
-                playerFailed = false
-                isPlaying = true
-            } label: {
-                ClipThumbnail(clip: clip)
-                    .overlay {
-                        Image(systemName: "play.fill")
-                            .font(.title)
-                            .foregroundStyle(Theme.background)
-                            .frame(width: 64, height: 64)
-                            .background(Theme.action)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Play clip")
-        } else {
-            ClipThumbnail(clip: clip).accessibilityHidden(true)
-        }
-        if playerFailed {
-            notice("The Twitch player didn't load. Check your connection and try again.")
-        } else if !canPlay {
-            notice("Turn your phone sideways to play this clip here.")
-        }
-    }
-
     private func details(_ clip: Clip) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -142,30 +73,47 @@ struct ClipDetailView: View {
                     .font(Theme.title)
                     .foregroundStyle(Theme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(clip.viewsText) · \(clip.createdAt, format: .relative(presentation: .named))")
+                Text(clip.statsText)
                     .font(Theme.data)
                     .foregroundStyle(Theme.textTertiary)
                 Text("Clipped by \(clip.creatorName)")
                     .font(Theme.data)
                     .foregroundStyle(Theme.textTertiary)
-                Link(destination: clip.twitchClipUrl) {
-                    Text("Watch on Twitch")
-                        .font(Theme.title)
-                        .foregroundStyle(Theme.link)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .border(Theme.link)
+                if let submitter = clip.submittedBy {
+                    NavigationLink(value: UserRoute(username: submitter.username)) {
+                        Text("Submitted by \(submitter.displayName)")
+                            .font(Theme.body)
+                            .foregroundStyle(Theme.link)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
+                ClipActions(clip: Binding { self.clip ?? clip } set: { self.clip = $0 })
+                NavigationLink(value: CommentsRoute(clipID: clip.id)) {
+                    Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
+                }
+                .buttonStyle(.secondary)
+                Link("Watch on Twitch", destination: clip.twitchClipUrl).buttonStyle(.secondary)
                 collections(clip)
-                Link(destination: Website.report(clip: clip.id)) {
+                ClipExtras(clipID: clip.id, api: api)
+                Button {
+                    session.perform("report this clip", failure: "Couldn't open the report.") {
+                        report = ReportTarget(kind: .clip, id: clip.id)
+                    }
+                } label: {
                     Text("Report this clip")
                         .font(Theme.body)
                         .foregroundStyle(Theme.link)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .sheet(item: $report) { ReportSheet(target: $0) }
     }
 
     @ViewBuilder private func collections(_ clip: Clip) -> some View {
@@ -195,13 +143,5 @@ struct ClipDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-    }
-
-    private func notice(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.body)
-            .foregroundStyle(Theme.warning)
-            .padding([.horizontal, .top], 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

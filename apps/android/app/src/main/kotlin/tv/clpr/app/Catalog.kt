@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ClipCollection(val kind: Kind, val id: String, val title: String) {
     @Keep
-    enum class Kind { Creator, Category, Topic, Playlist }
+    enum class Kind { Creator, Category, Topic }
 }
 
 @Serializable
@@ -41,8 +41,24 @@ class Creator(
     val collection get() = ClipCollection(ClipCollection.Kind.Creator, broadcasterId, broadcasterName)
 }
 
-/** One place in the creator index. A creator can appear under several headings. */
-class CreatorListing(val heading: String, val creator: Creator)
+/**
+ * One place in the creator index. A creator can appear under several headings.
+ * [liveDetail] says who is watching a creator who is live.
+ */
+class CreatorListing(val heading: String, val creator: Creator, val liveDetail: String? = null)
+
+/** A creator who is on air. */
+@Serializable
+class LiveCreator(
+    val broadcasterId: String,
+    val userName: String?,
+    val userLogin: String?,
+    val streamTitle: String?,
+    val viewerCount: Int,
+)
+
+/** A playlist under its heading in Browse. */
+class PlaylistListing(val heading: String, val playlist: Playlist)
 
 /**
  * One day's ranking of clips. It says nothing about a video: the API doesn't
@@ -82,13 +98,14 @@ class Playlist(
     val title: String,
     val description: String?,
     val clipCount: Int,
+    val visibility: PlaylistVisibility?,
     val previewClips: List<Preview>?,
 ) {
     /** The API leaves most clip fields empty here, so this isn't a [Clip]. */
     @Serializable
     class Preview(val thumbnailUrl: String?, val isNsfw: Boolean)
 
-    val collection get() = ClipCollection(ClipCollection.Kind.Playlist, id, title)
+    val route get() = PlaylistRoute(id, title)
     val image get() = previewClips?.firstOrNull { !it.isNsfw && it.thumbnailUrl != null }?.thumbnailUrl
 }
 
@@ -123,9 +140,3 @@ class CountdownDetail(val data: CountdownEdition)
 
 @Serializable
 class PlaylistResponse(val data: List<Playlist>, val meta: PageMeta)
-
-@Serializable
-class PlaylistClips(val data: Contents, val meta: PageMeta) {
-    @Serializable
-    class Contents(val title: String, val clips: List<Clip>?)
-}

@@ -40,12 +40,31 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// A picture to tap. VoiceOver reads its title.
+struct IconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.title3)
+            .foregroundStyle(isEnabled ? Theme.link : Theme.textTertiary)
+            .frame(minWidth: 44, minHeight: 44)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(.rect)
+    }
+}
+
 extension ButtonStyle where Self == PrimaryButtonStyle {
     static var primary: Self { .init() }
 }
 
 extension ButtonStyle where Self == SecondaryButtonStyle {
     static var secondary: Self { .init() }
+}
+
+extension ButtonStyle where Self == IconButtonStyle {
+    static var icon: Self { .init() }
 }
 
 struct Avatar: View {
@@ -72,17 +91,21 @@ struct Avatar: View {
 struct Loaded<Value: Sendable, Content: View>: View {
     /// What is loading, in lowercase and plural: "settings".
     private let items: String
+    private let version: Int
     private let load: @Sendable () async throws -> Value
     private let content: (Binding<Value>) -> Content
     @State private var value: Value?
     @State private var error: APIError?
     @State private var attempt = 0
+    @State private var loadedVersion: Int?
 
+    /// Loads again, behind what it shows, when `version` changes.
     init(
-        _ items: String, load: @escaping @Sendable () async throws -> Value,
+        _ items: String, version: Int = 0, load: @escaping @Sendable () async throws -> Value,
         @ViewBuilder content: @escaping (Binding<Value>) -> Content
     ) {
         self.items = items
+        self.version = version
         self.load = load
         self.content = content
     }
@@ -106,15 +129,17 @@ struct Loaded<Value: Sendable, Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
-        .task(id: attempt) {
-            if value == nil { await reload() }
+        .task(id: [attempt, version]) {
+            if value == nil || version != loadedVersion { await reload() }
         }
     }
 
     private func reload() async {
+        let version = version
         error = nil
         do {
             value = try await load()
+            loadedVersion = version
         } catch is CancellationError {
         } catch {
             self.error = error as? APIError ?? .invalidResponse
@@ -135,6 +160,7 @@ struct NoticeView: View {
                 .padding(.vertical, 12)
                 .background(Theme.surface)
                 .border(notice.isProblem ? Theme.warning : Theme.border)
+                .accessibilityElement(children: .combine)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 64)
                 .onTapGesture { session.notice = nil }
@@ -145,5 +171,33 @@ struct NoticeView: View {
                     if session.notice?.id == notice.id { session.notice = nil }
                 }
         }
+    }
+}
+
+/// A text field in a form. The whole row takes taps, not only the line of text.
+struct FormField: View {
+    let title: String
+    @Binding var text: String
+    let limit: Int
+    /// Room for more than one line.
+    let isLong: Bool
+    @FocusState private var isFocused: Bool
+
+    init(_ title: String, text: Binding<String>, limit: Int, isLong: Bool = false) {
+        self.title = title
+        _text = text
+        self.limit = limit
+        self.isLong = isLong
+    }
+
+    var body: some View {
+        let field = TextField(title, text: $text, axis: isLong ? .vertical : .horizontal)
+        Group {
+            if isLong { field.lineLimit(2...6) } else { field.frame(minHeight: 32) }
+        }
+        .focused($isFocused)
+        .onChange(of: text) { if text.count > limit { text = String(text.prefix(limit)) } }
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
     }
 }

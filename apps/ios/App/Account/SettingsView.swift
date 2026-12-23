@@ -129,7 +129,7 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
-        toggle("Show karma on your profile", isOn: Binding { settings.showKarmaPublicly } set: { isOn in
+        toggle("Show uppies on your profile", isOn: Binding { settings.showKarmaPublicly } set: { isOn in
             var changed = settings
             changed.showKarmaPublicly = isOn
             change(data, to: changed)

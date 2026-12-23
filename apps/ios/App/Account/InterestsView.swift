@@ -35,7 +35,7 @@ struct InterestsSheet: View {
 private struct Choices: Sendable {
     let creators: [Creator]
     let topics: [Topic]
-    let tags: [TagChoice]
+    let tags: [ClipTag]
     let chosen: Interests?
 }
 
@@ -54,7 +54,7 @@ private struct InterestsChooser: View {
             }
             return Choices(
                 creators: Array(creators.prefix(18)), topics: try await api.featuredTopics(),
-                tags: try await api.popularTags(), chosen: isFirstTime ? nil : try await api.interests()
+                tags: Array(try await api.popularTags().filter(\.isChip).uniqueByLabel().prefix(24)), chosen: isFirstTime ? nil : try await api.interests()
             )
         } content: { choices in
             InterestsForm(api: api, choices: choices.wrappedValue, isFirstTime: isFirstTime, done: done)
@@ -93,7 +93,7 @@ private struct InterestsForm: View {
                     group("Who do you watch?", choices.creators.map { ($0.broadcasterId, $0.broadcasterName) }, $creators)
                 }
                 group("Topics", choices.topics.map { ($0.slug, $0.name) }, $topics)
-                group("Tags", choices.tags.map { ($0.id, $0.displayName ?? $0.name) }, $tags)
+                group("Tags", choices.tags.map { ($0.id.path, $0.label) }, $tags)
                 if let problem {
                     Text(problem).font(Theme.body).foregroundStyle(Theme.warning)
                 }

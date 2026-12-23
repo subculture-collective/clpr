@@ -24,7 +24,7 @@ final class SettingsUITests: XCTestCase {
         tap(app.tabBars.buttons["You"])
         tap(app.item("Settings"))
         tap(app.buttons["Only you"])
-        let karma = app.switches["Show karma on your profile"]
+        let karma = app.switches["Show uppies on your profile"]
         // The switch itself is at the end of the row.
         karma.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(karma.value as? String, "0")
@@ -109,19 +109,19 @@ final class SettingsUITests: XCTestCase {
             "rising": [], "new": []}}
             """),
             Stub("GET categories", 200, #"{"categories": [{"id": "00000000-0000-4000-8000-000000000031", "name": "Big plays", "slug": "big-plays"}]}"#),
-            Stub("GET tags", 200, #"{"tags": [{"id": "t1", "name": "english", "display_name": "English"}]}"#),
+            Stub("GET tags", 200, #"{"tags": [{"id": "00000000-0000-4000-8000-000000000041", "name": "funny", "slug": "funny", "display_name": "Funny"}]}"#),
             Stub("GET users/me/stats", 404, #"{"error": "user statistics not found"}"#),
             Stub("GET users/00000000-0000-4000-8000-000000000009/reputation", 200, """
             {"karma_points": 1200, "rank": "Member", "trust_score": 5, "engagement_score": 0, \
-            "badges": [{"name": "Early adopter", "description": "Joined early", "icon": "⭐"}]}
+            "badges": [{"id": "early", "name": "Early adopter", "description": "Joined early", "icon": "⭐"}]}
             """),
         ])
         tap(app.tabBars.buttons["You"])
         tap(app.buttons["Sign in with Twitch"])
         tap(app.buttons["Continue with Twitch"])
-        XCTAssertTrue(app.buttons["English"].waitForExistence(timeout: 20))
-        app.buttons["English"].tap()
-        XCTAssertTrue(app.buttons["English"].isSelected)
+        XCTAssertTrue(app.buttons["Funny"].waitForExistence(timeout: 20))
+        app.buttons["Funny"].tap()
+        XCTAssertTrue(app.buttons["Funny"].isSelected)
         capture("interests")
         try audit(app)
         app.buttons["Skip for now"].tap()

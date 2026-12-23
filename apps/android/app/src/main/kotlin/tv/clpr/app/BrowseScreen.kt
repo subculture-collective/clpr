@@ -1,6 +1,6 @@
 package tv.clpr.app
 
-import android.icu.text.NumberFormat
+import java.text.NumberFormat
 import androidx.annotation.Keep
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -10,20 +10,26 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Keep
-enum class BrowseSection(val title: String, val summary: String) {
-    Countdowns("Daily countdowns", "The clips that drew views fastest each day."),
-    Playlists("Playlists", "Sets of clips to watch in order."),
-    Creators("Creators", "Who is trending, who is climbing and who just showed up."),
-    Categories("Categories", "Clips by the game or category being streamed."),
-    Topics("Topics", "Clips by what they're about, whatever the category."),
+enum class BrowseSection(val group: String, val title: String, val summary: String) {
+    Countdowns("Watch", "Daily countdowns", "The clips that drew views fastest each day."),
+    Playlists("Watch", "Playlists", "Sets of clips to watch in order."),
+    Collections("Watch", "Collections", "Clips put together around creators, topics and moments."),
+    Creators("Find", "Creators", "Who is trending, who is live and who just showed up."),
+    Categories("Find", "Categories", "Clips by the game or category being streamed."),
+    Tags("Find", "Tags", "What is trending, what is popular and every group of tags."),
+    Topics("Find", "Topics", "Clips by what they're about, whatever the category."),
+    Leaderboards("Rankings", "Leaderboards", "Who leads in uppies, engagement and creators."),
 }
 
 @Composable
 fun BrowseScreen(onOpen: (BrowseSection) -> Unit) = Screen("Browse") { modifier ->
     Column(modifier.verticalScroll(rememberScrollState())) {
-        BrowseSection.entries.forEach { section ->
-            LinkRow(section.title, section.summary) { onOpen(section) }
-            HorizontalDivider(color = Theme.border)
+        BrowseSection.entries.groupBy { it.group }.forEach { (group, sections) ->
+            ListHeading(group)
+            sections.forEach { section ->
+                LinkRow(section.title, section.summary) { onOpen(section) }
+                HorizontalDivider(color = Theme.border)
+            }
         }
     }
 }
@@ -34,7 +40,7 @@ fun SectionScreen(
     section: BrowseSection,
     api: ApiClient,
     onBack: () -> Unit,
-    onOpen: (ClipCollection) -> Unit,
+    onOpen: (Any) -> Unit,
     onOpenCountdown: (CountdownEdition) -> Unit,
 ) = Screen(section.title, onBack) { modifier ->
     when (section) {
@@ -52,15 +58,18 @@ fun SectionScreen(
             ) { onOpenCountdown(edition) }
         }
         BrowseSection.Playlists -> PagedList(
-            viewModel { PagedListModel(Playlist::id) { page: Int? -> api.playlists(page ?: 1) } },
+            viewModel { PagedListModel({ it.playlist.id }) { page: Int? -> api.playlistListings(page ?: 1) } },
             ListCopy("playlists", "No playlists yet", "Pull down to check again."), modifier,
-        ) { _, playlist ->
+            heading = PlaylistListing::heading,
+        ) { _, listing ->
+            val playlist = listing.playlist
             LinkRow(
                 playlist.title,
                 listOfNotNull(count(playlist.clipCount, "clip"), playlist.description).joinToString(" · "),
                 image = RowImage(playlist.image),
-            ) { onOpen(playlist.collection) }
+            ) { onOpen(playlist.route) }
         }
+        BrowseSection.Collections -> CollectionsList(api, modifier, onOpen)
         BrowseSection.Creators -> PagedList(
             viewModel { PagedListModel({ "${it.heading}/${it.creator.broadcasterId}" }) { _: Int? -> Page(api.creators(), null) } },
             ListCopy("creators", "No creators to rank yet", "Pull down to check again."), modifier,
@@ -69,7 +78,8 @@ fun SectionScreen(
             val creator = listing.creator
             LinkRow(
                 creator.broadcasterName,
-                listOfNotNull(count(creator.totalClips, "clip"), creator.twitchCategoryName).joinToString(" · "),
+                listing.liveDetail
+                    ?: listOfNotNull(count(creator.totalClips, "clip"), creator.twitchCategoryName).joinToString(" · "),
                 image = RowImage(creator.latestClipThumbnail),
             ) { onOpen(creator.collection) }
         }
@@ -79,6 +89,8 @@ fun SectionScreen(
         ) { _, category ->
             LinkRow(category.name, count(category.recentClipCount, "recent clip")) { onOpen(category.collection) }
         }
+        BrowseSection.Tags -> TagDirectory(api, modifier, onOpen)
+        BrowseSection.Leaderboards -> Leaderboards(api, modifier, onOpen)
         BrowseSection.Topics -> PagedList(
             viewModel { PagedListModel(Topic::id) { _: Int? -> Page(api.topics(), null) } },
             ListCopy("topics", "No topics yet", "Pull down to check again."), modifier,
@@ -107,5 +119,5 @@ fun CountdownScreen(title: String, day: String, series: String, api: ApiClient, 
         }
     }
 
-private fun count(number: Int, noun: String) =
-    "${NumberFormat.getInstance().format(number)} $noun${if (number == 1) "" else "s"}"
+fun count(number: Number, noun: String) =
+    "${NumberFormat.getInstance().format(number)} $noun${if (number.toLong() == 1L) "" else "s"}"

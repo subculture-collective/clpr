@@ -2,6 +2,7 @@ package tv.clpr.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -24,8 +25,15 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     var generation by mutableIntStateOf(0)
         private set
     var prompt by mutableStateOf<Prompt?>(null)
+    /** Unread notifications, for the badge. */
+    var unread by mutableIntStateOf(0)
     var notice by mutableStateOf<Notice?>(null)
 
+    /** A clip to choose a playlist for. The app then shows the playlists. */
+    var clipToAdd by mutableStateOf<Clip?>(null)
+
+    /** Counts the changes to each part of the library, so its screens know when to load again. */
+    private val changes = mutableStateMapOf<LibraryPart, Int>()
     /** Set after a sign-in by someone who hasn't said what they want to see. */
     var offersInterests by mutableStateOf(false)
     val isSignedIn get() = account != null
@@ -50,6 +58,17 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
                 if (!isSignedIn) return@launch
                 account = found
                 api.credentials.remember(found)
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    fun refreshUnread() {
+        if (!isSignedIn) return
+        scope.launch {
+            try {
+                val found = api.unreadNotifications()
+                if (isSignedIn) unread = found
             } catch (_: ApiError) {
             }
         }
@@ -121,6 +140,22 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         }
     }
 
+    /** Sends something that nobody needs to hear about if it fails. */
+    fun send(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    fun changes(part: LibraryPart) = changes[part] ?: 0
+
+    fun changed(part: LibraryPart) {
+        changes[part] = changes(part) + 1
+    }
+
     fun show(text: String, isProblem: Boolean = false) {
         notice = Notice(text, isProblem)
     }
@@ -134,6 +169,8 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         account = null
         prompt = null
         offersInterests = false
+        clipToAdd = null
+        unread = 0
         generation++
     }
 }

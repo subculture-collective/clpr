@@ -1,40 +1,60 @@
 package tv.clpr.app
 
+import android.content.Context
+import android.content.Intent
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -73,13 +93,102 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolea
     ) { Text(text, color = color, style = Theme.title) }
 }
 
-/** Asks before something that is hard to undo. */
+/** A picture to tap, named [label] for people who can't see it. */
 @Composable
-fun ConfirmDialog(title: String, detail: String?, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ActionButton(
+    label: String, @DrawableRes icon: Int, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit,
+) {
+    IconButton(onClick, modifier, enabled) {
+        Icon(painterResource(icon), label, tint = if (enabled) Theme.link else Theme.textTertiary)
+    }
+}
+
+/** Widens a row of [ActionButton]s by the space inside them, so their pictures line up with the text around it. */
+fun Modifier.intoMargins() = layout { measurable, constraints ->
+    val space = 12.dp.roundToPx()
+    val width = constraints.maxWidth + 2 * space
+    val row = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
+    layout(constraints.maxWidth, row.height) { row.place(-space, 0) }
+}
+
+/** A button with three dots that opens [items]. */
+@Composable
+fun OverflowMenu(label: String, tint: Color = Theme.textPrimary, items: @Composable (close: () -> Unit) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ isOpen = true }) { Icon(painterResource(R.drawable.ic_more), label, tint = tint) }
+        DropdownMenu(isOpen, { isOpen = false }, containerColor = Theme.surface) { items { isOpen = false } }
+    }
+}
+
+@Composable
+fun MenuItem(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(title, style = Theme.body) }, onClick = onClick, modifier = modifier)
+}
+
+/** A row that opens on a tap and shows [menu] when held. [label] is all that screen readers say. */
+@Composable
+fun MenuRow(
+    label: String,
+    menu: (@Composable (close: () -> Unit) -> Unit)?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    val hold = if (menu == null) null else ({ isOpen = true })
+    Box {
+        Box(
+            Modifier.fillMaxWidth()
+                .combinedClickable(onLongClickLabel = hold?.let { "More options" }, onLongClick = hold, onClick = onClick)
+                .then(modifier).clearAndSetSemantics { contentDescription = label },
+            content = content,
+        )
+        if (menu != null) {
+            DropdownMenu(isOpen, { isOpen = false }, containerColor = Theme.surface) { menu { isOpen = false } }
+        }
+    }
+}
+
+/** A few choices side by side, under the title. */
+@Composable
+fun <Choice> SegmentPicker(choices: List<Choice>, chosen: Choice, name: (Choice) -> String, onChoose: (Choice) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
+        choices.forEach { choice ->
+            SegmentedButton(choice == chosen, { onChoose(choice) }, RectangleShape, icon = {}) {
+                Text(name(choice), style = Theme.body)
+            }
+        }
+    }
+}
+
+/** A text box that takes at most [limit] characters. */
+@Composable
+fun FormField(
+    title: String,
+    value: String,
+    onChange: (String) -> Unit,
+    limit: Int,
+    modifier: Modifier = Modifier,
+    isLong: Boolean = false,
+    keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+) {
+    OutlinedTextField(
+        value, { onChange(it.take(limit)) }, modifier.fillMaxWidth(), textStyle = Theme.body,
+        label = { Text(title, style = Theme.body) }, keyboardOptions = keyboard, singleLine = !isLong,
+        minLines = if (isLong) 3 else 1, maxLines = if (isLong) 8 else 1, shape = RectangleShape,
+    )
+}
+
+/** Asks before something that is hard to undo, or that needs an explanation first. */
+@Composable
+fun ConfirmDialog(
+    title: String, detail: String?, confirm: String, onDismiss: () -> Unit, isHarmful: Boolean = true, onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton({ onDismiss(); onConfirm() }) { Text(confirm, color = Theme.warning, style = Theme.title) }
+            TextButton({ onDismiss(); onConfirm() }) { Text(confirm, color = if (isHarmful) Theme.warning else Theme.link, style = Theme.title) }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Theme.link, style = Theme.title) } },
         title = { Text(title, style = Theme.title) },
@@ -99,9 +208,9 @@ fun Avatar(url: String?, name: String, size: Dp = 40.dp) {
     }
 }
 
-/** Loads one thing. Screens that edit it change [value]. */
-class LoadedModel<T : Any>(private val fetch: suspend () -> T) : ViewModel() {
-    var value by mutableStateOf<T?>(null)
+/** Loads one thing, unless it starts with [initial]. Screens that edit it change [value]. */
+class LoadedModel<T : Any>(initial: T? = null, private val fetch: suspend () -> T) : ViewModel() {
+    var value by mutableStateOf(initial)
     var error by mutableStateOf<ApiError?>(null)
         private set
     var isRefreshing by mutableStateOf(false)
@@ -109,13 +218,14 @@ class LoadedModel<T : Any>(private val fetch: suspend () -> T) : ViewModel() {
     private var job: Job? = null
 
     init {
-        reload()
+        if (initial == null) reload()
     }
 
-    fun reload() {
+    /** A quiet reload doesn't show that it is running. */
+    fun reload(isQuiet: Boolean = false) {
         job?.cancel()
         error = null
-        isRefreshing = value != null
+        isRefreshing = value != null && !isQuiet
         job = viewModelScope.launch {
             try {
                 value = fetch()
@@ -137,11 +247,29 @@ fun <T : Any> Loaded(
     val error = model.error
     Box(modifier.fillMaxSize().background(Theme.background)) {
         when {
-            value != null -> PullToRefreshBox(model.isRefreshing, model::reload, Modifier.fillMaxSize()) { content(value) }
+            value != null -> PullToRefreshBox(model.isRefreshing, { model.reload() }, Modifier.fillMaxSize()) { content(value) }
             error == null -> Loading("Loading $items", Modifier.align(Alignment.Center))
-            else -> Message(error.title(items), error.advice) { if (!error.isMissing) RetryButton(model::reload) }
+            else -> Message(error.title(items), error.advice) { if (!error.isMissing) RetryButton { model.reload() } }
         }
     }
+}
+
+/** Calls [reload] when [part] of the library has changed since this screen last showed it. */
+@Composable
+fun ReloadAfterChanges(part: LibraryPart, reload: () -> Unit) {
+    val version = LocalSession.current.changes(part)
+    var seen by rememberSaveable { mutableIntStateOf(version) }
+    LaunchedEffect(version) {
+        if (version == seen) return@LaunchedEffect
+        seen = version
+        reload()
+    }
+}
+
+/** Opens Android's own choice of apps to send [link] with. */
+fun Context.share(link: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+    startActivity(Intent.createChooser(send, null))
 }
 
 /** Shows the session's short messages and reads them out. */

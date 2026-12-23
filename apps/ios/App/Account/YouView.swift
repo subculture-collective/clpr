@@ -8,12 +8,31 @@ struct YouView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let account = session.account { header(account) } else { invitation }
+                    if let account = session.account {
+                        NavigationLink(value: UserRoute(username: account.username)) { header(account) }
+                            .buttonStyle(.plain)
+                    } else {
+                        invitation
+                    }
                     separator
+                    if session.isSignedIn {
+                        NavigationLink(value: PeopleRoute.notifications) {
+                            LinkRow(title: "Notifications", detail: session.unread > 0 ? "\(session.unread) unread" : nil)
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     SubmissionLinks()
                     SettingsLinks()
                     separator
-                    NavigationLink { HelpView() } label: {
+                    if session.isSignedIn {
+                        NavigationLink(value: PeopleRoute.blocked) {
+                            LinkRow(title: "Blocked users", detail: nil)
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
+                    NavigationLink { HelpView(api: session.api) } label: {
                         LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")
                     }
                     .buttonStyle(.plain)
@@ -44,11 +63,13 @@ struct YouView: View {
                 Text(account.displayName).font(Theme.title).foregroundStyle(Theme.textPrimary)
                 Text("@\(account.username)").font(Theme.data).foregroundStyle(Theme.textTertiary)
                 if let karma = account.karmaPoints {
-                    Text("\(karma.formatted()) karma").font(Theme.data).foregroundStyle(Theme.textTertiary)
+                    Text("\(karma.formatted()) uppies").font(Theme.data).foregroundStyle(Theme.textTertiary)
                 }
             }
         }
         .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 

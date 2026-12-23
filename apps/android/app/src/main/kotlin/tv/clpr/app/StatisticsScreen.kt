@@ -40,7 +40,7 @@ fun StatisticsScreen(api: ApiClient, onBack: () -> Unit) = Screen("Your statisti
             SectionTitle("Reputation")
             Numbers(
                 "Rank" to reputation.rank,
-                "Karma" to number(reputation.karmaPoints),
+                "Uppies" to number(reputation.karmaPoints),
                 "Trust score" to number(reputation.trustScore),
                 "Engagement" to number(reputation.engagementScore),
             )
@@ -72,7 +72,7 @@ fun StatisticsScreen(api: ApiClient, onBack: () -> Unit) = Screen("Your statisti
                     "Clips saved" to number(statistics.clipsFavorited),
                     "Searches" to number(statistics.searchesPerformed),
                     "Days active" to number(statistics.daysActive),
-                    "Karma earned" to number(statistics.totalKarmaEarned),
+                    "Uppies earned" to number(statistics.totalKarmaEarned),
                     "Last active" to (statistics.lastActiveAt?.let {
                         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it.toEpochMilliseconds()))
                     } ?: "Never"),

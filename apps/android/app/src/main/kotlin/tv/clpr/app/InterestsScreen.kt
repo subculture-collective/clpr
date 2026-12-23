@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 private class Choices(
     val creators: List<Creator>,
     val topics: List<Topic>,
-    val tags: List<TagChoice>,
+    val tags: List<ClipTag>,
     val chosen: Interests?,
 )
 
@@ -58,7 +58,7 @@ fun InterestsChooser(api: ApiClient, isFirstTime: Boolean, modifier: Modifier = 
             Choices(
                 if (isFirstTime) api.creators().map { it.creator }.distinctBy { it.broadcasterId }.take(18) else emptyList(),
                 api.featuredTopics(),
-                api.popularTags(),
+                api.popularTags().filter { it.isChip && it.id != null }.uniqueByLabel().take(24),
                 if (isFirstTime) null else api.interests(),
             )
         }
@@ -92,7 +92,7 @@ private fun Form(api: ApiClient, choices: Choices, isFirstTime: Boolean, onDone:
             }
         }
         Group("Topics", choices.topics.map { it.slug to it.name }, topics) { topics = it }
-        Group("Tags", choices.tags.map { it.id to (it.displayName ?: it.name) }, tags) { tags = it }
+        Group("Tags", choices.tags.map { it.id.orEmpty() to it.label }, tags) { tags = it }
         problem?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Theme.warning, style = Theme.body)
         }

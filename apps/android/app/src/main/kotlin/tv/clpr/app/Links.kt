@@ -9,6 +9,5 @@ private val sharedLink =
  */
 fun routeFor(link: String): Any? {
     val (kind, id) = sharedLink.matchEntire(link)?.destructured ?: return null
-    // The list replaces this title with the playlist's own once it loads.
-    return if (kind == "playlists") ClipCollection(ClipCollection.Kind.Playlist, id, "Playlist") else ClipRoute(id)
+    return if (kind == "playlists") PlaylistRoute(id, "Playlist") else ClipRoute(id)
 }

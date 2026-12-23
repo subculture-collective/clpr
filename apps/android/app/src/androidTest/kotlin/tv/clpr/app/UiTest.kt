@@ -1,6 +1,8 @@
 package tv.clpr.app
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
@@ -31,6 +33,13 @@ import org.junit.Rule
 abstract class UiTest {
     @get:Rule
     val rule = createComposeRule()
+
+    /** The first tab's choice and saved searches stay on the device; one test must not pass them to the next. */
+    @Before
+    fun forgetWhatTheDeviceKept() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+    }
 
     /** Contrast is only checked with screenshots, which are off by default. */
     @Before
@@ -64,6 +73,12 @@ abstract class UiTest {
         rule.onNode(matcher and hasClickAction()).performClick()
     }
 
+    /** Taps the button at the end of a form, which the keyboard may have pushed out of sight. */
+    protected fun submit(title: String) {
+        rule.onNode(hasText(title) and hasClickAction()).performScrollTo()
+        tap(hasText(title))
+    }
+
     protected fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()
 
     /** Opens the row whose spoken label starts with [title]. */
@@ -83,6 +98,8 @@ abstract class UiTest {
     protected fun shot(name: String) {
         rule.waitForIdle()
         val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        // The display shows a frame a little after Compose is done with it.
+        SystemClock.sleep(400)
         val picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         File(folder).mkdirs()
         File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -8,7 +8,7 @@ struct SubmitView: View {
     @Environment(Session.self) private var session
     @State private var model: SubmitModel
     @State private var tagText = ""
-    @State private var suggestions: [TagSuggestion] = []
+    @State private var suggestions: [ClipTag] = []
     @State private var pickedItem: PhotosPickerItem?
     @State private var asksToClear = false
 
@@ -247,7 +247,7 @@ struct SubmitView: View {
         suggestions = []
         guard let text = tagText.nonBlank else { return }
         do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-        suggestions = (try? await model.api.tags(matching: text)) ?? []
+        suggestions = (try? await model.api.tags(matching: text, limit: 5)) ?? []
     }
 }
 

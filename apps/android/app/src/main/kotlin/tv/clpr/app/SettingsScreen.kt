@@ -25,8 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
@@ -170,7 +168,7 @@ private fun Privacy(privacy: PrivacySettings, onChange: (PrivacySettings) -> Uni
             }
         }
     }
-    SwitchRow("Show karma on your profile", privacy.showKarmaPublicly) { onChange(privacy.copy(showKarmaPublicly = it)) }
+    SwitchRow("Show uppies on your profile", privacy.showKarmaPublicly) { onChange(privacy.copy(showKarmaPublicly = it)) }
 }
 
 @Composable
@@ -194,7 +192,9 @@ private fun Countdowns(controls: CountdownControls, onExclude: (Boolean) -> Unit
         Column(Modifier.padding(16.dp, 8.dp)) { WebButton("Set up on clpr.tv", "https://clpr.tv/settings") }
     }
     if (asksToStop) {
-        ConfirmDialog("Stop featuring your clips?", null, "Stop featuring", { asksToStop = false }, onStopFeaturing)
+        ConfirmDialog(
+            "Stop featuring your clips?", null, "Stop featuring", { asksToStop = false }, onConfirm = onStopFeaturing,
+        )
     }
 }
 
@@ -209,11 +209,6 @@ private fun SwitchRow(title: String, isOn: Boolean, enabled: Boolean = true, onC
         Switch(isOn, onCheckedChange = null, enabled = enabled)
     }
 }
-
-@Composable
-fun SectionTitle(text: String) = Text(
-    text, Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title,
-)
 
 @Composable
 private fun Paragraph(text: String) =

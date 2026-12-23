@@ -64,7 +64,7 @@ class SettingsUiTest : UiTest() {
         )
         openSettings()
         press("Only you")
-        rule.onNode(hasText("Show karma on your profile")).performScrollTo().performClick()
+        rule.onNode(hasText("Show uppies on your profile")).performScrollTo().performClick()
         waitFor(hasText("Leave my clips out"))
         checkAccessibility()
         shot("settings")
@@ -135,10 +135,10 @@ class SettingsUiTest : UiTest() {
                 Stub(
                     "GET users/00000000-0000-4000-8000-000000000009/reputation", 200,
                     """{"karma_points": 1200, "rank": "Member", "trust_score": 5, "engagement_score": 0,
-                    "badges": [{"name": "Early adopter", "description": "Joined early", "icon": "⭐"}]}""",
+                    "badges": [{"id": "early", "name": "Early adopter", "description": "Joined early", "icon": "⭐"}]}""",
                 ),
                 Stub("GET categories", 200, """{"categories": [{"id": "1", "name": "Big plays", "slug": "big-plays"}]}"""),
-                Stub("GET tags", 200, """{"tags": [{"id": "t1", "name": "Language: English", "display_name": "English"}]}"""),
+                Stub("GET tags", 200, """{"tags": [{"id": "00000000-0000-4000-8000-000000000041", "name": "funny", "slug": "funny", "display_name": "Funny"}]}"""),
                 Stub(
                     "GET recommendations/preferences", 200,
                     """{"preferred_topics": ["big-plays"], "preferred_tags": [], "onboarding_completed": true}""",
@@ -156,14 +156,14 @@ class SettingsUiTest : UiTest() {
         rule.onNode(hasContentDescription("Back")).performClick()
         openRow("Settings")
         openRow("Your interests")
-        press("English")
+        press("Funny")
         checkAccessibility()
         shot("interests")
         press("Save")
         waitFor(hasText("Who can see your profile"))
         assertTrue(
             api.sent.toString(),
-            "PUT recommendations/preferences {\"preferred_topics\":[\"big-plays\"],\"preferred_tags\":[\"t1\"]}" in api.sent,
+            "PUT recommendations/preferences {\"preferred_topics\":[\"big-plays\"],\"preferred_tags\":[\"00000000-0000-4000-8000-000000000041\"]}" in api.sent,
         )
     }
 

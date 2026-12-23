@@ -8,6 +8,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
@@ -16,35 +20,53 @@ import androidx.compose.ui.unit.dp
 
 /** Pages of clpr.tv that the app opens in the browser. */
 object Website {
-    const val CONTACT = "https://clpr.tv/contact"
+    const val ABOUT = "https://clpr.tv/about"
+    const val COPYRIGHT = "https://clpr.tv/legal/dmca"
+    const val GUIDES = "https://clpr.tv/docs"
     const val PRIVACY = "https://clpr.tv/privacy"
+    const val RULES = "https://clpr.tv/community-rules"
     const val TERMS = "https://clpr.tv/terms"
 
-    /** The contact form, filled in to report a clip. It needs no account. */
-    fun report(clipId: String) = "$CONTACT?clip=$clipId"
+    fun clip(id: String) = "https://clpr.tv/clip/$id"
+    fun playlist(id: String) = "https://clpr.tv/playlists/$id"
+    fun comment(id: String, clipId: String) = "https://clpr.tv/clip/$clipId#comment-$id"
+    fun user(username: String) = "https://clpr.tv/user/$username"
 }
 
 @Composable
 fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifier ->
+    var isWriting by rememberSaveable { mutableStateOf(false) }
+    if (isWriting) ContactForm { isWriting = false }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Contact us")
-        Paragraph("Send a question or a problem from our website. To report a clip, open it and tap Report this clip.")
-        WebButton("Open the contact form", Website.CONTACT)
+        Paragraph(
+            "Send us a question, an idea or a problem. To report a clip, open it and tap Report this clip. " +
+                "To report or block someone, use the menu on their profile or comment.",
+        )
+        SecondaryButton("Write to us") { isWriting = true }
+        Heading("About clpr", Modifier.padding(top = 12.dp))
+        Paragraph("These open in your browser.")
+        WebButton("What clpr is", Website.ABOUT)
+        WebButton("Guides", Website.GUIDES)
+        WebButton("Community rules", Website.RULES)
+        WebButton("Terms of service", Website.TERMS)
+        WebButton("Copyright claims", Website.COPYRIGHT)
         // Keep this in step with the website's privacy page and the iOS app.
         Heading("What this app sends", Modifier.padding(top = 12.dp))
         Paragraph("There are no analytics or ads in this app, and you can watch without an account.")
         Paragraph(
             "clpr.tv receives your IP address and device type with each request. It stores the words you search for, " +
-                "linked to your account while you're signed in.",
+                "linked to your account while you're signed in. Saved searches stay on this device.",
         )
         Paragraph(
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +
-                "your account, like votes, comments, saved clips and your settings. The app keeps your sign-in encrypted on this " +
-                "device, outside backups.",
+                "your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved " +
+                "clips, your settings and the clips you watch. The app keeps your sign-in encrypted on this device, outside backups.",
         )
+        Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
         Paragraph(
             "If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The " +
                 "app reads only that video from your device, and keeps an unfinished link submission on it.",

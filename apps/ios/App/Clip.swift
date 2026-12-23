@@ -14,11 +14,22 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let thumbnailUrl: URL?
     let duration: Double?
     let viewCount: Int
-    let voteScore: Int
+    var voteScore: Int
     let createdAt: Date
     let isNsfw: Bool
     /// A transcript excerpt, on search results only. U+E000 and U+E001 surround each match.
     let transcriptSnippet: String?
+    var commentCount: Int?
+    /// 1 or -1 when the person signed in has voted.
+    var userVote: Int?
+    var isFavorited: Bool?
+    /// Who added it to clpr, on a clip's own page only.
+    var submittedBy: Submitter?
+
+    struct Submitter: Decodable, Sendable, Hashable {
+        let username: String
+        let displayName: String
+    }
 }
 
 typealias ClipPage = Page<Clip, Int>
@@ -27,14 +38,6 @@ struct ClipResponse: Decodable {
     struct Meta: Decodable { let hasNext: Bool }
 
     let data: [Clip]
-    let meta: Meta
-}
-
-struct ClipSearchResponse: Decodable {
-    struct Results: Decodable { let clips: [Clip] }
-    struct Meta: Decodable { let totalPages: Int }
-
-    let results: Results
     let meta: Meta
 }
 

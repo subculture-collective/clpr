@@ -33,6 +33,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         let environment = ProcessInfo.processInfo.environment
         guard let text = environment["CLPR_STUB_RESPONSES"] else { return nil }
         install(try! JSONDecoder().decode([Response].self, from: Data(text.utf8)), in: configuration)
+        // Each test starts with untouched settings, unless it relaunches to check what was kept.
+        if environment["CLPR_STUB_KEEP_SETTINGS"] == nil, let app = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: app)
+        }
         guard let account = environment["CLPR_STUB_ACCOUNT"] else { return MemoryStore() }
         return MemoryStore(SavedSession(
             accessToken: "access", refreshToken: "refresh", expiresAt: .distantFuture,
