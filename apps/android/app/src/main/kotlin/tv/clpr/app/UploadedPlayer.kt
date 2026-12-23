@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
  * Plays a clip that was uploaded to clpr. Unlike Twitch's player it has no smallest size,
  * goes on where the person stopped, and shows the clip's captions.
  */
-@OptIn(UnstableApi::class) // For the subtitle button.
+@OptIn(UnstableApi::class) // For the choice of buttons.
 @Composable
 fun UploadedPlayer(clip: Clip, onFailure: () -> Unit, onEnd: () -> Unit, modifier: Modifier = Modifier) {
     val session = LocalSession.current
@@ -65,7 +65,15 @@ fun UploadedPlayer(clip: Clip, onFailure: () -> Unit, onEnd: () -> Unit, modifie
     }
     LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
     AndroidView(
-        { PlayerView(it).apply { this.player = player; setShowSubtitleButton(true) } }, modifier, onRelease = { it.player = null },
+        {
+            PlayerView(it).apply {
+                this.player = player
+                setShowSubtitleButton(true)
+                setShowPreviousButton(false)
+                setShowNextButton(false)
+            }
+        },
+        modifier, onRelease = { it.player = null },
     )
 }
 

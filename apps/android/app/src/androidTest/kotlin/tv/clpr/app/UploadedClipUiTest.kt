@@ -4,9 +4,10 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import org.junit.Assert.assertEquals
 import org.junit.Test
+
+private const val CLIP = "00000000-0000-4000-8000-000000000001"
 
 /** Clips that Twitch's player can't show. */
 class UploadedClipUiTest : UiTest() {

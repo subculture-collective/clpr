@@ -17,6 +17,21 @@ data class InboxItem(
     val createdAt: Instant,
     val sourceDisplayName: String?,
 ) {
+    val icon get() = when (type) {
+        "reply", "clip_comment" -> R.drawable.ic_comment
+        "mention" -> R.drawable.ic_mention
+        "vote_milestone", "clip_view_threshold", "clip_vote_threshold" -> R.drawable.ic_trending
+        "badge_earned" -> R.drawable.ic_award
+        "rank_up" -> R.drawable.ic_rank_up
+        "favorited_clip_comment" -> R.drawable.ic_star
+        "content_removed" -> R.drawable.ic_delete
+        "warning" -> R.drawable.ic_warning
+        "ban" -> R.drawable.ic_ban
+        "submission_approved" -> R.drawable.ic_approved
+        "submission_rejected" -> R.drawable.ic_rejected
+        else -> R.drawable.ic_bell
+    }
+
     /** Where tapping it leads. [ownUsername] is who it was sent to. */
     fun destination(ownUsername: String): Destination? {
         val link = link ?: return null
