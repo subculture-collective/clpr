@@ -157,6 +157,30 @@ struct ClipCollectionView: View {
     }
 }
 
+/// Where a clip or a creator has placed in a daily countdown. Shows nothing until one has.
+struct CountdownFeatures: View {
+    let features: [CountdownFeature]
+
+    var body: some View {
+        if !features.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Featured in countdown")
+                    .font(Theme.title)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(features.prefix(3), id: \.self) { feature in
+                    NavigationLink(value: feature.edition) { Text(feature.title).barControl() }
+                        .buttonStyle(.plain)
+                }
+                if features.count > 3 {
+                    Text("and \(features.count - 3) more").font(Theme.body).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// Counts down from the lowest rank to number 1. Ranks have gaps where a clip is gone.
 struct CountdownView: View {
     let edition: CountdownEdition

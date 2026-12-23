@@ -127,6 +127,12 @@ struct APIClient: Sendable {
         return found.data
     }
 
+    /// `query` names a clip_id or a broadcaster_id.
+    func countdownFeatures(_ query: [String: String]) async throws -> [CountdownFeature] {
+        let found: ListEnvelope<CountdownFeature> = try await get("countdowns/featured", query: query)
+        return found.data ?? []
+    }
+
     /// The countdown's clips in the order they're counted down. A countdown names them without
     /// enough to play one, so each is asked for. Removed ones are left out.
     func countdownClips(_ edition: CountdownEdition) async throws -> [Clip] {

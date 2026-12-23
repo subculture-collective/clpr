@@ -17,7 +17,8 @@ class Stub(val route: String?, val status: Int, val body: String)
 /**
  * Answers requests from [stubs]: first those for the request's route, otherwise those
  * without one. Both are used in order, and the last one that fits repeats. Status 0 means
- * no connection.
+ * no connection. Every row of a list asks for its clip's tags, so without a route of its
+ * own that request gets none and isn't recorded.
  */
 class StubApi(stubs: List<Stub>, account: Account? = null) {
     constructor(vararg responses: Pair<Int, String>) : this(responses.map { (status, body) -> Stub(null, status, body) })
@@ -33,6 +34,9 @@ class StubApi(stubs: List<Stub>, account: Account? = null) {
         OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val route = "${request.method} ${request.url.encodedPath.removePrefix("/api/v1/")}"
+            if (rowTags.matches(route) && synchronized(left) { left.none { it.route == route } }) {
+                return@addInterceptor answer(request, 200, """{"tags": []}""")
+            }
             requests += request.url
             sent += listOf(route, request.text()).filter(String::isNotEmpty).joinToString(" ")
             tokens += request.header("Authorization")
@@ -42,12 +46,16 @@ class StubApi(stubs: List<Stub>, account: Account? = null) {
                 fitting.firstOrNull()?.also { if (fitting.size > 1) left -= it }
             } ?: Stub(route, 404, """{"error": "No stub for $route"}""")
             if (stub.status == 0) throw IOException("no connection")
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(stub.status).message("").body(stub.body.toResponseBody()).build()
+            answer(request, stub.status, stub.body)
         }.build(),
         "https://clpr.test/api/v1".toHttpUrl(),
         Credentials(MemoryStore(account?.let { SavedSession("access", "refresh", Long.MAX_VALUE, it) })),
     )
+
+    private val rowTags get() = Regex("GET clips/[^/]+/tags")
+
+    private fun answer(request: Request, status: Int, body: String) = Response.Builder().request(request)
+        .protocol(Protocol.HTTP_1_1).code(status).message("").body(body.toResponseBody()).build()
 
     private fun Request.text() = body?.let { Buffer().apply(it::writeTo).readUtf8() }.orEmpty()
 }

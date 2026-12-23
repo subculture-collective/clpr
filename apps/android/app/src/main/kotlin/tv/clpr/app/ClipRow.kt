@@ -8,6 +8,8 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,25 +20,51 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun ClipRow(clip: Clip, rank: Int?, onClick: () -> Unit) {
-    MenuRow(clip.spokenLabel(rank), { ClipMenu(clip, it) }, onClick) {
-        Column(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) { Contents(clip, rank) }
+fun ClipRow(clip: Clip, rank: Int?, hasActions: Boolean = true, onClick: () -> Unit) {
+    val session = LocalSession.current
+    val shown = session.current(clip)
+    val tags by produceState(emptyList<String>(), clip.id) {
+        // A tag that only repeats the line above says nothing new.
+        val said = listOfNotNull(clip.broadcasterName, clip.gameName).map { it.lowercase() }
+        value = session.tagsForRow(clip.id)
+            .sortedByDescending { it.usageCount ?: 0 }
+            .map { it.label }.filterNot { it.lowercase() in said }.take(2)
+    }
+    Column {
+        MenuRow(shown.spokenLabel(rank, tags), { ClipMenu(shown, it) }, onClick) {
+            Column(Modifier.padding(bottom = if (hasActions) 0.dp else 16.dp), Arrangement.spacedBy(12.dp)) {
+                Contents(shown, rank, tags)
+            }
+        }
+        // What can be done without opening the clip.
+        if (hasActions) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { ClipActions(shown, shown.title) {} }
+        }
     }
 }
 
 @Composable
-private fun Contents(clip: Clip, rank: Int?) {
-    ClipThumbnail(clip)
+private fun Contents(clip: Clip, rank: Int?, tags: List<String>) {
+    Box {
+        ClipThumbnail(clip)
+        clip.watchProgress?.let { WatchedBar(it.progressPercent, Modifier.align(Alignment.BottomCenter)) }
+        if (clip.isFeatured) Badge("Featured", Alignment.TopEnd)
+        if (clip.watchProgress?.completed == true) Badge("Watched", Alignment.BottomStart)
+    }
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         if (rank != null) Text("$rank", color = if (rank == 1) Theme.link else Theme.textTertiary, style = Theme.rank)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -44,6 +72,8 @@ private fun Contents(clip: Clip, rank: Int?) {
             clip.excerpt?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
             Text(listOfNotNull(clip.broadcasterName, clip.gameName).joinToString(" · "), color = Theme.textSecondary, style = Theme.body)
             Text(clip.statsText, color = Theme.textTertiary, style = Theme.data)
+            // Very large text already fills the row.
+            if (tags.isNotEmpty() && LocalDensity.current.fontScale <= 1.3f) TagLine(tags)
         }
     }
 }
@@ -56,15 +86,31 @@ fun ClipThumbnail(clip: Clip, modifier: Modifier = Modifier) {
         } else {
             AsyncImage(clip.thumbnailUrl, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        clip.lengthText?.let {
-            Text(
-                it,
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.8f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                Theme.textPrimary,
-                style = Theme.data,
-            )
-        }
+        clip.lengthText?.let { Badge(it, Alignment.BottomEnd) }
+    }
+}
+
+/** A few words on a corner of a picture. */
+@Composable
+private fun BoxScope.Badge(text: String, corner: Alignment) {
+    Text(
+        text,
+        Modifier.align(corner).padding(8.dp).background(Color.Black.copy(alpha = 0.8f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        Theme.textPrimary,
+        style = Theme.data,
+    )
+}
+
+/** Both tags, or the first, or neither: whatever fits on one line. */
+@Composable
+private fun TagLine(tags: List<String>) {
+    val measurer = rememberTextMeasurer()
+    val style = Theme.data
+    BoxWithConstraints {
+        val fits = listOf(tags.joinToString(" · "), tags.first())
+            .firstOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth }
+        if (fits != null) Text(fits, color = Theme.textSecondary, style = style, maxLines = 1)
     }
 }
 
@@ -81,7 +127,7 @@ fun compact(number: Int): String =
     CompactDecimalFormat.getInstance(Locale.getDefault(), CompactDecimalFormat.CompactStyle.SHORT).format(number)
 
 /** "1 view" or "1.2K views". */
-private fun counted(number: Int, noun: String) = "${compact(number)} $noun${if (number == 1) "" else "s"}"
+fun counted(number: Int, noun: String) = "${compact(number)} $noun${if (number == 1) "" else "s"}"
 
 /** "0:32" */
 val Clip.lengthText get() = length?.roundToInt()?.let { "%d:%02d".format(it / 60, it % 60) }
@@ -113,13 +159,16 @@ private fun spokenLength(seconds: Int): String {
     return MeasureFormat.getInstance(Locale.getDefault(), MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
 }
 
-private fun Clip.spokenLabel(rank: Int?) = listOfNotNull(
+private fun Clip.spokenLabel(rank: Int?, tags: List<String>) = listOfNotNull(
     rank?.let { "Number $it" },
     title,
     broadcasterName,
     gameName,
     "Mature content".takeIf { isNsfw },
+    "Featured".takeIf { isFeatured },
+    watchProgress?.let { if (it.completed) "Watched" else "${it.progressPercent.toInt()} percent watched" },
     length?.let { spokenLength(it.roundToInt()) },
     *counts.toTypedArray(),
     excerpt?.let { "Transcript: $it" },
+    tags.takeIf { it.isNotEmpty() }?.let { "Tags: ${it.joinToString(", ")}" },
 ).joinToString(", ")

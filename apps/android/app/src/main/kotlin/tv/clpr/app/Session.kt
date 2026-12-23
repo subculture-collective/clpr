@@ -41,6 +41,10 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     var offersInterests by mutableStateOf(false)
     val isSignedIn get() = account != null
 
+    /** Clips as they were left by a vote or a save, so every screen showing one agrees. */
+    private val marks = mutableStateMapOf<String, Clip>()
+    private val rowTags = mutableMapOf<String, List<ClipTag>>()
+
     init {
         scope.launch {
             api.credentials.endings.collect {
@@ -153,6 +157,30 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         }
     }
 
+    /** [clip] with any vote or save made since it was loaded. */
+    fun current(clip: Clip) = marks[clip.id]?.let {
+        clip.copy(
+            voteScore = it.voteScore, userVote = it.userVote,
+            isFavorited = it.isFavorited, favoriteCount = it.favoriteCount,
+        )
+    } ?: clip
+
+    fun keep(clip: Clip) {
+        marks[clip.id] = clip
+    }
+
+    /** A clip the server has just sent on its own is newer than what was kept. */
+    fun read(clip: Clip) {
+        if (clip.id in marks) keep(clip)
+    }
+
+    /** The tags for a clip's row, asked for once. */
+    suspend fun tagsForRow(clipId: String): List<ClipTag> = rowTags[clipId] ?: try {
+        api.tagsOfClip(clipId).also { rowTags[clipId] = it }
+    } catch (_: ApiError) {
+        emptyList()
+    }
+
     fun changes(part: LibraryPart) = changes[part] ?: 0
 
     fun changed(part: LibraryPart) {
@@ -174,6 +202,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         offersInterests = false
         clipToAdd = null
         unread = 0
+        marks.clear()
         generation++
     }
 }

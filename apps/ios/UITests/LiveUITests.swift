@@ -43,6 +43,29 @@ final class LiveUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Deleted by its author"].firstMatch.waitForExistence(timeout: 20))
     }
 
+    /// Undoes both, so the account is left as it was.
+    func testVotesAndSavesFromARow() {
+        let app = signIn()
+        XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
+        tap(app.tabBars.buttons["Clips"])
+        let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save clip, '")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 30))
+        let title = String(save.label.dropFirst("Save clip, ".count))
+        save.tap()
+        let saved = app.buttons["Remove from saved clips, \(title)"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        let up = app.buttons["Vote up, \(title)"]
+        let wasUp = up.isSelected
+        up.tap()
+        XCTAssertTrue(up.wait(for: \.isSelected, toEqual: !wasUp, timeout: 10))
+        sleep(2)
+        capture("live row")
+        up.tap()
+        XCTAssertTrue(up.wait(for: \.isSelected, toEqual: wasUp, timeout: 10))
+        saved.tap()
+        XCTAssertTrue(app.buttons["Save clip, \(title)"].waitForExistence(timeout: 10))
+    }
+
     func testFollowsFromTheFeedAndBack() {
         let app = signIn()
         XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
@@ -93,7 +116,10 @@ final class LiveUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Categories"].waitForExistence(timeout: 30))
         sleep(2)
         capture("live search")
-        if app.buttons["Save search"].exists { app.buttons["Save search"].tap() }
+        if app.buttons["Save search"].exists {
+            app.buttons["Save search"].tap()
+            tap(app.alerts.buttons["Save"])
+        }
         tap(app.buttons["Clear text"])
         let remove = app.buttons["Remove saved search Just Chatting"]
         XCTAssertTrue(remove.waitForExistence(timeout: 10))
@@ -102,6 +128,8 @@ final class LiveUITests: XCTestCase {
         remove.tap()
         XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
 
+        // The keyboard covers the tab bar until the search is closed.
+        tap(app.buttons["Close"])
         tap(app.tabBars.buttons["Browse"])
         tap(app.item("Tags, "))
         XCTAssertTrue(app.staticTexts["Tag groups"].waitForExistence(timeout: 30))

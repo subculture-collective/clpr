@@ -55,7 +55,7 @@ private struct ClipSearchView: View {
             ) { _, clip in
                 if !removed.contains(clip.id) {
                     VStack(spacing: 0) {
-                        NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }.buttonStyle(.plain)
+                        NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil).padding(.bottom, 16) }.buttonStyle(.plain)
                         Button("Remove clip") { removing = clip }
                             .buttonStyle(.secondary)
                             .accessibilityLabel("Remove \(clip.title)")

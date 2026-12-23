@@ -78,7 +78,7 @@ struct CategoryView: View {
                 try await api.clips(inCategory: twitchID, sort: sort, timeframe: timeframe, page: $0 ?? 1)
             }
         ) { _, clip in
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
+            ClipCard(clip: clip)
         }
         .id("\(sort) \(timeframe)")
         .navigationTitle(name)

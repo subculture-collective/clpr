@@ -26,6 +26,12 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     /// 1 or -1 when the person signed in has voted.
     var userVote: Int?
     var isFavorited: Bool?
+    var isFeatured: Bool?
+    /// How many people have saved it.
+    var favoriteCount: Int?
+    /// How far the person signed in got, once they have watched some of it.
+    var watchProgress: Progress?
+    var sourceMetadata: SourceMetadata?
     /// Who added it to clpr, on a clip's own page only.
     var submittedBy: Submitter?
     /// "twitch", "external" for a clip from another site, or "upload".
@@ -36,6 +42,43 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     var videoUrl: URL?
     /// An uploaded clip has this in place of `duration`.
     var durationSeconds: Double?
+
+    /// Only what says where an uploaded clip came from. Anything that doesn't read as that is ignored.
+    struct SourceMetadata: Decodable, Sendable, Hashable {
+        let archive: ArchiveSource?
+
+        private enum CodingKeys: String, CodingKey { case archive = "archiveProvenance" }
+
+        init(from decoder: any Decoder) {
+            let values = try? decoder.container(keyedBy: CodingKeys.self)
+            archive = try? values?.decode(ArchiveSource.self, forKey: .archive)
+        }
+    }
+
+    /// The passage of an archive's recording that a clip was cut from, as the archive declared it.
+    struct ArchiveSource: Decodable, Sendable, Hashable {
+        struct Archive: Decodable, Sendable, Hashable { let name: String }
+        struct Passage: Decodable, Sendable, Hashable {
+            let url: URL
+            let startMs: Int
+            let endMs: Int
+        }
+
+        let archive: Archive
+        let passage: Passage
+
+        var title: String { "\(archive.name) passage, \(Self.time(passage.startMs))–\(Self.time(passage.endMs))" }
+
+        /// "1:02.5"
+        private static func time(_ milliseconds: Int) -> String {
+            String(format: "%d:%04.1f", milliseconds / 60_000, Double(milliseconds % 60_000) / 1000)
+        }
+    }
+
+    struct Progress: Decodable, Sendable, Hashable {
+        let progressPercent: Double
+        let completed: Bool
+    }
 
     struct Submitter: Decodable, Sendable, Hashable {
         let username: String

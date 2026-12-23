@@ -111,7 +111,7 @@ struct SortBar<Trailing: View>: View {
                 }
                 if choice.usesTimeframe {
                     Picker("Time", selection: $choice.timeframe) {
-                        ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text(choice.title(of: $0)).tag($0) }
                     }
                 }
             } label: {
@@ -150,7 +150,7 @@ struct ClipPages: View {
             header: choice.sort == .trending ? AnyView(Self.trendingNote) : nil,
             fetch: { [api, choice] in try await api.feed(choice, after: $0) }
         ) { index, clip in
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: choice.sort == .new ? nil : index + 1) }
+            ClipCard(clip: clip, rank: choice.sort == .new ? nil : index + 1)
         }
         .id(choice)
     }

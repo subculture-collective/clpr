@@ -114,10 +114,24 @@ struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
 
 extension String {
     /// A date like "2026-11-16" for reading.
-    var asDay: String {
+    var asDay: String { asDay(.long) }
+
+    func asDay(_ style: Date.FormatStyle.DateStyle) -> String {
         guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(self) else { return self }
-        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
+        return date.formatted(Date.FormatStyle(date: style, time: .omitted, timeZone: .gmt))
     }
+}
+
+/// One place that a clip or a creator took in a daily countdown.
+struct CountdownFeature: Decodable, Hashable, Sendable {
+    let editionDate: String
+    let seriesSlug: String
+    let seriesName: String
+    let position: Int
+    let clipId: UUID
+
+    var title: String { "#\(position) · \(seriesName) · \(editionDate.asDay(.abbreviated))" }
+    var edition: AppLink { .countdown(day: editionDate, series: seriesSlug) }
 }
 
 struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {

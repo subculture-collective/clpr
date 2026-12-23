@@ -92,7 +92,7 @@ class FeedTest {
             {"name": "Game: IRL", "slug": "game/irl", "lane": "category"}, {"name": "irl", "slug": "community/irl"},
             {"name": "Language: English", "slug": "lang/en"},
             {"name": "Short", "slug": "duration/short", "display_name": "Short (0-30s)"}]}"""
-        assertEquals(listOf("IRL"), StubApi(200 to tags).client.tagsOfClip("id").map { it.label })
+        assertEquals(listOf("IRL"), StubApi(listOf(Stub("GET clips/id/tags", 200, tags))).client.tagsOfClip("id").map { it.label })
         assertEquals(listOf("IRL", "irl", "English", "Short (0-30s)"), StubApi(200 to tags).client.popularTags().map { it.label })
     }
 

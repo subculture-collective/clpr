@@ -1,6 +1,8 @@
 package tv.clpr.app
 
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +15,28 @@ class CardTest {
             WatchedClip("id", null, 16.6, false, Instant.parse("2026-11-16T12:00:00Z"), seconds, length).progress
         assertEquals("0:05 of 1:30 · 16 percent watched", watched(5, 90))
         assertEquals("16 percent watched", watched(5, 0))
+    }
+
+    @Test
+    fun keepsWhatWasDoneToAClipAndAsksForItsRowsTagsOnce() = runBlocking {
+        val body = fixture("clips-populated").replace(
+            "\"is_featured\": false",
+            "\"is_featured\": true, \"watch_progress\": {\"progress_percent\": 40, \"completed\": false}",
+        )
+        val clip = StubApi(200 to body).client.clips(ClipCollection(ClipCollection.Kind.Creator, "1", "Creator"), 1)
+            .items.first()
+        assertTrue(clip.isFeatured)
+        assertEquals(0, clip.favoriteCount)
+        assertEquals(40.0, clip.watchProgress?.progressPercent)
+
+        val tags = """{"tags": [{"name": "Funny", "slug": "funny"}]}"""
+        val api = StubApi(listOf(Stub("GET clips/${clip.id}/tags", 200, tags)))
+        val session = Session(api.client, CoroutineScope(Dispatchers.Unconfined))
+        session.keep(clip.copy(voteScore = 4, userVote = 1))
+        assertEquals(4, session.current(clip).voteScore)
+        assertEquals(1, session.current(clip).userVote)
+        repeat(2) { assertEquals(listOf("Funny"), session.tagsForRow(clip.id).map { it.label }) }
+        assertEquals(1, api.requests.size)
     }
 
     @Test

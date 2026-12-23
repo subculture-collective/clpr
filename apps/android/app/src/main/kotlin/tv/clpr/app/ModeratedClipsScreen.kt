@@ -66,7 +66,7 @@ private fun ClipsToRemove(nav: Navigator) {
     PagedList(model.list, ListCopy("clips", "No clips found", "Check the spelling or try fewer words.")) { _, clip ->
         if (clip.id !in removed) {
             Column {
-                ClipRow(clip, rank = null) { nav.openClip(clip) }
+                ClipRow(clip, rank = null, hasActions = false) { nav.openClip(clip) }
                 SecondaryButton(
                     "Remove clip",
                     Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp).semantics { contentDescription = "Remove ${clip.title}" },

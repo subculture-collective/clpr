@@ -34,6 +34,9 @@ final class Session {
     var link: AppLink?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Clips as they were left by a vote or a save, so every screen showing one agrees.
+    private var marks: [UUID: Clip] = [:]
+    @ObservationIgnored private var rowTags: [UUID: [ClipTag]] = [:]
     /// Set after a first sign-in by someone who hasn't chosen what they want to see.
     var offersInterests = false
     /// Counts the decisions made on the moderation screens, so their lists load again.
@@ -98,6 +101,32 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    /// `clip` with any vote or save made since it was loaded.
+    func current(_ clip: Clip) -> Clip {
+        guard let mark = marks[clip.id] else { return clip }
+        var clip = clip
+        clip.voteScore = mark.voteScore
+        clip.userVote = mark.userVote
+        clip.isFavorited = mark.isFavorited
+        clip.favoriteCount = mark.favoriteCount
+        return clip
+    }
+
+    func keep(_ clip: Clip) { marks[clip.id] = clip }
+
+    /// A clip the server has just sent on its own is newer than what was kept.
+    func read(_ clip: Clip) {
+        if marks[clip.id] != nil { keep(clip) }
+    }
+
+    /// The tags for a clip's row, asked for once.
+    func tags(forRowOf id: UUID) async -> [ClipTag] {
+        if let found = rowTags[id] { return found }
+        guard let found = try? await api.tags(ofClip: id) else { return [] }
+        rowTags[id] = found
+        return found
+    }
+
     func signOutEverywhere() async throws {
         try await api.send(.post, "auth/logout-all")
         _ = await api.credentials.end()
@@ -131,6 +160,7 @@ final class Session {
         prompt = nil
         offersInterests = false
         clipToAdd = nil
+        marks = [:]
         generation += 1
     }
 }

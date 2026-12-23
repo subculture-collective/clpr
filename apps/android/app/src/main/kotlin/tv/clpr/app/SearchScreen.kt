@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +68,9 @@ class SearchModel(
         private set
     var saved by mutableStateOf(saved)
         private set
+    /** How many results the search on screen found, once it has answered. */
+    var total by mutableStateOf<Int?>(null)
+        private set
 
     fun edit(text: String) {
         request = request.copy(text = text)
@@ -86,16 +90,25 @@ class SearchModel(
         // The API accepts phrases of up to 200 characters.
         val search = request.copy(text = request.text.trim().take(200))
         searched = search.text
-        results = if (search.text.isEmpty()) null else PagedListModel(SearchHit::key) { api.search(search, it ?: 1) }
+        total = null
+        results = if (search.text.isEmpty()) {
+            null
+        } else {
+            PagedListModel(SearchHit::key) { page: Int? -> api.search(search, page ?: 1) { total = it } }
+        }
     }
 
     /** The words as typed now, so a saved search matches what is on screen. */
-    val current get() = request.copy(text = searched)
+    val current get() = request.copy(text = searched).unnamed
 
-    fun toggleSaved() {
-        val search = current
-        keep(if (search in saved) saved - search else (listOf(search) + saved).take(50))
+    val isSaved get() = current.let { search -> saved.any { it.unnamed == search } }
+
+    fun save(name: String) {
+        val kept = current.copy(name = name.trim().take(100).ifEmpty { null })
+        keep((listOf(kept) + saved.filter { it.unnamed != kept.unnamed }).take(50))
     }
+
+    fun unsave() = keep(saved.filter { it.unnamed != current })
 
     fun forget(search: SearchRequest) = keep(saved - search)
 
@@ -236,10 +249,13 @@ private fun SearchStart(model: SearchModel) {
             model.saved.forEach { saved ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        LinkRow(saved.text, saved.summary.takeIf { it.isNotEmpty() }) { model.choose(saved) }
+                        // A named search still says what it searches for.
+                        val words = saved.name?.let { "“${saved.text}”" }
+                        val detail = listOfNotNull(words, saved.summary.ifEmpty { null }).joinToString(" · ")
+                        LinkRow(saved.name ?: saved.text, detail.ifEmpty { null }) { model.choose(saved.unnamed) }
                     }
                     IconButton({ model.forget(saved) }) {
-                        Icon(painterResource(R.drawable.ic_clear), "Remove saved search ${saved.text}", tint = Theme.textSecondary)
+                        Icon(painterResource(R.drawable.ic_clear), "Remove saved search ${saved.name ?: saved.text}", tint = Theme.textSecondary)
                     }
                 }
                 HorizontalDivider(color = Theme.border)
@@ -303,14 +319,42 @@ private fun ResultControls(model: SearchModel, onFilter: () -> Unit) {
                 Text(if (count == 0) "Filters" else "Filters ($count)", color = Theme.link, style = Theme.title)
             }
         }
-        val isSaved = model.current in model.saved
-        TextButton(model::toggleSaved, Modifier.heightIn(min = 48.dp)) {
+        var isNaming by rememberSaveable { mutableStateOf(false) }
+        val isSaved = model.isSaved
+        TextButton({ if (isSaved) model.unsave() else isNaming = true }, Modifier.heightIn(min = 48.dp)) {
             Text(if (isSaved) "Remove saved search" else "Save search", color = Theme.link, style = Theme.title)
         }
+        if (isNaming) SaveSearchDialog(onDismiss = { isNaming = false }, onSave = model::save)
+    }
+    model.total?.takeIf { it > 0 }?.let {
+        Text(
+            count(it, "result"), Modifier.padding(horizontal = 16.dp), Theme.textTertiary, style = Theme.data,
+        )
     }
     if (request.narrowsClips && request.filterNames.isNotEmpty()) {
         ActiveFilters(request.filterNames, { model.choose(request.without(it)) }) { model.choose(request.withoutFilters()) }
     }
+}
+
+@Composable
+private fun SaveSearchDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({ onDismiss(); onSave(name) }) { Text("Save", color = Theme.link, style = Theme.title) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Theme.link, style = Theme.title) } },
+        title = { Text("Save search", style = Theme.title) },
+        text = {
+            OutlinedTextField(
+                name, { name = it }, label = { Text("Name (optional)", style = Theme.body) },
+                singleLine = true, shape = RectangleShape,
+            )
+        },
+        shape = RectangleShape,
+        containerColor = Theme.surface,
+    )
 }
 
 @Composable
@@ -354,6 +398,7 @@ private fun ResultList(
             is SearchHit.Found -> ClipRow(hit.clip, rank = null) { onOpenClip(hit.clip) }
             is SearchHit.Person -> LinkRow(
                 hit.person.displayName, "@${hit.person.username} · ${count(hit.person.karmaPoints, "uppie")}",
+                portrait = RowImage(hit.person.avatarUrl), note = hit.person.bio?.ifBlank { null },
             ) { openPerson(hit.person) }
             is SearchHit.Game -> LinkRow(hit.game.name, count(hit.game.clipCount, "clip")) {
                 onOpen(ClipCollection(ClipCollection.Kind.Category, hit.game.id, hit.game.name))

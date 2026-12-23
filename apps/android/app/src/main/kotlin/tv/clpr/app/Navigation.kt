@@ -59,9 +59,10 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     composable<ClipCollection> { entry ->
         val collection = entry.toRoute<ClipCollection>()
         when (collection.kind) {
-            ClipCollection.Kind.Creator -> CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip) {
-                ManageButton(collection.id, nav)
-            }
+            ClipCollection.Kind.Creator ->
+                CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip, nav::open) {
+                    ManageButton(collection.id, nav)
+                }
             ClipCollection.Kind.Category -> CategoryScreen(collection.id, collection.title, api, nav::back, nav::openClip)
             ClipCollection.Kind.Topic ->
                 TopicScreen(collection.id, collection.title, api, nav::back, nav::open, nav::openClip)

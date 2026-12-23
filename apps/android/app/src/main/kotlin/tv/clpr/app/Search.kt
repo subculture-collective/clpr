@@ -45,7 +45,12 @@ data class SearchRequest(
     val age: SearchAge = SearchAge.Any,
     val category: FeedChoice.Named? = null,
     val language: FeedChoice.Named? = null,
+    /** What a saved search is called, where it was given a name. */
+    val name: String? = null,
 ) {
+    /** The search itself, whatever it was saved as. */
+    val unnamed get() = copy(name = null)
+
     /** A spoken phrase is only ever found in clips. */
     val shown get() = if (scope == SearchScope.Said) SearchType.Clips else type
 
@@ -81,8 +86,9 @@ class SearchPerson(
     val twitchId: String?,
     val username: String,
     val displayName: String,
-    val avatarUrl: String?,
+    val avatarUrl: String? = null,
     val karmaPoints: Int,
+    val bio: String? = null,
 )
 
 /** A Twitch category. [id] is Twitch's identifier. */
@@ -109,14 +115,14 @@ private class SearchResponse(val results: Results, val meta: Meta) {
     )
 
     @Serializable
-    class Meta(val totalPages: Int)
+    class Meta(val totalPages: Int, val totalItems: Int? = null)
 }
 
 /**
  * A page of results. When everything is listed, the first page starts with a few creators,
  * categories and tags, and the pages after it are clips.
  */
-suspend fun ApiClient.search(request: SearchRequest, page: Int): Page<SearchHit, Int> {
+suspend fun ApiClient.search(request: SearchRequest, page: Int, onTotal: (Int) -> Unit = {}): Page<SearchHit, Int> {
     val type = request.shown
     val query = mutableListOf(
         request.scope.parameter to request.text, "type" to type.parameter, "page" to "$page", "limit" to "20",
@@ -128,6 +134,7 @@ suspend fun ApiClient.search(request: SearchRequest, page: Int): Page<SearchHit,
         request.language?.let { query += "language" to it.id.removePrefix("lang/") }
     }
     val found = get<SearchResponse>("search", *query.toTypedArray())
+    found.meta.totalItems?.let(onTotal)
     val results = found.results
     val clips = results.clips.orEmpty().map { SearchHit.Found(it) }
     val creators = results.creators.orEmpty().map { SearchHit.Person(it) }
