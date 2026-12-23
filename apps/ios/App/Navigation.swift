@@ -28,6 +28,8 @@ extension View {
                     MyCountdownsView(api: api)
                         .navigationTitle("Countdowns")
                         .navigationBarTitleDisplayMode(.inline)
+                case .clipRoom(let channel): ClipRoomView(channel: channel, api: api)
+                case .webhooks: WebhooksView(api: api)
                 }
             }
             .navigationDestination(for: ModerationRoute.self) { ModerationDestination(route: $0, api: api) }

@@ -43,10 +43,12 @@ struct ReportSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(Theme.surface)
                 Section("Additional details (optional)") {
                     TextField("What should we know?", text: $details, axis: .vertical)
                         .lineLimit(3...8)
                 }
+                .listRowBackground(Theme.surface)
                 Section {
                     if let problem {
                         Text(problem).foregroundStyle(Theme.warning)

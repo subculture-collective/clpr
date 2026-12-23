@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -341,7 +343,7 @@ class ModerationUiTest : UiTest() {
         back()
 
         openRow("Topics")
-        waitFor(rowNamed("Gaming"))
+        waitFor(hasContentDescription("Gaming"))
         shot("topics")
         checkAccessibility()
         tap(hasText("Correct a clip's topics"))
@@ -351,7 +353,7 @@ class ModerationUiTest : UiTest() {
         checkAccessibility()
         tapInDialog("Save")
         see("Topics saved.")
-        openRow("Gaming")
+        tap(hasContentDescription("Gaming"))
         tap(hasText("Curated fixture"))
         waitFor(hasText("Split off 1 clip"))
         shot("topic clips")
@@ -542,8 +544,10 @@ class ModerationUiTest : UiTest() {
             tapInDialog("Add")
             see("Pattern added.")
             val delete = hasContentDescription("Delete pattern $pattern")
-            waitFor(delete, 30_000)
-            rule.onNode(delete).performScrollTo()
+            // The list is longer than the screen, and the new pattern sorts to its end.
+            rule.waitUntil(30_000) {
+                runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(delete) }.isSuccess
+            }
             shot("live blocked pattern")
             tap(delete)
             tapInDialog("Delete")
@@ -598,8 +602,9 @@ class ModerationUiTest : UiTest() {
         val friend = signedIn("mobile-friend")
         val reporter = signedIn("mobile-viewer")
         val words = "Android moderation check ${System.currentTimeMillis()}"
-        val clip = runBlocking { friend.clips(1).items.first().id }
-        val comment = runBlocking { friend.postComment(clip, words, null) }
+        // The feed's order changes from one request to the next, so the comment is found through the moderation list.
+        val clip = runBlocking { friend.clips(1).items.first() }
+        val comment = runBlocking { friend.postComment(clip.id, words, null) }
         try {
             runBlocking { reporter.report(ReportTarget(ReportTarget.Kind.Comment, comment.id), ReportReason.Spam, words) }
             openTab("You")
@@ -640,12 +645,14 @@ class ModerationUiTest : UiTest() {
             waitFor(hasText("pending", substring = true), 30_000)
             shot("live queue")
             back()
-            back()
 
-            openTab("Clips")
-            tap(hasContentDescription("Number 1, ", substring = true), 30_000)
+            openRow("Clips")
+            tap(hasText("All clips"))
+            val row = hasContentDescription(clip.title, substring = true) and hasClickAction()
+            waitFor(row, 30_000)
+            rule.onAllNodes(row).onFirst().performClick()
             tap(hasText("Comments", substring = true), 30_000)
-            tap(hasContentDescription("Sort, Best"), 30_000)
+            tap(hasContentDescription("Sort: Best"), 30_000)
             tap(hasText("New"))
             tap(hasContentDescription("More for Mobile Friend: $words"), 30_000)
             tap(hasText("Remove"))

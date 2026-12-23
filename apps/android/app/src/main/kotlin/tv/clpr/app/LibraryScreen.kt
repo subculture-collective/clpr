@@ -50,7 +50,10 @@ fun NavGraphBuilder.libraryScreens(nav: Navigator) {
     }
     composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), nav) }
     composable<SmartPlaylistRoute> { SmartPlaylistScreen(it.toRoute<SmartPlaylistRoute>().id, nav) }
-    composable<PeopleRoute> { PeopleScreen(it.toRoute<PeopleRoute>().playlistId, nav::back) }
+    composable<PeopleRoute> {
+        val route = it.toRoute<PeopleRoute>()
+        PeopleScreen(route.playlistId, route.canManage, nav::back)
+    }
     composable<AddToPlaylistRoute> { AddToPlaylistScreen(it.toRoute<AddToPlaylistRoute>().clipId, nav) }
     composable<PlaybackRoute> { entry -> PlaybackScreen(entry.toRoute(), nav::lineup, nav) }
 }

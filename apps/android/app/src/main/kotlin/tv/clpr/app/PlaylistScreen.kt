@@ -1,6 +1,7 @@
 package tv.clpr.app
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +62,7 @@ fun PlaylistScreen(route: PlaylistRoute, nav: Navigator) {
             isEditing -> TextButton({ isEditing = false }) { Text("Done", color = Theme.link, style = Theme.title) }
             else -> PlaylistMenu(
                 playlist, isOwner, onEdit = { isEditing = true }, onDialog = { dialog = it },
-                onPeople = { nav.open(PeopleRoute(id)) },
+                onPeople = { nav.open(PeopleRoute(id, isOwner || playlist.currentUserPermission == Permission.Admin)) },
                 onPrivateLink = {
                     session.perform("share playlists", "Couldn't make a link.") { privateLink = api.shareLink(id) }
                 },
@@ -124,7 +125,7 @@ private fun PlaylistMenu(
             if (!playlist.clips.isNullOrEmpty()) MenuItem("Reorder and remove clips") { close(); onEdit() }
             if (playlist.visibility == PlaylistVisibility.Private) MenuItem("Share a private link") { close(); onPrivateLink() }
         }
-        if (isOwner || playlist.currentUserPermission == Permission.Admin) MenuItem("People") { close(); onPeople() }
+        if (isOwner || playlist.currentUserPermission != null) MenuItem("People") { close(); onPeople() }
         MenuItem("Make a copy") {
             close()
             session.perform("copy playlists", "") { onDialog(PlaylistDialog.Copy) }
@@ -203,7 +204,11 @@ private fun PlaylistHeader(playlist: PlaylistDetail, model: LoadedModel<Playlist
     val isOwner = playlist.userId == session.account?.id
     Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         playlist.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
-        Text(facts(playlist, isOwner), color = Theme.textTertiary, style = Theme.data)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(playlist.visibility.title)
+            if (playlist.scriptId != null) Badge("Auto-updated")
+        }
+        Text(facts(playlist), color = Theme.textTertiary, style = Theme.data)
         Row(Modifier.intoMargins().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconToggle(
                 playlist.isLiked, "Like playlist" to "Unlike playlist", R.drawable.ic_like to R.drawable.ic_like_filled,
@@ -217,12 +222,23 @@ private fun PlaylistHeader(playlist: PlaylistDetail, model: LoadedModel<Playlist
             Spacer(Modifier.weight(1f))
             IconToggle(
                 playlist.isBookmarked, "Save playlist" to "Remove from saved playlists",
-                R.drawable.ic_bookmark to R.drawable.ic_bookmark_filled, "save playlists", Modifier,
-                { model.value = model.value?.copy(isBookmarked = it) },
+                R.drawable.ic_bookmark to R.drawable.ic_bookmark_filled, "save playlists",
+                Modifier.semantics { playlist.bookmarkCount?.let { stateDescription = count(it, "save") } },
+                { isSaved ->
+                    model.value = model.value?.let {
+                        it.copy(isBookmarked = isSaved, bookmarkCount = it.bookmarkCount?.plus(if (isSaved) 1 else -1))
+                    }
+                },
             ) {
                 api.bookmark(playlist.id, it)
                 session.changed(LibraryPart.Playlists)
                 session.show(if (it) "Saved to your library." else "Removed from your saved playlists.")
+            }
+            playlist.bookmarkCount?.let {
+                Text(
+                    NumberFormat.getInstance().format(it), Modifier.clearAndSetSemantics {}, Theme.textSecondary,
+                    style = Theme.data,
+                )
             }
             if (playlist.visibility != PlaylistVisibility.Private) {
                 ActionButton("Share playlist", R.drawable.ic_share) { context.share(Website.playlist(playlist.id)) }
@@ -265,7 +281,13 @@ private fun IconToggle(
     }
 }
 
-private fun facts(playlist: PlaylistDetail, isOwner: Boolean): String {
+@Composable
+private fun Badge(text: String) = Text(
+    text, Modifier.border(1.dp, Theme.border).padding(horizontal = 8.dp, vertical = 4.dp), Theme.textSecondary,
+    style = Theme.data,
+)
+
+private fun facts(playlist: PlaylistDetail): String {
     val clips = playlist.clips.orEmpty()
     val length = clips.sumOf { it.length ?: 0.0 }.roundToInt().seconds
     return listOfNotNull(
@@ -273,6 +295,6 @@ private fun facts(playlist: PlaylistDetail, isOwner: Boolean): String {
         // "1h 5m" or "4m 30s"
         (if (length >= 1.hours) length.inWholeMinutes.minutes else length).toString().takeIf { length >= 1.seconds },
         playlist.creator?.let { "by ${it.displayName}" },
-        playlist.visibility.title.takeIf { isOwner },
+        playlist.createdAt?.let { "created ${it.ago}" },
     ).joinToString(" · ")
 }

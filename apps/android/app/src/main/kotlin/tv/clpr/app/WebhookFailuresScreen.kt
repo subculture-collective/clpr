@@ -76,7 +76,7 @@ suspend fun ApiClient.webhookFailureCount(): Int =
     get<WebhookPage>("admin/webhooks/dlq", "page" to "1", "limit" to "1").pagination.total
 
 @Composable
-fun WebhooksScreen(api: ApiClient, onBack: () -> Unit) {
+fun WebhookFailuresScreen(api: ApiClient, onBack: () -> Unit) {
     val session = LocalSession.current
     var confirmation by remember { mutableStateOf<Confirmation?>(null) }
     var shown by remember { mutableStateOf<WebhookFailure?>(null) }

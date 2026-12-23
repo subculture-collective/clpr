@@ -40,6 +40,8 @@ struct PlaybackView: View {
     @State private var isPlaying = true
     @State private var showsPlayer = false
     @State private var isPaused = false
+    @State private var isShuffled = false
+    @State private var loops = false
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
 
@@ -59,6 +61,8 @@ struct PlaybackView: View {
                 previousButton
                 nextButton
                 pauseButton
+                shuffleButton
+                loopButton
             }
             if countdown.isRunning, hasNext {
                 Text("\(secondsLeft) s").font(Theme.data).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
@@ -77,11 +81,21 @@ struct PlaybackView: View {
             let index = index
             if let found = try? await api.clip(id: clip.id) { entries[index].clip = found }
         }
+        // The clip starts from its beginning again after something covered it.
+        .onChange(of: isPlaying) { if isPlaying { secondsLeft = Self.length(of: clip) } }
         // Twitch stops the clip in the background.
         .onChange(of: phase) { if phase == .background { isPaused = true } }
     }
 
-    private var hasNext: Bool { index + 1 < entries.count }
+    /// Shuffle and loop keep going after the last clip.
+    private var hasNext: Bool { entries.count > 1 && (isShuffled || loops || index + 1 < entries.count) }
+
+    private func playNext() {
+        let others = entries.indices.filter { $0 != index }
+        let next = isShuffled ? others.randomElement()! : (index + 1) % entries.count
+        markPlayed()
+        play(next)
+    }
 
     private static func length(of clip: Clip) -> Int { Int((clip.length ?? 30).rounded(.up)) + 3 }
 
@@ -95,7 +109,7 @@ struct PlaybackView: View {
     }
 
     private func finish() {
-        if hasNext, !isPaused { play(index + 1) } else { markPlayed() }
+        if hasNext, !isPaused { playNext() } else { markPlayed() }
     }
 
     private func play(_ next: Int) {
@@ -122,7 +136,21 @@ struct PlaybackView: View {
     }
 
     private var nextButton: some View {
-        Button("Next clip", systemImage: "forward.end") { play(index + 1) }.buttonStyle(.icon).disabled(!hasNext)
+        Button("Next clip", systemImage: "forward.end", action: playNext).buttonStyle(.icon).disabled(!hasNext)
+    }
+
+    private var shuffleButton: some View {
+        Button(isShuffled ? "Turn off shuffle" : "Turn on shuffle", systemImage: isShuffled ? "shuffle.circle.fill" : "shuffle") {
+            isShuffled.toggle()
+        }
+        .buttonStyle(.icon)
+    }
+
+    private var loopButton: some View {
+        Button(loops ? "Turn off loop" : "Turn on loop", systemImage: loops ? "repeat.circle.fill" : "repeat") {
+            loops.toggle()
+        }
+        .buttonStyle(.icon)
     }
 
     private var pauseButton: some View {
@@ -148,11 +176,17 @@ struct PlaybackView: View {
                         previousButton
                         nextButton
                         pauseButton
-                        Text(status(isRunning: isRunning)).font(Theme.body).foregroundStyle(Theme.textSecondary)
+                        shuffleButton
+                        loopButton
                     }
                     .padding(.horizontal, -12)
+                    Text(status(isRunning: isRunning)).font(Theme.body).foregroundStyle(Theme.textSecondary)
                 }
                 ClipActions(clip: $entries[index].clip)
+                NavigationLink(value: CommentsRoute(clipID: clip.id)) {
+                    Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
+                }
+                .buttonStyle(.secondary)
                 NavigationLink("Open clip page", value: clip).buttonStyle(.secondary)
             }
             .padding(16)

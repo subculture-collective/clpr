@@ -24,12 +24,12 @@ struct SettingsLinks: View {
         if session.isSignedIn {
             Divide()
             NavigationLink(value: StatisticsRoute()) {
-                LinkRow(title: "Your statistics", detail: "Activity, reputation and badges.")
+                LinkRow(title: "Your statistics", detail: nil)
             }
             .buttonStyle(.plain)
             Divide()
             NavigationLink(value: SettingsRoute()) {
-                LinkRow(title: "Settings", detail: "Privacy, two-step sign-in and your account.")
+                LinkRow(title: "Settings", detail: nil)
             }
             .buttonStyle(.plain)
         }

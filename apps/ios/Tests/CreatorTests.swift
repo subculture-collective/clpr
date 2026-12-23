@@ -104,6 +104,70 @@ extension StubbedTests { @Suite @MainActor struct CreatorTests {
         #expect(report.audience.topCountries?.first?.name == "Germany")
     }
 
+    @Test func readsAClipRoomAndChangesIt() async throws {
+        func item(_ id: Int, position: Int) -> String {
+            #"{"id": "00000000-0000-4000-8000-00000000000\#(id)", "source_url": "https://clips.twitch.tv/a", "source_type": "twitch", "position": \#(position), "twitch_username": "fan", "detected_at": "2026-11-09T12:00:00Z"}"#
+        }
+        let room = #"{"id": "\#(clip.path)", "twitch_channel": "streamer", "approval_mode": "manual", "is_active": true, "submissions_open": true, "submissions_close_at": "2026-11-09T12:10:00Z"}"#
+        let api = client([
+            .init(route: "GET streamer-clip-rooms/streamer", status: 200, body: #"{"data": {"room": \#(room), "approved_items": [\#(item(3, position: 2)), \#(item(2, position: 1))], "pending_items": null}}"#),
+            .init(status: 200, body: "{}"),
+        ])
+        let found = try await api.clipRoom("streamer")
+        #expect(found.approved.map(\.id.path.last) == ["2", "3"])
+        #expect(found.pending.isEmpty)
+        #expect(found.approved[0].title == "Awaiting clip import")
+        #expect(found.approved[0].from == "Twitch link · @fan")
+        let closes = try #require(found.room.submissionsCloseAt)
+        #expect(found.room.submissions(at: closes.addingTimeInterval(-545)) == "Submissions open · 9:05")
+        #expect(found.room.submissions(at: closes) == "Submissions closed")
+
+        try await api.setListening("streamer", false)
+        try await api.setSubmissions("streamer", open: true, minutes: 15)
+        try await api.decide(clip, in: clip, approve: false)
+        try await api.order([clip], in: clip)
+        let sent = StubURLProtocol.requests.dropFirst()
+        #expect(sent.map(\.route) == [
+            "POST streamer-clip-rooms/streamer/stop", "PUT streamer-clip-rooms/streamer/submissions",
+            "POST streamer-clip-rooms/\(clip.path)/items/\(clip.path)/reject",
+            "PUT streamer-clip-rooms/\(clip.path)/items/order",
+        ])
+        let timer = try #require(sent.dropFirst().first?.body)
+        #expect(timer.contains(#""duration_minutes":15"#) && timer.contains(#""enabled":true"#))
+        #expect(sent.last?.body == #"{"item_ids":["\#(clip.path)"]}"#)
+    }
+
+    @Test func saysWhyTheRoomRefused() {
+        let bot = APIError.server(status: 403, message: "no", code: "TWITCH_BOT_AUTH_REQUIRED")
+        #expect(bot.roomRefusal == "Authorize the clpr bot for your channel before you start the listener.")
+        #expect(APIError.server(status: 404, message: "Room not found").roomRefusal == "Room not found")
+        #expect(APIError.offline.roomRefusal == nil)
+    }
+
+    @Test func managesWebhooks() async throws {
+        let webhook = #"{"id": "\#(clip.path)", "url": "https://example.com/hook", "events": ["clip.approved"], "is_active": false, "created_at": "2026-11-09T12:00:00Z", "target_type": "discord"}"#
+        let delivery = #"{"id": "\#(clip.path)", "event_type": "clip.approved", "status": "failed", "attempt_count": 5, "max_attempts": 5, "created_at": "2026-11-09T12:00:00Z"}"#
+        let twenty = Array(repeating: delivery, count: 20).joined(separator: ",")
+        let api = client([
+            .init(route: "GET webhooks", status: 200, body: #"{"data": null}"#),
+            .init(route: "GET webhooks/events", status: 200, body: #"{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}"#),
+            .init(route: "POST webhooks", status: 201, body: #"{"data": \#(webhook), "secret": "shown once"}"#),
+            .init(route: "GET webhooks/\(clip.path)/deliveries", status: 200, body: #"{"data": [\#(twenty)]}"#),
+            .init(status: 200, body: "{}"),
+        ])
+        #expect(try await api.webhooks().isEmpty)
+        let events = try await api.webhookEvents()
+        #expect(events.choices(forDiscord: false) == ["clip.approved", "daily.top_clips"])
+        #expect(events.choices(forDiscord: true) == ["daily.top_clips"])
+        let new = try await api.createWebhook(WebhookChange(url: "https://example.com/hook"))
+        #expect(new.secret == "shown once")
+        #expect(new.data.summary == "Paused · Discord · clip.approved")
+        #expect(try await api.deliveries(of: new.data, page: 1).next == 2)
+        try await api.change(new.data, to: WebhookChange(isActive: true))
+        #expect(StubURLProtocol.requests.last?.route == "PATCH webhooks/\(clip.path)")
+        #expect(StubURLProtocol.requests.last?.body == #"{"is_active":true}"#)
+    }
+
     private func client(_ responses: [StubURLProtocol.Response]) -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         StubURLProtocol.install(responses, in: configuration)

@@ -30,6 +30,8 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 sealed class ApiError : Exception() {
     data object Offline : ApiError() { private fun readResolve(): Any = Offline }
@@ -167,6 +169,16 @@ class ApiClient(
     ): String {
         val request = request(method, path, body, *query)
         return authorized { load(request, it) }
+    }
+
+    /** A WebSocket to [path], signed in like any request. The server refuses one without an Origin. */
+    suspend fun webSocket(path: String, listener: WebSocketListener): WebSocket {
+        val url = baseUrl.newBuilder().addPathSegments(path).build()
+        val request = Request.Builder().url(url).header("Origin", url.resolve("/").toString().trimEnd('/'))
+        credentials.accessToken(::refresh)?.let { request.header("Authorization", "Bearer $it") }
+        // It stays open for as long as the screen does, so only silence ends it.
+        val patient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).pingInterval(30, TimeUnit.SECONDS).build()
+        return patient.newWebSocket(request.build(), listener)
     }
 
     /** A POST that may take minutes, such as a video. Cancelling the caller cancels it. */

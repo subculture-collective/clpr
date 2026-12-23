@@ -69,9 +69,13 @@ final class SubmitUITests: XCTestCase {
         var link = app.textFields["Clip link"]
         tap(link)
         link.typeText("https://youtu.be/fixture")
-        // Leaving the app gives the system time to write the draft.
+        // The letters can arrive after typeText has returned.
+        let typed = expectation(for: NSPredicate(format: "value == %@", "https://youtu.be/fixture"), evaluatedWith: link)
+        wait(for: [typed], timeout: 20)
+        // Being stopped a moment after the last letter would lose the draft: the system takes it in the background.
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 20) || app.state == .runningBackgroundSuspended)
+        Thread.sleep(forTimeInterval: 5)
         app.terminate()
 
         app = try launch(stubs, account: Accounts.viewer)

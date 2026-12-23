@@ -207,6 +207,24 @@ struct APIClient: Sendable {
         }
     }
 
+    /// A WebSocket to `path`, signed in like any request. The server refuses one without an Origin.
+    func webSocket(_ path: String) async throws -> URLSessionWebSocketTask {
+        #if DEBUG
+        // A stub can't answer one, so none is opened past it to the real server.
+        if session.configuration.protocolClasses?.first == StubURLProtocol.self { throw APIError.offline }
+        #endif
+        guard var url = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false),
+              let scheme = url.scheme, let host = url.host else { throw APIError.invalidResponse }
+        let origin = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
+        url.scheme = scheme == "https" ? "wss" : "ws"
+        var request = URLRequest(url: url.url ?? baseURL)
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        if let token = try await credentials.accessToken(refresh: refresh) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return session.webSocketTask(with: request)
+    }
+
     private func refresh(_ token: String) async throws -> TokenResponse {
         try await sendAnonymously("auth/refresh", body: ["refresh_token": token])
     }

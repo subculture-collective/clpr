@@ -66,7 +66,7 @@ suspend fun ApiClient.clipPacks(): List<ClipPack> = get<ListEnvelope<ClipPack>>(
 
 @Composable
 fun ClipPacks(api: ApiClient) {
-    val model = viewModel { LoadedModel { api.clipPacks() } }
+    val model = viewModel(key = "clip packs") { LoadedModel { api.clipPacks() } }
     Loaded(model, "clip packs") { packs ->
         LazyColumn {
             item {

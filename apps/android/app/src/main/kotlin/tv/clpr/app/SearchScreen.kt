@@ -371,7 +371,7 @@ private fun ResultList(
     val kind = if (type == SearchType.All) "results" else type.label.lowercase()
     val advice = if (request.filterNames.isNotEmpty()) "Change or clear the filters." else request.scope.emptyAdvice
     // Creator pages are for streamers. Anyone else has a profile.
-    val openPerson = { person: SearchPerson ->
+    val openPerson: (SearchPerson) -> Unit = { person ->
         scope.launch {
             val id = person.twitchId
             val streams = id != null && try {

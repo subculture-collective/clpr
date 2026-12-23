@@ -34,9 +34,9 @@ MFA is retained by the owner's November 7 decision in
 [#1395](https://github.com/subculture-collective/clpr/issues/1395); the closed
 removal proposal does not mean it was removed.
 
-Earlier native mobile material is in the [archive](archive/index.md). New work
-on [separate native iOS and Android apps](product/native-apps-plan.md) is in
-planning, with no buildable native workspace or production support yet.
+The [native iOS and Android apps](product/native-apps-plan.md) are in `apps/ios`
+and `apps/android`. They build and are tested in simulators, and neither is in a
+store. Earlier mobile material is in the [archive](archive/index.md).
 
 ## Executable evidence
 

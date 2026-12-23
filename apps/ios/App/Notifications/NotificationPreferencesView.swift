@@ -77,28 +77,31 @@ private struct PreferencesForm: View {
 
     var body: some View {
         Form {
-            Section("Master settings") {
-                toggle(Choice("email_enabled", "Email notifications", "Turns all email notifications on or off"))
-                if preferences["email_enabled"] == .isOn(true) {
-                    Picker("Email frequency", selection: frequency) {
-                        Text("Immediate").tag("immediate")
-                        Text("Daily digest").tag("daily")
-                        Text("Weekly digest").tag("weekly")
-                        Text("Never").tag("never")
+            Group {
+                Section("Master settings") {
+                    toggle(Choice("email_enabled", "Email notifications", "Turns all email notifications on or off"))
+                    if preferences["email_enabled"] == .isOn(true) {
+                        Picker("Email frequency", selection: frequency) {
+                            Text("Immediate").tag("immediate")
+                            Text("Daily digest").tag("daily")
+                            Text("Weekly digest").tag("weekly")
+                            Text("Never").tag("never")
+                        }
+                    }
+                    toggle(Choice("in_app_enabled", "In-app notifications", "Show notifications in clpr"))
+                }
+                ForEach(Self.groups, id: \.title) { group in
+                    Section(group.title) {
+                        // The website doesn't let moderation notices be turned off.
+                        ForEach(group.choices, id: \.key) { toggle($0).disabled($0.key == "notify_moderation") }
                     }
                 }
-                toggle(Choice("in_app_enabled", "In-app notifications", "Show notifications in clpr"))
-            }
-            ForEach(Self.groups, id: \.title) { group in
-                Section(group.title) {
-                    // The website doesn't let moderation notices be turned off.
-                    ForEach(group.choices, id: \.key) { toggle($0).disabled($0.key == "notify_moderation") }
+                Section {
+                    Button("Reset to defaults", role: .destructive) { asksToReset = true }
+                        .disabled(isResetting)
                 }
             }
-            Section {
-                Button("Reset to defaults", role: .destructive) { asksToReset = true }
-                    .disabled(isResetting)
-            }
+            .listRowBackground(Theme.surface)
         }
         .themedForm()
         .alert("Reset all notification preferences?", isPresented: $asksToReset) {

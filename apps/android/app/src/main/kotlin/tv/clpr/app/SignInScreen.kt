@@ -204,7 +204,7 @@ private fun CodeStep(model: SignInModel) {
     OutlinedTextField(
         code, { code = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
         textStyle = Theme.title, label = { Text("Code", style = Theme.body) },
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, false, KeyboardType.Ascii, ImeAction.Go),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, KeyboardType.Ascii, ImeAction.Go),
         keyboardActions = KeyboardActions { model.verify(code) },
         singleLine = true, shape = RectangleShape,
     )

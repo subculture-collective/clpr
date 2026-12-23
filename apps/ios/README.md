@@ -19,6 +19,8 @@ With an account, they can also:
 - report clips, comments and accounts, and block people
 - as a creator, rename and hide their clips, read their analytics, and manage
   countdown results and clip packs
+- as a streamer, run a clip room for clips that chat posts, and, as a developer,
+  set up webhooks
 
 [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
@@ -61,6 +63,11 @@ apps](../../docs/product/native-sign-in.md) describes the exchange.
 Released builds sign in through the system's browser, which can only return to an
 app with associated domains. That needs a paid Apple membership, so debug
 builds show Twitch's page inside the app instead.
+
+## Comments
+
+An unsent comment is kept in `UserDefaults`, one for each clip and one for each reply,
+until it is sent or cleared.
 
 ## Submitting
 
@@ -109,6 +116,12 @@ and admins. The dashboard manages the clips credited to a creator; countdown
 settings and clip packs appear only on your own. A creator's page has a Manage
 button for those who may use it. Analytics are found by the creator's name, and
 their charts are Swift Charts with the same figures in words.
+
+The clip room follows the server over a WebSocket, which closes in the
+background; while it is down the room reads itself again with growing pauses.
+Allowing the Twitch bot happens on clpr.tv. The disposable API's test accounts
+can't open a room, as their names are not Twitch channel names. A webhook's
+secret is shown once and is not stored or logged.
 
 ## Moderation
 

@@ -60,7 +60,7 @@ struct ModerationDestination: View {
         case .tagPromotion: TagPromotionView(api: api)
         case .automation: SmartPlaylistsView(api: api, owner: .platform)
         case .sync: SyncView(api: api)
-        case .webhooks: WebhooksView(api: api)
+        case .webhooks: WebhookFailuresView(api: api)
         }
     }
 }

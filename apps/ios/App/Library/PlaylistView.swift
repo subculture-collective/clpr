@@ -127,6 +127,10 @@ struct PlaylistView: View {
             if let description = value.description?.nonEmpty {
                 Text(description).foregroundStyle(Theme.textSecondary)
             }
+            Wrapping(spacing: 8) {
+                badge(value.visibility.title)
+                if value.scriptId != nil { badge("Auto-updated") }
+            }
             Text(facts(value, clips)).font(Theme.data).foregroundStyle(Theme.textTertiary)
             HStack(spacing: 0) {
                 toggle(playlist, \.isLiked, ("Like playlist", "Unlike playlist"), "heart", "like playlists") {
@@ -137,10 +141,15 @@ struct PlaylistView: View {
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 toggle(playlist, \.isBookmarked, ("Save playlist", "Remove from saved playlists"), "bookmark", "save playlists") {
+                    playlist.wrappedValue.bookmarkCount? += $0 ? 1 : -1
                     session.show($0 ? "Saved to your library." : "Removed from your saved playlists.")
                 } request: {
                     try await api.bookmark(id, $0)
                     session.changed(.playlists)
+                }
+                .accessibilityValue(value.bookmarkCount?.counted("save") ?? "")
+                if let count = value.bookmarkCount {
+                    Text(count.formatted()).font(Theme.data).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
                 }
                 if value.visibility != .private {
                     ShareLink("Share playlist", item: Website.playlist(id), message: Text(value.title)).buttonStyle(.icon)
@@ -166,8 +175,17 @@ struct PlaylistView: View {
             seconds < 1 ? nil : Duration.seconds(seconds)
                 .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)),
             playlist.creator.map { "by \($0.displayName)" },
-            isOwner(of: playlist) ? playlist.visibility.title : nil,
+            playlist.createdAt.map { "created \($0.formatted(.relative(presentation: .named)))" },
         ].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.data)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .border(Theme.border)
     }
 
     private func toggle(
@@ -210,7 +228,7 @@ struct PlaylistView: View {
                         Button("Share a private link", systemImage: "link") { shareLink() }
                     }
                 }
-                if isOwner(of: playlist) || playlist.currentUserPermission == .admin {
+                if isOwner(of: playlist) || playlist.currentUserPermission != nil {
                     Button("People", systemImage: "person.2") { sheet = .people }
                 }
                 Button("Make a copy", systemImage: "doc.on.doc") {
@@ -243,7 +261,10 @@ struct PlaylistView: View {
                     opened = ClipCollection(title: copy.title, source: .playlist(id: copy.id))
                 }
             case .people:
-                CollaboratorsView(playlist: id, api: api)
+                CollaboratorsView(
+                    playlist: id, api: api,
+                    canManage: isOwner(of: playlist) || playlist.currentUserPermission == .admin
+                )
             case .link(let url):
                 PrivateLinkView(url: url)
             }

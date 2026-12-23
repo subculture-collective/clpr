@@ -38,7 +38,7 @@ abstract class UiTest {
     @Before
     fun forgetWhatTheDeviceKept() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+        listOf("drafts", "feed", "search", "submission").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
     }
 
     /** Contrast is only checked with screenshots, which are off by default. */

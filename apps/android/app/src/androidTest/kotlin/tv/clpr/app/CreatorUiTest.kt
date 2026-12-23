@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -79,7 +80,7 @@ class CreatorUiTest : UiTest() {
 
         tap(hasText("Countdowns"))
         waitFor(hasText("Leave my clips out"))
-        waitFor(row("Placed clip, #2"))
+        waitFor(hasContentDescription("Placed clip, #2", substring = true))
         shot("countdowns")
         checkAccessibility()
         tap(isToggleable() and hasText("Leave my clips out"))
@@ -144,6 +145,7 @@ class CreatorUiTest : UiTest() {
             openTab("Search")
             waitFor(hasText("Find a clip"))
             rule.onNode(hasSetTextAction()).performTextInput(clip.title)
+            rule.onNode(hasSetTextAction()).performImeAction()
             tap(row(clip.title), 30_000)
             val channel = hasContentDescription("Creator, GLmood1")
             waitFor(channel, 30_000)
@@ -177,6 +179,154 @@ class CreatorUiTest : UiTest() {
                 session.api.setHidden(clip.id, false)
             }
         }
+    }
+
+    @Test
+    fun runsAClipRoom() {
+        val waiting = "00000000-0000-4000-8000-000000000002"
+        fun item(id: String) = """{"id": "$id", "clip": $detail, "source_url": "https://clips.twitch.tv/a",
+            "source_type": "twitch", "twitch_username": "fan", "detected_at": "2026-11-09T12:00:00Z"}"""
+        val room = """{"id": "$CLIP", "twitch_channel": "viewer", "approval_mode": "manual", "is_active": true,
+            "submissions_open": false}"""
+        val api = launch(
+            basics() + listOf(
+                Stub(
+                    "GET streamer-clip-rooms/viewer", 200,
+                    """{"data": {"room": $room, "pending_items": [${item(waiting)}], "approved_items": [${item(CLIP)}]}}""",
+                ),
+                Stub("GET twitch/auth/status", 200, """{"bot_authorized": true, "clip_download_authorized": true}"""),
+                // A refusal in the server's own words is shown as it is.
+                Stub(
+                    "POST streamer-clip-rooms/$CLIP/items/$waiting/approve", 409,
+                    """{"error": {"code": "DECIDED", "message": "That clip was already decided."}}""",
+                ),
+                Stub("PUT streamer-clip-rooms/viewer/submissions", 200, "{}"),
+            ),
+            account,
+        )
+        openTab("You")
+        openRow("Creator tools")
+        openRow("Clip room")
+        waitFor(hasText("Listener active"))
+        shot("clip room")
+        checkAccessibility()
+
+        scrollTo(hasText("Start timer"))
+        tap(hasText("Start timer"))
+        rule.waitUntil(10_000) {
+            """PUT streamer-clip-rooms/viewer/submissions {"enabled":true,"duration_minutes":10}""" in api.sent
+        }
+        val approve = hasContentDescription("Approve Native contract fixture")
+        scrollTo(approve)
+        tap(approve)
+        waitFor(hasText("That clip was already decided."))
+        scrollTo(row("Native contract fixture"))
+        shot("clip room lists")
+        checkAccessibility()
+        // The stub can't open a socket, so the room says so and keeps reading.
+        assertTrue("GET streamer-clip-rooms/$CLIP/ws" in api.sent)
+    }
+
+    @Test
+    fun managesWebhooks() {
+        val hook = """{"id": "$CLIP", "url": "https://example.com/hook", "events": ["clip.approved"], "is_active": true,
+            "created_at": "2026-11-09T12:00:00Z", "target_type": "generic"}"""
+        val delivery = """{"id": "d", "event_type": "clip.approved", "status": "failed", "http_status_code": 500,
+            "error_message": "Server error", "attempt_count": 5, "max_attempts": 5, "created_at": "2026-11-09T12:00:00Z"}"""
+        val api = launch(
+            basics() + listOf(
+                Stub("GET webhooks", 200, """{"data": [$hook]}"""),
+                Stub(
+                    "GET webhooks/events", 200,
+                    """{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}""",
+                ),
+                Stub("POST webhooks", 201, """{"data": $hook, "secret": "made-up-secret"}"""),
+                Stub("GET webhooks/$CLIP", 200, """{"data": $hook}"""),
+                Stub("GET webhooks/$CLIP/deliveries", 200, """{"data": [$delivery], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"""),
+                Stub("DELETE webhooks/$CLIP", 200, "{}"),
+            ),
+            account,
+        )
+        openTab("You")
+        openRow("Creator tools")
+        openRow("Webhooks")
+        waitFor(row("https://example.com/hook"))
+        shot("webhooks")
+        checkAccessibility()
+
+        addWebhook("https://example.com/new") {
+            shot("webhook form")
+            checkAccessibility()
+        }
+        waitFor(hasText("made-up-secret"))
+        shot("webhook secret")
+        checkAccessibility()
+        tap(hasText("Copy secret"))
+        waitFor(hasText("Copied"))
+        tap(hasText("I've saved it"))
+        assertTrue(
+            """POST webhooks {"url":"https://example.com/new","events":["clip.approved"],"description":"","target_type":"generic"}"""
+                in api.sent,
+        )
+
+        tap(row("https://example.com/hook"))
+        waitFor(hasText("clip.approved · Failed", substring = true))
+        shot("webhook")
+        checkAccessibility()
+        deleteWebhook()
+        waitFor(row("https://example.com/hook"))
+        assertTrue("DELETE webhooks/$CLIP" in api.sent)
+    }
+
+    /**
+     * Makes a webhook on the disposable API and deletes it again. The clip room can't be opened from
+     * the app there, as the test accounts' names are not Twitch channel names, so it is only read.
+     */
+    @Test
+    fun managesAWebhookLive() {
+        val session = launchLive("mobile-streamer")
+        val url = "https://example.com/clpr-android-check"
+        try {
+            assertEquals("mobilestreamer", runBlocking { session.api.clipRoom("mobilestreamer") }.room.twitchChannel)
+            runBlocking { session.api.roomAccess() }
+
+            openTab("You")
+            openRow("Creator tools")
+            openRow("Webhooks")
+            tap(hasContentDescription("Add webhook"), 30_000)
+            fillWebhook(url)
+            tap(hasText("I've saved it"), 30_000)
+            tap(row(url), 30_000)
+            // Below the header, where the list doesn't draw it until scrolled to.
+            waitFor(hasText("Deliveries"), 30_000)
+            rule.waitUntil(30_000) { runCatching { scrollTo(hasText("No deliveries yet")) }.isSuccess }
+            shot("live webhook")
+            deleteWebhook()
+            rule.waitUntil(30_000) { runBlocking { session.api.webhooks() }.none { it.url == url } }
+        } finally {
+            runBlocking { session.api.webhooks().filter { it.url == url }.forEach { session.api.deleteWebhook(it.id) } }
+        }
+    }
+
+    private fun addWebhook(url: String, beforeSaving: () -> Unit) {
+        tap(hasContentDescription("Add webhook"))
+        fillWebhook(url, beforeSaving)
+    }
+
+    private fun fillWebhook(url: String, beforeSaving: () -> Unit = {}) {
+        val field = hasSetTextAction() and hasText("Webhook URL")
+        waitFor(field, 30_000)
+        rule.onNode(field).performTextInput(url)
+        rule.onNode(isToggleable() and hasText("clip.approved")).performScrollTo().performClick()
+        beforeSaving()
+        submit("Create")
+    }
+
+    private fun deleteWebhook() {
+        scrollTo(hasText("Delete webhook"))
+        tap(hasText("Delete webhook"))
+        waitFor(hasText("Delete this webhook?"))
+        tap(hasText("Delete webhook") and hasAnyAncestor(isDialog()))
     }
 
     private fun openDashboard() {
