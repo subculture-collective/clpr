@@ -51,8 +51,12 @@ private struct TwoStepContent: View {
         note("Signing in on a new device asks for a code from an authenticator app, as well as Twitch.")
         if found.status.required { warning("Your role requires it.") }
         problemText("start")
-        action("Turn on two-step sign-in", step: "start") { enrollment = try await api.startTwoStep() }
-            .buttonStyle(.primary)
+        // Nothing has changed until the code is confirmed, so there is nothing to read again.
+        Button { run("start", thenReload: false) { enrollment = try await api.startTwoStep() } } label: {
+            if working == "start" { ProgressView().accessibilityLabel("Starting") } else { Text("Turn on two-step sign-in") }
+        }
+        .buttonStyle(.primary)
+        .disabled(working != nil)
     }
 
     @ViewBuilder private func setup(_ enrollment: MFAEnrollment) -> some View {
@@ -138,7 +142,7 @@ private struct TwoStepContent: View {
     // MARK: Steps
 
     /// Runs one change, then reads where things stand.
-    private func run(_ step: String, _ change: @escaping @MainActor () async throws -> Void) {
+    private func run(_ step: String, thenReload: Bool = true, _ change: @escaping @MainActor () async throws -> Void) {
         guard working == nil else { return }
         working = step
         problem = nil
@@ -146,21 +150,12 @@ private struct TwoStepContent: View {
             defer { working = nil }
             do {
                 try await change()
-                found = try await api.twoStep()
+                if thenReload { found = try await api.twoStep() }
             } catch is CancellationError {
             } catch {
                 problem = (step, (error as? APIError ?? .invalidResponse).twoStepProblem)
             }
         }
-    }
-
-    private func action(
-        _ title: String, step: String, _ change: @escaping @MainActor () async throws -> Void
-    ) -> some View {
-        Button { run(step, change) } label: {
-            if working == step { ProgressView().accessibilityLabel("Working") } else { Text(title) }
-        }
-        .disabled(working != nil)
     }
 
     private func form(
