@@ -45,6 +45,17 @@ extension StubbedTests { @Suite struct CardTests {
         #expect(clips.map { $0.id.uuidString.suffix(1) } == ["2", "1"])
     }
 
+    @Test func saysHowFarAWatchGotAndWhatItShowed() {
+        var entry = WatchedClip(
+            id: UUID(), clip: .sample(), progressPercent: 16.6, progressSeconds: 5, durationSeconds: 90,
+            completed: false, watchedAt: .now
+        )
+        #expect(entry.progress == "0:05 of 1:30 · 16 percent watched")
+        #expect(entry.detail.hasPrefix("Channel\n0:05 of 1:30 · 16 percent watched\nWatched "))
+        entry.durationSeconds = 0
+        #expect(entry.progress == "16 percent watched")
+    }
+
     /// The last request, with its query in order of name.
     private func sent() -> String {
         guard let url = StubURLProtocol.lastURL.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })

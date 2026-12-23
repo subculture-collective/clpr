@@ -1,11 +1,20 @@
 package tv.clpr.app
 
+import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CardTest {
+    @Test
+    fun saysHowFarAWatchGot() {
+        fun watched(seconds: Int, length: Int) =
+            WatchedClip("id", null, 16.6, false, Instant.parse("2026-11-16T12:00:00Z"), seconds, length).progress
+        assertEquals("0:05 of 1:30 · 16 percent watched", watched(5, 90))
+        assertEquals("16 percent watched", watched(5, 0))
+    }
+
     @Test
     fun gathersACountdownsClipsFromTheLowestRankUp() = runBlocking {
         val ranked = listOf(2 to "a", 7 to "b", 5 to "gone").joinToString {

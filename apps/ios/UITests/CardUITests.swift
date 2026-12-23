@@ -46,6 +46,28 @@ final class CardUITests: XCTestCase {
         appears(app.item("1 of 1 · "))
     }
 
+    func testShowsHowFarEachClipInTheHistoryGot() throws {
+        let clip = try XCTUnwrap(
+            (JSONSerialization.jsonObject(with: Data(try fixture("clip-detail").utf8)) as? [String: Any])?["data"])
+        let history: [String: Any] = ["history": [[
+            "id": "00000000-0000-4000-8000-000000000003", "progress_percent": 40, "progress_seconds": 12,
+            "duration_seconds": 30, "completed": false, "watched_at": "2026-11-16T12:00:00Z", "clip": clip,
+        ]], "total": 1]
+        let app = try launch([
+            Stub("GET feeds/clips", 200, try feed()),
+            Stub("GET auth/me", 200, Accounts.viewer),
+            Stub("GET watch-history", 200, String(decoding: JSONSerialization.data(withJSONObject: history), as: UTF8.self)),
+        ], account: Accounts.viewer)
+        tap(app.tabBars.buttons["Library"])
+        tap(app.item("Watch history, "))
+        let row = app.item("Native contract fixture, ")
+        appears(row)
+        XCTAssertTrue(row.label.contains("0:12 of 0:30 · 40 percent watched"), row.label)
+        XCTAssertTrue(row.label.hasSuffix(", Resume"), row.label)
+        capture("history")
+        try audit(app)
+    }
+
     func testSortsATopicAndOpensARelatedCategory() throws {
         let app = try launch([
             Stub("GET feeds/clips", 200, try feed()),

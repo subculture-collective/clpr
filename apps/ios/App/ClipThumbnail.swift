@@ -32,6 +32,20 @@ struct ClipThumbnail: View {
     }
 }
 
+/// How much of a clip was watched, along the foot of its picture. The words with it say the same.
+struct WatchedBar: View {
+    let percent: Double
+
+    var body: some View {
+        GeometryReader { area in
+            Theme.action.frame(width: area.size.width * min(max(percent / 100, 0), 1))
+        }
+        .frame(height: 4)
+        .background(.black.opacity(0.6))
+        .accessibilityHidden(true)
+    }
+}
+
 extension Clip {
     var viewsText: String { viewCount.counted("view") }
     var pointsText: String? { voteScore == 0 ? nil : voteScore.counted("point") }
