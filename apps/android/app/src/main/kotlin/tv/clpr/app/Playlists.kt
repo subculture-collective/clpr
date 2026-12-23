@@ -56,7 +56,9 @@ enum class Permission(val title: String) {
 }
 
 @Serializable
-data class Person(val id: String, val username: String, val displayName: String, val avatarUrl: String?)
+data class Person(
+    val id: String, val username: String, val displayName: String, val avatarUrl: String?, val bio: String? = null,
+)
 
 @Serializable
 data class PlaylistDetail(

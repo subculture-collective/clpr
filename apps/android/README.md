@@ -1,13 +1,24 @@
 # clpr for Android
 
-Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
-ranked clip feed from the public API, searches clips by text or by what was said
-in them, browses creators, topics, Twitch categories and countdowns, and plays
-clips in Twitch's own player. Each clip has its comments. None of that needs an
-account. With an account, people can also vote, save clips, build playlists or
-have them made by rules, keep a queue and see what they watched. They can write
-and vote on comments, report clips, comments and the people who wrote them, and
-block people.
+Kotlin and Jetpack Compose app for Android 8 (API 26) and later. Without an account,
+people can:
+
+- watch the website's clip feeds with their sorts and filters, in Twitch's own player
+- search clips, creators, categories and tags, or what was said in a clip
+- browse countdowns, playlists, collections, creators, categories, topics, tags and
+  leaderboards
+- read the comments on a clip and the profiles of the people who wrote them
+
+With an account, they can also:
+
+- follow people, creators, categories and collections, and see a feed of what they
+  follow
+- vote, comment, save clips, keep a queue and see what they watched
+- build playlists, or have them made by rules
+- submit clips from an address or a video, and see what became of them
+- edit their profile and read their notifications (there are no push notifications yet)
+- report clips, comments and accounts, and block people
+
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 
@@ -53,6 +64,13 @@ apps](../../docs/product/native-sign-in.md) describes the exchange.
 Twitch's page opens in the phone's browser and returns to
 `https://clpr.tv/app/signed-in`. Android only allows that for the release
 certificate, so sign in with Twitch works in release builds, not debug ones.
+
+## Submitting
+
+`SubmitScreen` sends a clip's address or a video from the photo picker, and
+`SubmissionsScreen` lists your submissions. A link shared from another app as text
+(`ACTION_SEND`) opens in the same form, where you check it before sending. The
+unfinished link draft stays on the device.
 
 ## Playback
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct Submission: Decodable, Identifiable, Sendable, Hashable {
+struct PendingSubmission: Decodable, Identifiable, Sendable, Hashable {
     struct Submitter: Decodable, Sendable, Hashable {
         let username: String
         let displayName: String?
@@ -46,7 +46,7 @@ struct Submission: Decodable, Identifiable, Sendable, Hashable {
 
 extension APIClient {
     /// Submissions that are waiting for a decision.
-    func submissions(page: Int, limit: Int = 20) async throws -> AdminList<Submission> {
+    func pendingSubmissions(page: Int, limit: Int = 20) async throws -> AdminList<PendingSubmission> {
         try await get("admin/submissions", query: ["page": String(page), "limit": String(limit)])
     }
 
@@ -59,7 +59,7 @@ extension APIClient {
     }
 }
 
-struct SubmissionsView: View {
+struct PendingSubmissionsView: View {
     let api: APIClient
     @Environment(Session.self) private var session
 
@@ -67,7 +67,7 @@ struct SubmissionsView: View {
         PagedList(
             ListCopy(items: "submissions", emptyTitle: "No pending submissions", emptyAdvice: "All caught up."),
             version: session.moderationVersion,
-            fetch: { [api] in try await api.submissions(page: $0 ?? 1).page }
+            fetch: { [api] in try await api.pendingSubmissions(page: $0 ?? 1).page }
         ) { _, submission in
             NavigationLink(value: ModerationRoute.submission(submission)) {
                 LinkRow(
@@ -83,8 +83,8 @@ struct SubmissionsView: View {
 }
 
 /// One submission: play it, then decide.
-struct SubmissionView: View {
-    let submission: Submission
+struct PendingSubmissionView: View {
+    let submission: PendingSubmission
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -144,7 +144,7 @@ struct SubmissionView: View {
 }
 
 private struct RejectSubmissionSheet: View {
-    let submission: Submission
+    let submission: PendingSubmission
     let done: () -> Void
     @Environment(Session.self) private var session
     @State private var reason = ""

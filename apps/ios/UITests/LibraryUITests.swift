@@ -182,7 +182,7 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your clips, kept"].waitForExistence(timeout: 10))
         capture("library signed out")
         try audit(app)
-        app.tabBars.buttons["Hot"].tap()
+        app.tabBars.buttons["Clips"].tap()
         tap(app.item("Number 1, Native contract fixture"))
         tap(app.buttons["Vote up"])
         XCTAssertTrue(app.staticTexts["Sign in to vote."].waitForExistence(timeout: 10))
@@ -190,7 +190,7 @@ final class LibraryUITests: XCTestCase {
 
     private func basics() throws -> [Stub] {
         [
-            Stub(try fixture("clips-populated")),
+            Stub(try feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET clips/\(clip)", 200, try fixture("clip-detail")),
             Stub("GET clips/\(clip)/topics", 200, try fixture("clip-topics-empty")),
@@ -210,7 +210,7 @@ extension LiveUITests {
     func testKeepsAClip() throws {
         let app = signIn()
         XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
-        app.tabBars.buttons["Hot"].tap()
+        app.tabBars.buttons["Clips"].tap()
         tap(app.item("Number 2, "))
         let up = app.buttons["Vote up"]
         XCTAssertTrue(up.waitForExistence(timeout: 20))
@@ -259,7 +259,7 @@ extension LiveUITests {
         tap(app.buttons.matching(NSPredicate(format: "label == 'Empty queue'")).firstMatch)
         XCTAssertTrue(app.staticTexts["Your queue is empty"].waitForExistence(timeout: 10))
 
-        app.tabBars.buttons["Hot"].tap()
+        app.tabBars.buttons["Clips"].tap()
         tap(app.item("Number 2, "))
         tap(app.buttons["Remove from saved clips"])
         XCTAssertTrue(app.buttons["Save clip"].waitForExistence(timeout: 10))

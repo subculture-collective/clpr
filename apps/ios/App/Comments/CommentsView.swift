@@ -178,18 +178,18 @@ struct CommentsView: View {
         } else if comment.isRemoved {
             placeholder(comment.isDeletedByAuthor ? "Deleted by its author" : "Removed by a moderator")
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                header(comment)
+            VStack(alignment: .leading, spacing: 4) {
+                NavigationLink(value: UserRoute(username: comment.authorUsername)) { header(comment) }
+                    .buttonStyle(.plain)
                 CommentText(source: comment.content)
                 actions(comment)
             }
-            .padding(.top, 8)
         }
     }
 
     private func placeholder(_ text: String) -> some View {
         Text(text)
-            .font(Theme.body.italic())
+            .font(Theme.body)
             .foregroundStyle(Theme.textTertiary)
             .frame(minHeight: 44)
     }
@@ -203,6 +203,8 @@ struct CommentsView: View {
             Text(comment.authorDisplayName).font(Theme.title).foregroundStyle(Theme.textPrimary).lineLimit(2)
             details(comment).font(Theme.data).foregroundStyle(Theme.textTertiary)
         }
+        .frame(minHeight: 44)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 

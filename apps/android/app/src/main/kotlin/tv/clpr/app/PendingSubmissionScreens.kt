@@ -24,7 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 @Serializable
-data class Submission(
+data class PendingSubmission(
     val id: String,
     val twitchClipId: String,
     val twitchClipUrl: String,
@@ -62,7 +62,7 @@ data class Submission(
 }
 
 /** Submissions that are waiting for a decision. */
-suspend fun ApiClient.submissions(page: Int, limit: Int = 20): AdminList<Submission> =
+suspend fun ApiClient.pendingSubmissions(page: Int, limit: Int = 20): AdminList<PendingSubmission> =
     get("admin/submissions", "page" to "$page", "limit" to "$limit")
 
 suspend fun ApiClient.approveSubmission(id: String) {
@@ -74,9 +74,9 @@ suspend fun ApiClient.rejectSubmission(id: String, reason: String) {
 }
 
 @Composable
-fun SubmissionsScreen(nav: Navigator) = Screen("Submissions", nav::back) { modifier ->
+fun PendingSubmissionsScreen(nav: Navigator) = Screen("Submissions", nav::back) { modifier ->
     val api = nav.api
-    val model = viewModel { PagedListModel(Submission::id) { page: Int? -> api.submissions(page ?: 1).page() } }
+    val model = viewModel { PagedListModel(PendingSubmission::id) { page: Int? -> api.pendingSubmissions(page ?: 1).page() } }
     ReloadAfterDecisions(model::reload)
     PagedList(model, ListCopy("submissions", "No pending submissions", "All caught up."), modifier) { _, submission ->
         LinkRow(
@@ -89,7 +89,7 @@ fun SubmissionsScreen(nav: Navigator) = Screen("Submissions", nav::back) { modif
 
 /** One submission: play it, then decide. */
 @Composable
-fun SubmissionScreen(submission: Submission, onBack: () -> Unit) {
+fun PendingSubmissionScreen(submission: PendingSubmission, onBack: () -> Unit) {
     val session = LocalSession.current
     var isPlaying by remember { mutableStateOf(false) }
     var isRejecting by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +133,7 @@ fun SubmissionScreen(submission: Submission, onBack: () -> Unit) {
 }
 
 @Composable
-private fun RejectSubmissionDialog(submission: Submission, onDismiss: () -> Unit, onDone: () -> Unit) {
+private fun RejectSubmissionDialog(submission: PendingSubmission, onDismiss: () -> Unit, onDone: () -> Unit) {
     val session = LocalSession.current
     var reason by rememberSaveable { mutableStateOf("") }
     FormDialog(

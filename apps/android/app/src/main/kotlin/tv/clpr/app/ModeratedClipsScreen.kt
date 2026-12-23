@@ -29,6 +29,13 @@ suspend fun ApiClient.removeClip(id: String, reason: String) {
     )
 }
 
+/** Every clip, newest first, or the ones a search finds. */
+private suspend fun ApiClient.clipsMatching(text: String, page: Int): Page<Clip, Int> {
+    if (text.isEmpty()) return clips(page)
+    val found = search(SearchRequest(text, type = SearchType.Clips), page)
+    return Page(found.items.filterIsInstance<SearchHit.Found>().map { it.clip }, found.next)
+}
+
 private enum class Shown(val title: String) { Flagged("Flagged"), All("All clips") }
 
 /** The flagged clips, and every other clip to search and remove. */
@@ -52,7 +59,7 @@ private fun ClipsToRemove(nav: Navigator) {
     var removed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val model = viewModel(key = "clips to remove") {
         ChoiceListModel("", Clip::id) { search: String, page: Int? ->
-            if (search.isEmpty()) api.clips(page ?: 1) else api.search(search, SearchScope.Everything, page ?: 1)
+            api.clipsMatching(search, page ?: 1)
         }
     }
     SearchBox("Search clips", text, { text = it; if (it.isEmpty()) model.choose("") }) { model.choose(text.trim()) }

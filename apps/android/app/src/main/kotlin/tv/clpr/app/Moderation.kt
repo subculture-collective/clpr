@@ -47,9 +47,9 @@ val Account.canModerate get() = isAdmin || role == "moderator"
 @Serializable data object ReportsRoute
 @Serializable data class ReportRoute(val id: String)
 @Serializable data object ModeratedClipsRoute
-@Serializable data object SubmissionsRoute
+@Serializable data object PendingSubmissionsRoute
 /** The API has no way to load one submission, so the screen gets all of it. */
-@Serializable data class SubmissionRoute(val submission: String)
+@Serializable data class PendingSubmissionRoute(val submission: String)
 @Serializable data object ModeratorsRoute
 @Serializable data class AuditLogRoute(val aboutId: String? = null, val aboutName: String? = null)
 @Serializable data object AdminPeopleRoute
@@ -64,10 +64,10 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
     composable<ReportsRoute> { ReportsScreen(nav) }
     composable<ReportRoute> { ReportScreen(it.toRoute<ReportRoute>().id, nav) }
     composable<ModeratedClipsRoute> { ModeratedClipsScreen(nav) }
-    composable<SubmissionsRoute> { SubmissionsScreen(nav) }
-    composable<SubmissionRoute> { entry ->
-        val submission = remember { json.decodeFromString<Submission>(entry.toRoute<SubmissionRoute>().submission) }
-        SubmissionScreen(submission, nav::back)
+    composable<PendingSubmissionsRoute> { PendingSubmissionsScreen(nav) }
+    composable<PendingSubmissionRoute> { entry ->
+        val submission = remember { json.decodeFromString<PendingSubmission>(entry.toRoute<PendingSubmissionRoute>().submission) }
+        PendingSubmissionScreen(submission, nav::back)
     }
     composable<ModeratorsRoute> { ModeratorsScreen(nav::back) }
     composable<AuditLogRoute> { AuditLogScreen(it.toRoute<AuditLogRoute>(), nav::back) }
@@ -79,7 +79,7 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
     composable<FoundPersonRoute> { FoundPersonScreen(it.toRoute<FoundPersonRoute>().id, nav) }
 }
 
-fun Navigator.openSubmission(submission: Submission) = open(SubmissionRoute(json.encodeToString(submission)))
+fun Navigator.openSubmission(submission: PendingSubmission) = open(PendingSubmissionRoute(json.encodeToString(submission)))
 fun Navigator.openPerson(person: AdminUser) = open(PersonRoute(json.encodeToString(person)))
 
 /** How much is waiting beside each section. */
@@ -95,7 +95,7 @@ suspend fun ApiClient.waitingCounts(isAdmin: Boolean): WaitingCounts {
     return WaitingCounts(
         count { reviewStats().totalPending },
         count { if (isAdmin) reports("pending", null, 1, limit = 1).meta.total else 0 },
-        count { submissions(1, limit = 1).meta.total },
+        count { pendingSubmissions(1, limit = 1).meta.total },
     )
 }
 
@@ -125,7 +125,7 @@ private fun ModerationScreen(nav: Navigator) = Screen("Moderation", nav::back) {
         if (account.isAdmin) Section(ReportsRoute, "Reports", "User-submitted reports", waiting.reports)
         Section(ModeratedClipsRoute, "Clips", "Review and manage clips")
         Section(ReviewCommentsRoute, "Comments", "Review community replies")
-        Section(SubmissionsRoute, "Submissions", "Approve community submissions", waiting.submissions)
+        Section(PendingSubmissionsRoute, "Submissions", "Approve community submissions", waiting.submissions)
         if (account.isAdmin) Section(ModeratorsRoute, "Moderators", "Roles and permissions")
         Section(AuditLogRoute(), "Audit logs", "Administrative activity")
         if (account.isAdmin) {

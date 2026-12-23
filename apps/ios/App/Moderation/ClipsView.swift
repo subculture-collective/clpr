@@ -41,19 +41,17 @@ struct ModeratedClipsView: View {
 private struct ClipSearchView: View {
     let api: APIClient
     @State private var text = ""
-    @State private var search: ClipSearch?
+    @State private var search: SearchRequest?
     @State private var removed: Set<UUID> = []
     @State private var removing: Clip?
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchField(prompt: "Search clips", text: $text) { search = ClipSearch(text: text, scope: .everything) }
+            SearchField(prompt: "Search clips", text: $text) { search = SearchRequest(text: text, type: .clips) }
                 .onChange(of: text) { if text.isEmpty { search = nil } }
             PagedList(
                 ListCopy(items: "clips", emptyTitle: "No clips found", emptyAdvice: "Check the spelling or try fewer words."),
-                fetch: { [api, search] in
-                    if let search { try await api.search(search, page: $0 ?? 1) } else { try await api.clips(page: $0 ?? 1) }
-                }
+                fetch: { [api, search] in try await api.clips(matching: search, page: $0 ?? 1) }
             ) { _, clip in
                 if !removed.contains(clip.id) {
                     VStack(spacing: 0) {
@@ -70,6 +68,16 @@ private struct ClipSearchView: View {
         .sheet(item: $removing) { clip in
             RemoveClipSheet(clip: clip) { removed.insert(clip.id) }
         }
+    }
+}
+
+private extension APIClient {
+    /// Every clip, newest first, or the ones a search finds.
+    func clips(matching search: SearchRequest?, page: Int) async throws -> Page<Clip, Int> {
+        guard let search else { return try await clips(page: page) }
+        let found = try await self.search(search, page: page)
+        let clips = found.items.compactMap { if case .clip(let clip) = $0 { clip } else { nil } }
+        return Page(items: clips, next: found.next)
     }
 }
 

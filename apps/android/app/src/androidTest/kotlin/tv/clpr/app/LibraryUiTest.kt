@@ -133,7 +133,7 @@ class LibraryUiTest : UiTest() {
         rule.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Public fixture playlist")
         shot("new playlist")
         checkAccessibility()
-        tap(hasText("Create"))
+        submit("Create")
 
         waitFor(row)
         tap(hasContentDescription("Like playlist"))
@@ -218,7 +218,7 @@ class LibraryUiTest : UiTest() {
         waitFor(hasText("Your clips, kept"))
         shot("library signed out")
         checkAccessibility()
-        openTab("Hot")
+        openTab("Clips")
         openClip()
         tap(hasContentDescription("Vote up"))
         waitFor(hasText("Sign in to vote."))
@@ -248,7 +248,7 @@ class LibraryUiTest : UiTest() {
         tap(hasContentDescription("New playlist"))
         waitFor(hasSetTextAction() and hasText("Title"))
         rule.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Made by a test")
-        tap(hasText("Create"))
+        submit("Create")
         waitFor(hasText("Added to Made by a test."))
         back()
 
@@ -277,7 +277,7 @@ class LibraryUiTest : UiTest() {
         tap(hasText("Empty queue") and hasAnyAncestor(isDialog()))
         waitFor(hasText("Your queue is empty"))
 
-        openTab("Hot")
+        openTab("Clips")
         tap(second)
         waitFor(up and isSelected())
         tap(hasContentDescription("Remove from saved clips"))
@@ -298,8 +298,7 @@ class LibraryUiTest : UiTest() {
         rule.onNode(hasText("From")).performScrollTo()
         tap(hasText("From"))
         tap(hasText("The last year"))
-        rule.onNode(hasText("Create")).performScrollTo()
-        tap(hasText("Create"))
+        submit("Create")
         tap(hasText("Make a playlist now"))
         waitFor(hasText("Play all"))
         shot("live playlist from rules")
@@ -314,7 +313,7 @@ class LibraryUiTest : UiTest() {
     }
 
     private fun basics() = listOf(
-        Stub(null, 200, fixture("clips-populated")),
+        Stub(null, 200, feed()),
         Stub("GET auth/me", 200, VIEWER_JSON),
         Stub("GET clips/$CLIP", 200, fixture("clip-detail")),
         Stub("GET clips/$CLIP/topics", 200, fixture("clip-topics-empty")),

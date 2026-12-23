@@ -88,11 +88,30 @@ struct APIClient: Sendable {
         return Page(items: found.games ?? [], next: found.hasMore ? page + 1 : nil)
     }
 
+    /// Public playlists, with the playlist of the day and the featured ones above the first page.
+    func playlistListings(page: Int) async throws -> Page<PlaylistListing, Int> {
+        // Those two are left out when they can't be read, and some days there is no playlist of the day.
+        async let today: Envelope<Playlist>? = page == 1 ? try? await get("playlists/today") : nil
+        async let featured: ListEnvelope<Playlist>? =
+            page == 1 ? try? await get("playlists/featured", query: ["limit": "10"]) : nil
+        let extras = await [today.map { PlaylistListing(heading: "Playlist of the day", playlist: $0.data) }]
+            .compactMap(\.self)
+            + (featured?.data ?? []).map { PlaylistListing(heading: "Featured", playlist: $0) }
+        let found = try await playlists(page: page)
+        var seen = Set<UUID>()
+        let listings = extras + found.items.map { PlaylistListing(heading: "Public playlists", playlist: $0) }
+        return Page(items: listings.filter { seen.insert($0.id).inserted }, next: found.next)
+    }
+
     func creators() async throws -> [CreatorListing] {
+        // Who is live is left out when it can't be read.
+        async let live: ListEnvelope<LiveCreator>? = try? await get("broadcasters/live", query: ["limit": "12"])
         let found: CreatorResponse = try await get("broadcasters/discover", query: ["limit": "12"])
-        return CreatorListing.Rail.allCases.flatMap { rail in
-            found.data[rail].map { CreatorListing(rail: rail, creator: $0) }
+        func listed(_ rail: CreatorListing.Rail) -> [CreatorListing] {
+            found.data[rail].map { CreatorListing(heading: rail.rawValue, creator: $0) }
         }
+        let onAir = (await live?.data ?? []).map(\.listing)
+        return listed(.trending) + listed(.rising) + onAir + listed(.new)
     }
 
     /// Editions from the days before `day`, or the latest ones. The cursor is a day, like "2026-11-16".
@@ -104,13 +123,6 @@ struct APIClient: Sendable {
     func countdown(_ edition: CountdownEdition) async throws -> CountdownEdition {
         let found: CountdownDetail = try await get("countdowns/\(edition.editionDate)/\(edition.seriesSlug)")
         return found.data
-    }
-
-    func search(_ search: ClipSearch, page: Int) async throws -> ClipPage {
-        let found: ClipSearchResponse = try await get("search", query: [
-            search.scope.rawValue: search.text, "type": "clips", "page": String(page), "limit": "20",
-        ])
-        return ClipPage(items: found.results.clips, next: page < found.meta.totalPages ? page + 1 : nil)
     }
 
     func clip(id: UUID) async throws -> Clip {
@@ -147,18 +159,23 @@ struct APIClient: Sendable {
         _ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: (any Encodable & Sendable)? = nil
     ) async throws -> Data {
         let request = try request(method, path, query: query, body: body)
+        return try await authorized { try await load(request, token: $0) }
+    }
+
+    /// Runs `load` with the access token, and once more with a new one if the server refuses it.
+    func authorized(_ load: @Sendable (String?) async throws -> Data) async throws -> Data {
         guard let token = try await credentials.accessToken(refresh: refresh) else {
             do {
-                return try await load(request)
+                return try await load(nil)
             } catch APIError.server(status: 401, _, _) {
                 throw APIError.signedOut
             }
         }
         do {
-            return try await load(request, token: token)
+            return try await load(token)
         } catch APIError.server(status: 401, _, _) {
             let fresh = try await credentials.renew(replacing: token, refresh: refresh)
-            return try await load(request, token: fresh)
+            return try await load(fresh)
         }
     }
 
@@ -191,6 +208,11 @@ struct APIClient: Sendable {
         } catch is URLError {
             throw APIError.offline
         }
+        return try Self.checked(data, response)
+    }
+
+    /// The body of an answer that says the request worked.
+    static func checked(_ data: Data, _ response: URLResponse) throws -> Data {
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw APIError.invalidResponse }
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder.clpr.decode(ErrorBody.self, from: data)

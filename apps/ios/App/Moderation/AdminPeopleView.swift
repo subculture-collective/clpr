@@ -142,7 +142,7 @@ enum StatusFilter: String, CaseIterable {
     var title: String { rawValue.capitalized }
 }
 
-struct PeopleView: View {
+struct AdminPeopleView: View {
     let api: APIClient
     @Environment(Session.self) private var session
     @State private var text = ""

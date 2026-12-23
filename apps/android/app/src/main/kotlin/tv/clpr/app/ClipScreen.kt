@@ -36,6 +36,10 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
         private set
     var topics by mutableStateOf<List<ClipTopic>>(emptyList())
         private set
+    var tags by mutableStateOf<List<ClipTag>>(emptyList())
+        private set
+    var related by mutableStateOf<List<Clip>>(emptyList())
+        private set
     /** Why there is no clip, or why the one shown couldn't be checked. */
     var error by mutableStateOf<ApiError?>(null)
         private set
@@ -51,17 +55,22 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
                 if (failure.isMissing) clip = null
                 if (clip == null) return@launch
             }
-            // Topics are extra; the clip is complete without them.
-            try {
-                topics = api.topicsOfClip(id)
-            } catch (_: ApiError) {
-            }
+            topics = extra { api.topicsOfClip(id) }
+            tags = extra { api.tagsOfClip(id) }
+            related = extra { api.relatedClips(id) }
         }
     }
 
     /** Shows what the person did to the clip. */
     fun update(change: (Clip) -> Clip) {
         clip = clip?.let(change)
+    }
+
+    /** Topics, tags and related clips are extra; the clip is complete without them. */
+    private suspend fun <T> extra(fetch: suspend () -> List<T>) = try {
+        fetch()
+    } catch (_: ApiError) {
+        emptyList()
     }
 }
 
@@ -95,6 +104,14 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text(clip.statsText, color = Theme.textTertiary, style = Theme.data)
         Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
+        clip.submittedBy?.let {
+            Text(
+                "Submitted by ${it.displayName}",
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.open(UserRoute(it.username)) }
+                    .heightIn(min = 48.dp).wrapContentHeight(),
+                Theme.link, style = Theme.body,
+            )
+        }
         ClipActions(clip, model::update)
         SecondaryButton(clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments") {
             nav.open(CommentsRoute(clip.id))
@@ -108,6 +125,7 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
                 CollectionLink("Category", ClipCollection(ClipCollection.Kind.Category, clip.gameId, clip.gameName), nav::open)
             }
             model.topics.forEach { CollectionLink("Topic", it.collection, nav::open) }
+            ClipExtras(model.tags, model.related, { nav.open(TagRoute(it.slug, it.label)) }, nav::openClip)
             Text(
                 "Report this clip",
                 Modifier.fillMaxWidth()

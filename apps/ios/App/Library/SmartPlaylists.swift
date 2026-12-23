@@ -159,7 +159,7 @@ struct SmartPlaylistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let description = found.description?.nonEmpty { Text(description).foregroundStyle(Theme.textPrimary) }
-                fact("Clips", found.summary)
+                fact("Which clips", found.summary)
                 fact("New playlist", found.timing)
                 fact("Who can see it", found.visibility.title)
                 fact("Kept for", found.retentionDays.counted("day"))
@@ -245,7 +245,7 @@ private struct SmartPlaylistForm: View {
                     FormField("Description (optional)", text: $rules.description, limit: 500, isLong: true)
                 }
                 Section("What goes in") {
-                    choice("Clips", $rules.sort, SmartPlaylist.Sort.allCases, name: \.title)
+                    choice("Which clips", $rules.sort, SmartPlaylist.Sort.allCases, name: \.title)
                     choice("From", $rules.timeframe, SmartPlaylist.Timeframe.allCases, name: \.title)
                     choice("How many", $rules.clipLimit, [10, 20, 30, 50, 100].including(initial.clipLimit)) { String($0) }
                 }

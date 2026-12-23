@@ -15,7 +15,7 @@ enum ModerationRoute: Hashable {
     case clip(UUID)
     case comments
     case submissions
-    case submission(Submission)
+    case submission(PendingSubmission)
     case moderators
     case auditLog(about: AuditSubject?)
     case people
@@ -36,11 +36,11 @@ struct ModerationDestination: View {
         case .clips: ModeratedClipsView(api: api)
         case .clip(let id): ClipDetailView(id: id, clip: nil, api: api)
         case .comments: ReviewQueueView(api: api, only: "comment")
-        case .submissions: SubmissionsView(api: api)
-        case .submission(let submission): SubmissionView(submission: submission)
+        case .submissions: PendingSubmissionsView(api: api)
+        case .submission(let submission): PendingSubmissionView(submission: submission)
         case .moderators: ModeratorsView(api: api)
         case .auditLog(let subject): AuditLogView(api: api, subject: subject)
-        case .people: PeopleView(api: api)
+        case .people: AdminPeopleView(api: api)
         case .person(let user): PersonView(user: user)
         case .personID(let id): FoundPersonView(api: api, id: id)
         }
@@ -59,7 +59,7 @@ extension APIClient {
     func waitingCounts(isAdmin: Bool) async -> WaitingCounts {
         async let queue = try? queueStats().totalPending
         async let reports = isAdmin ? (try? reports(status: "pending", type: nil, page: 1, limit: 1).meta.total) : nil
-        async let submissions = try? submissions(page: 1, limit: 1).meta.total
+        async let submissions = try? pendingSubmissions(page: 1, limit: 1).meta.total
         return await WaitingCounts(queue: queue ?? 0, reports: reports ?? 0, submissions: submissions ?? 0)
     }
 }
