@@ -41,8 +41,24 @@ class Creator(
     val collection get() = ClipCollection(ClipCollection.Kind.Creator, broadcasterId, broadcasterName)
 }
 
-/** One place in the creator index. A creator can appear under several headings. */
-class CreatorListing(val heading: String, val creator: Creator)
+/**
+ * One place in the creator index. A creator can appear under several headings.
+ * [liveDetail] says who is watching a creator who is live.
+ */
+class CreatorListing(val heading: String, val creator: Creator, val liveDetail: String? = null)
+
+/** A creator who is on air. */
+@Serializable
+class LiveCreator(
+    val broadcasterId: String,
+    val userName: String?,
+    val userLogin: String?,
+    val streamTitle: String?,
+    val viewerCount: Int,
+)
+
+/** A playlist under its heading in Browse. */
+class PlaylistListing(val heading: String, val playlist: Playlist)
 
 /**
  * One day's ranking of clips. It says nothing about a video: the API doesn't

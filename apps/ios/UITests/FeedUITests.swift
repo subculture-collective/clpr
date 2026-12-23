@@ -87,9 +87,14 @@ final class FeedUITests: XCTestCase {
 
     func testBrowsesCreatorsCategoriesAndTopics() throws {
         let app = try launch([
-            (200, feed()), (200, fixture("creators-populated")), (200, fixture("clips-empty")),
-            (200, fixture("categories-populated")), (200, fixture("clips-populated")),
-            (200, fixture("topics-populated")), (404, fixture("countdown-unavailable")),
+            Stub("GET feeds/clips", 200, try feed()),
+            Stub("GET broadcasters/discover", 200, try fixture("creators-populated")),
+            Stub("GET broadcasters/fixture-channel/clips", 200, #"{"data": [], "meta": {"total_pages": 0}}"#),
+            Stub("GET broadcasters/fixture-channel", 200, DiscoveryUITests.creator),
+            Stub("GET games/trending", 200, try fixture("categories-populated")),
+            Stub("GET clips", 200, try fixture("clips-populated")),
+            Stub("GET categories", 200, try fixture("topics-populated")),
+            Stub("GET categories/fixture-topic/clips", 404, try fixture("countdown-unavailable")),
         ])
         browse("Creators", in: app)
         let creator = app.buttons["Fixture channel, 1 clip"]
@@ -116,9 +121,11 @@ final class FeedUITests: XCTestCase {
         let playlist = try fixture("playlist-populated")
         let object = try JSONSerialization.jsonObject(with: Data(playlist.utf8)) as! [String: Any]
         let list = try JSONSerialization.data(withJSONObject: ["data": [object["data"]!], "meta": ["has_next": false]])
+        let opened = "GET playlists/\((object["data"] as! [String: Any])["id"] as! String)"
         let app = try launch([
-            (200, feed()), (200, String(decoding: list, as: UTF8.self)), (200, playlist),
-            (404, fixture("playlist-private-or-missing")),
+            Stub("GET feeds/clips", 200, try feed()),
+            Stub("GET playlists/public", 200, String(decoding: list, as: UTF8.self)),
+            Stub(opened, 200, playlist), Stub(opened, 404, try fixture("playlist-private-or-missing")),
         ])
         browse("Playlists", in: app)
         let row = app.buttons["Public fixture playlist, 1 clip"]
@@ -148,9 +155,13 @@ final class FeedUITests: XCTestCase {
     func testStaysUsableWithTheLargestText() throws {
         let app = try launch(
             [
-                (200, feed()), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
-                (200, fixture("creators-populated")), (200, fixture("categories-populated")),
-                (200, fixture("topics-populated")), (0, ""),
+                Stub("GET feeds/clips", 200, try feed()),
+                Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, try fixture("clip-detail")),
+                Stub("GET clips/00000000-0000-4000-8000-000000000001/topics", 200, try fixture("clip-topics")),
+                Stub("GET broadcasters/discover", 200, try fixture("creators-populated")),
+                Stub("GET games/trending", 200, try fixture("categories-populated")),
+                Stub("GET categories", 200, try fixture("topics-populated")),
+                Stub("GET playlists/public", 0, ""),
             ],
             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         )
@@ -207,7 +218,7 @@ final class FeedUITests: XCTestCase {
         tab.tap()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", section + ", ")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !row.isHittable { app.swipeUp() }
         row.tap()
     }
 
@@ -220,11 +231,13 @@ final class FeedUITests: XCTestCase {
 
     func testSearchesRecoversAndOpensAResult() throws {
         let app = try launch([
-            (200, feed()), (200, fixture("search-empty")), (429, fixture("search-rate-limited")),
-            (200, fixture("search-populated")), (200, fixture("clip-detail")),
+            Stub("GET feeds/clips", 200, try feed()), Stub("GET search", 200, try fixture("search-empty")),
+            Stub("GET search", 429, try fixture("search-rate-limited")),
+            Stub("GET search", 200, try fixture("search-populated")),
+            Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, try fixture("clip-detail")),
         ])
         search(for: "fixture", in: app)
-        XCTAssertTrue(app.staticTexts["No clips found"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 10))
         capture("search empty")
         app.buttons["Said in clip"].tap()
         XCTAssertTrue(app.staticTexts["Too many requests"].waitForExistence(timeout: 10))
@@ -233,14 +246,7 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         XCTAssertTrue(result.label.hasSuffix("Transcript: A fixture phrase"), result.label)
         capture("search results")
-        // Apple's search field doesn't grow with the text size, and its clear button is small on iOS 26.
-        try app.performAccessibilityAudit { issue in
-            switch issue.auditType {
-            case .textClipped: issue.element?.elementType == .searchField
-            case .hitRegion: issue.element?.label == "Clear text"
-            default: false
-            }
-        }
+        try auditFinding(app)
         result.tap()
         XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()

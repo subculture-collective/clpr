@@ -9,10 +9,10 @@ struct FeedFilterView: View {
         NavigationStack {
             Loaded("filters", load: { [api] in try await api.filterOptions() }) { $options in
                 Form {
-                    picker("Category", any: "Any category", selection: $choice.category, options: options.categories)
-                    picker("Tag", any: "Any tag", selection: $choice.tag, options: options.tags)
-                    picker("Length", any: "Any length", selection: $choice.length, options: FeedChoice.lengths)
-                    picker("Language", any: "Any language", selection: $choice.language, options: options.languages)
+                    FilterPicker("Category", any: "Any category", selection: $choice.category, options: options.categories)
+                    FilterPicker("Tag", any: "Any tag", selection: $choice.tag, options: options.tags)
+                    FilterPicker("Length", any: "Any length", selection: $choice.length, options: FeedChoice.lengths)
+                    FilterPicker("Language", any: "Any language", selection: $choice.language, options: options.languages)
                     Toggle("Hide mature clips", isOn: $choice.hidesMature)
                         .listRowBackground(Theme.surface)
                 }
@@ -32,14 +32,26 @@ struct FeedFilterView: View {
         }
         .presentationDetents([.large])
     }
+}
 
-    private func picker(
-        _ title: String, any: String, selection: Binding<FeedChoice.Named?>, options: [FeedChoice.Named]
-    ) -> some View {
+/// A filter that is off or one of the things the API lists.
+struct FilterPicker: View {
+    private let title: String
+    private let any: String
+    @Binding private var selection: FeedChoice.Named?
+    private let options: [FeedChoice.Named]
+
+    init(_ title: String, any: String, selection: Binding<FeedChoice.Named?>, options: [FeedChoice.Named]) {
+        self.title = title
+        self.any = any
+        _selection = selection
+        self.options = options
+    }
+
+    var body: some View {
         // The saved one stays choosable when it is no longer among the popular ones.
-        let chosen = selection.wrappedValue
-        let all = chosen.map { options.contains($0) ? options : [$0] + options } ?? options
-        return Picker(title, selection: selection) {
+        let all = selection.map { options.contains($0) ? options : [$0] + options } ?? options
+        Picker(title, selection: $selection) {
             Text(any).tag(FeedChoice.Named?.none)
             ForEach(all) { Text($0.name).tag(FeedChoice.Named?.some($0)) }
         }

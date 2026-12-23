@@ -106,7 +106,7 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
                 }
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     if let title = section(item), index == 0 || title != section(model.items[index - 1]) {
-                        heading(title)
+                        ListHeading(title)
                     }
                     row(index, item).buttonStyle(.plain)
                     Rectangle().fill(Theme.border).frame(height: 1)
@@ -135,7 +135,22 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
         }
     }
 
-    private func heading(_ text: String) -> some View {
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body)
+            .foregroundStyle(Theme.warning)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The name of one part of a list.
+struct ListHeading: View {
+    private let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
         Text(text)
             .font(Theme.title)
             .foregroundStyle(Theme.textSecondary)
@@ -144,14 +159,6 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
-    }
-
-    private func notice(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.body)
-            .foregroundStyle(Theme.warning)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -179,7 +179,11 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<SearchTab>(startDestination = Search) {
-                    composable<Search> { SearchScreen(viewModel { SearchModel(api) }, screens::openClip) }
+                    composable<Search> {
+                        val preferences = LocalContext.current.getSharedPreferences("search", Context.MODE_PRIVATE)
+                        val model = viewModel { SearchModel(api, preferences.savedSearches(), preferences::saveSearches) }
+                        SearchScreen(model, screens::open, screens::openClip)
+                    }
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {

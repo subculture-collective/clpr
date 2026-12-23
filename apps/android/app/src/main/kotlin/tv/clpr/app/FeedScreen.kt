@@ -110,7 +110,11 @@ fun FeedScreen(model: FeedModel, onOpen: (Clip) -> Unit, onFindCreators: () -> U
                     Text(if (count == 0) "Filters" else "Filters ($count)", color = Theme.link, style = Theme.title)
                 }
             }
-            if (choice.filterNames.isNotEmpty()) ActiveFilters(choice, model::choose)
+            if (choice.filterNames.isNotEmpty()) {
+                ActiveFilters(choice.filterNames, { model.choose(choice.without(it)) }) {
+                    model.choose(choice.withoutFilters())
+                }
+            }
         }
         if (isFollowing && !session.isSignedIn) {
             Message("Clips from creators you follow", "Sign in to follow creators and see their new clips here.") {
@@ -205,14 +209,17 @@ fun SortBar(choice: FeedChoice, onChoose: (FeedChoice) -> Unit, trailing: @Compo
 
 class MenuChoice(val label: String, val isChosen: Boolean, val onChoose: () -> Unit)
 
-/** A button naming the sort in use, which opens a menu to change it. Each group is one choice. */
+/**
+ * A button naming what is chosen, which opens a menu to change it. Each group is one choice.
+ * [name] says what is being chosen.
+ */
 @Composable
-fun SortMenu(summary: String, groups: List<List<MenuChoice>>) {
+fun SortMenu(summary: String, groups: List<List<MenuChoice>>, name: String = "Sort") {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         TextButton(
             { isOpen = true },
-            Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Sort: $summary" },
+            Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$name: $summary" },
         ) {
             Text(summary, Modifier.clearAndSetSemantics {}, Theme.link, style = Theme.title)
             Icon(painterResource(R.drawable.ic_menu_open), contentDescription = null, tint = Theme.link)
@@ -237,17 +244,18 @@ fun SortMenu(summary: String, groups: List<List<MenuChoice>>) {
     }
 }
 
+/** The filters that are on. Tapping one takes it off. */
 @Composable
-private fun ActiveFilters(choice: FeedChoice, onChoose: (FeedChoice) -> Unit) {
+fun ActiveFilters(names: List<String>, onRemove: (String) -> Unit, onClear: () -> Unit) {
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(16.dp, 0.dp, 16.dp, 8.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
-        choice.filterNames.forEach { name ->
+        names.forEach { name ->
             Row(
                 Modifier.background(Theme.surface)
-                    .clickable(role = Role.Button) { onChoose(choice.without(name)) }
+                    .clickable(role = Role.Button) { onRemove(name) }
                     .heightIn(min = 48.dp).padding(horizontal = 12.dp)
                     .clearAndSetSemantics { contentDescription = "Remove filter: $name" },
                 Arrangement.spacedBy(6.dp),
@@ -257,7 +265,7 @@ private fun ActiveFilters(choice: FeedChoice, onChoose: (FeedChoice) -> Unit) {
                 Icon(painterResource(R.drawable.ic_clear), contentDescription = null, tint = Theme.textSecondary)
             }
         }
-        TextButton({ onChoose(choice.withoutFilters()) }, Modifier.heightIn(min = 48.dp)) {
+        TextButton(onClear, Modifier.heightIn(min = 48.dp)) {
             Text("Clear all", color = Theme.link, style = Theme.title)
         }
     }
@@ -280,13 +288,40 @@ suspend fun ApiClient.filterOptions(): FilterOptions = coroutineScope {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedFilterSheet(
     options: LoadedModel<FilterOptions>,
     choice: FeedChoice,
     onChoose: (FeedChoice) -> Unit,
     onDismiss: () -> Unit,
+) {
+    FilterSheet(options, choice.filterNames.isNotEmpty(), { onChoose(choice.withoutFilters()) }, onDismiss) { found ->
+        FilterRow("Category", "Any category", choice.category, found.categories) { onChoose(choice.copy(category = it)) }
+        FilterRow("Tag", "Any tag", choice.tag, found.tags) { onChoose(choice.copy(tag = it)) }
+        FilterRow("Length", "Any length", choice.length, FeedChoice.lengths) { onChoose(choice.copy(length = it)) }
+        FilterRow("Language", "Any language", choice.language, found.languages) { onChoose(choice.copy(language = it)) }
+        FlowRow(
+            Modifier.fillMaxWidth()
+                .toggleable(choice.hidesMature, role = Role.Switch) { onChoose(choice.copy(hidesMature = it)) }
+                .heightIn(min = 56.dp).padding(16.dp, 8.dp).wrapContentHeight(),
+            Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Hide mature clips", color = Theme.textPrimary, style = Theme.body)
+            Switch(choice.hidesMature, onCheckedChange = null)
+        }
+    }
+}
+
+/** A sheet of filters under "Clear all" and "Done". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterSheet(
+    options: LoadedModel<FilterOptions>,
+    canClear: Boolean,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+    rows: @Composable (FilterOptions) -> Unit,
 ) {
     ModalBottomSheet(
         onDismiss,
@@ -299,9 +334,8 @@ private fun FeedFilterSheet(
             Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            val hasFilters = choice.filterNames.isNotEmpty()
-            TextButton({ onChoose(choice.withoutFilters()) }, Modifier.heightIn(min = 48.dp), hasFilters) {
-                Text("Clear all", color = if (hasFilters) Theme.link else Theme.textTertiary, style = Theme.title)
+            TextButton(onClear, Modifier.heightIn(min = 48.dp), canClear) {
+                Text("Clear all", color = if (canClear) Theme.link else Theme.textTertiary, style = Theme.title)
             }
             Text("Filters", Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
             TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) {
@@ -309,28 +343,13 @@ private fun FeedFilterSheet(
             }
         }
         Loaded(options, "filters") { found ->
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                FilterRow("Category", "Any category", choice.category, found.categories) { onChoose(choice.copy(category = it)) }
-                FilterRow("Tag", "Any tag", choice.tag, found.tags) { onChoose(choice.copy(tag = it)) }
-                FilterRow("Length", "Any length", choice.length, FeedChoice.lengths) { onChoose(choice.copy(length = it)) }
-                FilterRow("Language", "Any language", choice.language, found.languages) { onChoose(choice.copy(language = it)) }
-                FlowRow(
-                    Modifier.fillMaxWidth()
-                        .toggleable(choice.hidesMature, role = Role.Switch) { onChoose(choice.copy(hidesMature = it)) }
-                        .heightIn(min = 56.dp).padding(16.dp, 8.dp).wrapContentHeight(),
-                    Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Hide mature clips", color = Theme.textPrimary, style = Theme.body)
-                    Switch(choice.hidesMature, onCheckedChange = null)
-                }
-            }
+            Column(Modifier.verticalScroll(rememberScrollState())) { rows(found) }
         }
     }
 }
 
 @Composable
-private fun FilterRow(
+fun FilterRow(
     title: String,
     any: String,
     chosen: FeedChoice.Named?,

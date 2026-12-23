@@ -144,14 +144,18 @@ class AppTest : UiTest() {
     @Test
     fun searchesRecoversAndOpensAResult() {
         val api = launch(
-            200 to feed(), 200 to fixture("search-empty"), 429 to fixture("search-rate-limited"),
-            200 to fixture("search-populated"), 200 to fixture("clip-detail"),
+            listOf(
+                Stub("GET feeds/clips", 200, feed()), Stub("GET search", 200, fixture("search-empty")),
+                Stub("GET search", 429, fixture("search-rate-limited")),
+                Stub("GET search", 200, fixture("search-populated")),
+                Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, fixture("clip-detail")),
+            ),
         )
         openTab("Search")
         waitFor(hasText("Find a clip"))
         rule.onNode(hasSetTextAction()).performTextInput("fixture")
         rule.onNode(hasSetTextAction()).performImeAction()
-        waitFor(hasText("No clips found"))
+        waitFor(hasText("Nothing found"))
         rule.onNodeWithText("Said in clip").performClick()
         waitFor(hasText("Too many requests"))
         rule.onNodeWithText("Try again").performClick()
@@ -214,7 +218,12 @@ class AppTest : UiTest() {
     fun opensAPlaylist() {
         val playlist = JSONObject(fixture("playlist-populated"))
         val list = JSONObject(playlist.toString()).put("data", JSONArray().put(playlist.getJSONObject("data")))
-        launch(200 to feed(), 200 to list.toString(), 200 to fixture("playlist-populated"))
+        launch(
+            listOf(
+                Stub("GET feeds/clips", 200, feed()), Stub("GET playlists/public", 200, list.toString()),
+                Stub("GET playlists/${playlist.getJSONObject("data").getString("id")}", 200, playlist.toString()),
+            ),
+        )
         browse("Playlists")
         waitFor(hasContentDescription("Public fixture playlist, 1 clip"))
         rule.onNodeWithContentDescription("Public fixture playlist, 1 clip").performClick()
@@ -296,7 +305,8 @@ class AppTest : UiTest() {
     fun browsesLive() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
-        for (section in BrowseSection.entries) {
+        // Tags and leaderboards aren't lists of pages; FindingUiTest opens them.
+        for (section in BrowseSection.entries - BrowseSection.Tags - BrowseSection.Leaderboards) {
             openTab("Browse")
             openRow(section.title)
             val row = hasClickAction() and hasContentDescription(", ", substring = true)
