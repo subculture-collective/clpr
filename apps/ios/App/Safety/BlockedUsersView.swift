@@ -1,21 +1,14 @@
 import SwiftUI
 
-struct BlockedUser: Decodable, Identifiable, Sendable {
-    let id: UUID
-    let username: String
-    let displayName: String
-    let avatarUrl: String?
-}
-
 extension APIClient {
     func block(_ id: UUID) async throws { try await send(.post, "users/\(id.path)/block") }
 
     func unblock(_ id: UUID) async throws { try await send(.delete, "users/\(id.path)/block") }
 
-    func blockedUsers(offset: Int, limit: Int = 50) async throws -> Page<BlockedUser, Int> {
+    func blockedUsers(offset: Int, limit: Int = 50) async throws -> Page<Person, Int> {
         struct Answer: Decodable {
             struct Pagination: Decodable { let total: Int }
-            let data: [BlockedUser]?
+            let data: [Person]?
             let pagination: Pagination
         }
         let found: Answer = try await get("users/me/blocked", query: ["offset": String(offset), "limit": String(limit)])
@@ -34,7 +27,7 @@ struct BlockedUsersView: View {
         PagedList(
             ListCopy(
                 items: "blocked users", emptyTitle: "Nobody is blocked",
-                emptyAdvice: "You can block someone from one of their comments."
+                emptyAdvice: "You can block someone from their profile or one of their comments."
             ),
             fetch: { try await api.blockedUsers(offset: $0 ?? 0) }
         ) { _, user in
@@ -44,16 +37,11 @@ struct BlockedUsersView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func row(_ user: BlockedUser) -> some View {
+    private func row(_ user: Person) -> some View {
         let isBlocked = !unblocked.contains(user.id)
-        return HStack(spacing: 12) {
-            Avatar(url: user.avatarUrl.flatMap(URL.init), name: user.displayName)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(user.displayName).font(Theme.title).foregroundStyle(Theme.textPrimary)
-                Text("@\(user.username)").font(Theme.data).foregroundStyle(Theme.textTertiary)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
+        return HStack(spacing: 0) {
+            NavigationLink(value: UserRoute(username: user.username)) { PersonSummary(person: user) }
+                .buttonStyle(.plain)
             Button {
                 toggle(user, block: !isBlocked)
             } label: {
@@ -64,11 +52,11 @@ struct BlockedUsersView: View {
                     .contentShape(.rect)
             }
             .accessibilityLabel("\(isBlocked ? "Unblock" : "Block") \(user.displayName)")
+            .padding(.trailing, 16)
         }
-        .padding(16)
     }
 
-    private func toggle(_ user: BlockedUser, block: Bool) {
+    private func toggle(_ user: Person, block: Bool) {
         let api = session.api
         let failure = block ? "Couldn't block \(user.displayName)." : "Couldn't unblock \(user.displayName)."
         session.perform("manage blocked users", failure: failure) {

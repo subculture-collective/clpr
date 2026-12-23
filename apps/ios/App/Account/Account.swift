@@ -11,6 +11,7 @@ struct Account: Codable, Equatable, Sendable {
     /// "user", "moderator" or "admin".
     let role: String
     let accountType: String?
+    var email: String?
 }
 
 /// Signing in either finishes or asks for a second step.

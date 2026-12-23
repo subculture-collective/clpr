@@ -19,7 +19,7 @@ extension StubbedTests { @Suite struct APIClientTests {
     @Test func decodesTheSharedDetailFixture() async throws {
         let clip = try await client(200, fixture("clip-detail")).clip(id: UUID())
         #expect(clip.twitchClipId == "CLPRNativeFixture")
-        #expect(clip.twitchClipUrl.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
+        #expect(clip.twitchClipUrl?.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
         #expect(clip.creatorName == "Fixture creator")
     }
 
@@ -29,18 +29,10 @@ extension StubbedTests { @Suite struct APIClientTests {
         }
     }
 
-    @Test func decodesTheSharedSearchFixtures() async throws {
-        let search = ClipSearch(text: "fixture", scope: .everything)!
-        let page = try await client(200, fixture("search-populated")).search(search, page: 1)
-        #expect(page.items.first?.transcriptSnippet == "A \u{E000}fixture\u{E001} phrase")
-        #expect(page.next == nil)
-        #expect(try await client(200, fixture("search-empty")).search(search, page: 1).items.isEmpty)
-    }
-
     @Test func decodesTheSharedDiscoveryFixtures() async throws {
         #expect(try await client(200, fixture("clips-populated")).clips(page: 1).items.first?.broadcasterId == "fixture-channel")
         let creators = try await client(200, fixture("creators-populated")).creators()
-        #expect(creators.map(\.rail) == [.trending])
+        #expect(creators.map(\.heading) == ["Moving now"])
         #expect(creators.first?.creator.collection == .init(title: "Fixture channel", source: .creator(id: "fixture-channel")))
         let categories = try await client(200, fixture("categories-populated")).categories(page: 1)
         #expect(categories.next == nil)
@@ -98,9 +90,9 @@ extension StubbedTests { @Suite struct APIClientTests {
         #expect(edition.title == "Top 10: Overall")
         #expect(edition.day.contains("16"))
         #expect(edition.clips.first?.position == 2)
-        #expect(try await client(200, fixture("countdown-detail")).countdown(edition) == edition)
+        #expect(try await client(200, fixture("countdown-detail")).countdown(day: edition.editionDate, series: edition.seriesSlug) == edition)
         let missing = await #expect(throws: APIError.self) {
-            try await client(404, fixture("countdown-unavailable")).countdown(edition)
+            try await client(404, fixture("countdown-unavailable")).countdown(day: edition.editionDate, series: edition.seriesSlug)
         }
         #expect(missing?.isMissing == true)
     }

@@ -1,9 +1,9 @@
 package tv.clpr.app
 
-import android.content.Intent
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -76,14 +78,16 @@ fun NavGraphBuilder.commentScreens(nav: Navigator) {
     composable<CommentsRoute> { entry ->
         val clipId = entry.toRoute<CommentsRoute>().clipId
         val account = LocalSession.current.account?.id
-        CommentsScreen(clipId, viewModel { CommentsModel(clipId, nav.api, account) }, nav::back)
+        CommentsScreen(clipId, viewModel { CommentsModel(clipId, nav.api, account) }, nav::back) {
+            nav.open(UserRoute(it))
+        }
     }
-    composable<BlockedRoute> { BlockedScreen(nav::back) }
+    composable<BlockedRoute> { BlockedScreen(nav::back) { nav.open(UserRoute(it)) } }
 }
 
 /** The list of threads, or one thread opened from it. */
 @Composable
-fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit) {
+fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onUser: (String) -> Unit) {
     val session = LocalSession.current
     val root = model.threads.lastOrNull()
     val focus = remember { FocusRequester() }
@@ -104,6 +108,7 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit) {
         val actions = CommentActions(
             clipId = clipId,
             model = model,
+            open = onUser,
             reply = { model.write(Draft.Reply(it)); focus.requestFocus() },
             edit = { model.write(Draft.Edit(it)); focus.requestFocus() },
             delete = { deleting = it },
@@ -182,6 +187,7 @@ private class CommentActions(
     val edit: (Comment) -> Unit,
     val delete: (Comment) -> Unit,
     val block: (Comment) -> Unit,
+    val open: (String) -> Unit,
 )
 
 @Composable
@@ -256,8 +262,8 @@ private fun Cell(comment: Comment, actions: CommentActions) {
             Placeholder(comment.creatorModerationMessage ?: "This comment is hidden.")
         comment.isRemoved ->
             Placeholder(if (comment.isDeletedByAuthor) "Deleted by its author" else "Removed by a moderator")
-        else -> Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-            Header(comment)
+        else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Header(comment) { actions.open(comment.authorUsername) }
             CommentText(comment.content)
             Buttons(comment, actions)
         }
@@ -271,24 +277,25 @@ private fun Placeholder(text: String) {
     )
 }
 
-/** Wraps onto more lines when large text needs it. */
+/** Opens the author's profile. It wraps onto more lines when large text needs it. */
 @Composable
-private fun Header(comment: Comment) {
+private fun Header(comment: Comment, onOpen: () -> Unit) {
     val role = comment.authorRole?.takeIf { it == "moderator" || it == "admin" }?.replaceFirstChar(Char::uppercase)
     val age = DateUtils.getRelativeTimeSpanString(
         comment.createdAt.toEpochMilliseconds(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
         DateUtils.FORMAT_ABBREV_RELATIVE,
     ).toString()
+    val details = listOfNotNull(role, age, "edited".takeIf { comment.isEdited }).joinToString(" · ")
     FlowRow(
-        Modifier.semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile", role = Role.Button, onClick = onOpen)
+            .heightIn(min = 48.dp).wrapContentHeight()
+            // Told apart from the same person's other comments.
+            .semantics { contentDescription = "${comment.spoken()}, $details" },
         Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(comment.authorAvatarUrl, comment.authorDisplayName, 24.dp)
         Text(comment.authorDisplayName, color = Theme.textPrimary, style = Theme.title)
-        Text(
-            listOfNotNull(role, age, "edited".takeIf { comment.isEdited }).joinToString(" · "),
-            color = Theme.textTertiary, style = Theme.data,
-        )
+        Text(details, color = Theme.textTertiary, style = Theme.data)
     }
 }
 
@@ -354,11 +361,7 @@ private fun Menu(comment: Comment, actions: CommentActions) {
                 Item("Edit") { actions.edit(comment) }
             }
             if (isOwn || account?.role == "admin") Item("Delete") { actions.delete(comment) }
-            Item("Share") {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, Website.comment(comment.id, actions.clipId))
-                context.startActivity(Intent.createChooser(send, null))
-            }
+            Item("Share") { context.share(Website.comment(comment.id, actions.clipId)) }
             if (comment.children.isNotEmpty()) {
                 Item(if (comment.id in model.collapsed) "Show replies" else "Hide replies") {
                     model.collapsed =

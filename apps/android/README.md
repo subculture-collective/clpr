@@ -1,11 +1,24 @@
 # clpr for Android
 
-Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
-ranked clip feed from the public API, searches clips by text or by what was said
-in them, browses creators, topics, Twitch categories and countdowns, and plays
-clips in Twitch's own player. Each clip has its comments. None of that needs an
-account. With an account, people can also write and vote on comments, report
-clips, comments and the people who wrote them, and block people.
+Kotlin and Jetpack Compose app for Android 8 (API 26) and later. Without an account,
+people can:
+
+- watch the website's clip feeds with their sorts and filters, in Twitch's own player
+- search clips, creators, categories and tags, or what was said in a clip
+- browse countdowns, playlists, collections, creators, categories, topics, tags and
+  leaderboards
+- read the comments on a clip and the profiles of the people who wrote them
+
+With an account, they can also:
+
+- follow people, creators, categories and collections, and see a feed of what they
+  follow
+- vote, comment, save clips, keep a queue and see what they watched
+- build playlists, or have them made by rules
+- submit clips from an address or a video, and see what became of them
+- edit their profile and read their notifications (there are no push notifications yet)
+- report clips, comments and accounts, and block people
+
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 
@@ -52,20 +65,45 @@ Twitch's page opens in the phone's browser and returns to
 `https://clpr.tv/app/signed-in`. Android only allows that for the release
 certificate, so sign in with Twitch works in release builds, not debug ones.
 
+## Submitting
+
+`SubmitScreen` sends a clip's address or a video from the photo picker, and
+`SubmissionsScreen` lists your submissions. A link shared from another app as text
+(`ACTION_SEND`) opens in the same form, where you check it before sending. The
+unfinished link draft stays on the device.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
 Play. Twitch requires at least 400 by 300 dp and nothing drawn over its player,
-so phones narrower than 400 dp play in landscape only. Every clip also has a
-Watch on Twitch button.
+so phones narrower than 400 dp play in landscape only. Every clip from another
+site has a button that opens it there, and that button is the only way to watch
+a clip from a site other than Twitch.
+
+`UploadedPlayer` plays videos that people uploaded to CLPR, with ExoPlayer. It
+works in portrait, shows captions, continues where you stopped, and records the
+place every 30 seconds and when you pause.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
 
+Twitch's player doesn't say when a clip ends. A queue or playlist therefore
+starts the next clip once the length of the current one has passed, and the watch
+history records how long the player was open. An uploaded clip does say when it
+ends.
+
+## Library
+
+Saved clips, playlists, smart playlists, the queue and the watch history live on
+the server. Screens show a change at once and take it back if the request fails.
+After a change, call `session.changed` with the part of the library it affects,
+and the screens that show it load again.
+
 ## Links
 
-Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,
-open in the app, and so does the address that sign-in returns to. `Links.kt`,
-`TwitchSignIn` and the intent filter in the manifest hold the same list; every other page stays in the browser. Android trusts the app with these
+clpr.tv links to a clip, playlist, profile, creator, topic, tag, featured list or
+countdown open in the app, and so does the address that sign-in returns to.
+`Links.kt`, `TwitchSignIn` and the intent filter in the manifest hold the same
+list; every other page stays in the browser. Android trusts the app with these
 links because
 [`assetlinks.json`](../../frontend/public/.well-known/assetlinks.json) on clpr.tv
 names its release certificate. A debug build has another certificate, so allow it

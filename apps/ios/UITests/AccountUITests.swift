@@ -9,7 +9,7 @@ final class AccountUITests: XCTestCase {
 
     func testSignsInWithACodeAndOutAgain() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("POST auth/twitch/callback", 200, fixture("auth-mfa-required")),
             Stub("POST auth/mfa/verify-login", 401, #"{"error": "Invalid code"}"#),
             Stub("POST auth/mfa/verify-login", 200, fixture("auth-session")),
@@ -34,7 +34,7 @@ final class AccountUITests: XCTestCase {
         try audit(app)
         code.tap()
         code.typeText("\n")
-        XCTAssertTrue(app.item("Fixture viewer, @viewer, 12 karma").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.item("Fixture viewer, @viewer, 12 uppies").waitForExistence(timeout: 10))
         capture("signed in")
         try audit(app)
 
@@ -47,7 +47,7 @@ final class AccountUITests: XCTestCase {
 
     func testSaysWhenTheSessionEnds() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 401, #"{"error": "expired"}"#),
             Stub("POST auth/refresh", 401, #"{"error": "revoked"}"#),
         ], account: Accounts.viewer)

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,10 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -53,20 +60,29 @@ class MainActivity : ComponentActivity() {
     /** A link that another app sent here and that isn't open yet. */
     private var link by mutableStateOf<String?>(null)
 
+    /** Text that another app shared here and that isn't open yet. */
+    private var shared by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Android repeats the first intent when it restores the app or reopens it from Recents.
         val isRepeated = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isRepeated) link = intent.dataString
+        if (!isRepeated) {
+            link = intent.dataString
+            shared = intent.sharedText()
+        }
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { ClprApp(session(applicationContext), link) { link = null } }
+        setContent { ClprApp(session(applicationContext), link, shared, { shared = null }) { link = null } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.sharedText()?.let { shared = it }
         link = intent.dataString ?: return
     }
+
+    private fun Intent.sharedText() = if (action == Intent.ACTION_SEND) getStringExtra(Intent.EXTRA_TEXT) else null
 
     private companion object {
         private var session: Session? = null
@@ -77,7 +93,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Serializable
-private data object HotTab
+private data object ClipsTab
 
 @Serializable
 private data object BrowseTab
@@ -86,11 +102,15 @@ private data object BrowseTab
 private data object SearchTab
 
 @Serializable
+private data object LibraryTab
+
+@Serializable
 private data object YouTab
 
 private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
-    Hot(HotTab, "Hot", R.drawable.ic_hot),
+    Clips(ClipsTab, "Clips", R.drawable.ic_clips),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
+    Library(LibraryTab, "Library", R.drawable.ic_library),
     Search(SearchTab, "Search", R.drawable.ic_search),
     You(YouTab, "You", R.drawable.ic_you),
 }
@@ -105,52 +125,71 @@ private data object Browse
 private data class SectionRoute(val section: BrowseSection)
 
 @Serializable
-private data class CountdownRoute(val day: String, val series: String, val title: String)
-
-@Serializable
-private data object Help
+data object Help
 
 @Serializable
 private data object Search
 
 @Serializable
+private data object Library
+
+@Serializable
 private data object You
 
-/** Opens [link] over whatever is on screen, then calls [onLinkOpened]. */
+/**
+ * Opens [link], or a submission of the text another app [shared], over whatever is on
+ * screen, then calls [onLinkOpened] or [onSharedOpened].
+ */
 @Composable
-fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {}) = Theme {
+fun ClprApp(
+    session: Session,
+    link: String? = null,
+    shared: String? = null,
+    onSharedOpened: () -> Unit = {},
+    onLinkOpened: () -> Unit = {},
+) = Theme {
     val signIn = viewModel { SignInModel(session, createSavedStateHandle()) }
     LaunchedEffect(link) {
         if (link == null || !TwitchSignIn.isCallback(link)) return@LaunchedEffect
         signIn.finish(link)
         onLinkOpened()
     }
+    // Asked when the app comes forward and after signing in, not on a timer.
+    LifecycleResumeEffect(session, session.account?.id) {
+        session.refreshUnread()
+        onPauseOrDispose {}
+    }
     CompositionLocalProvider(LocalSession provides session) {
-        key(session.generation) { Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened) }
+        key(session.generation) {
+            Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
+        }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
     }
 }
 
 @Composable
-private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
+private fun Tabs(
+    session: Session, link: String?, onLinkOpened: () -> Unit, shared: String?, onSharedOpened: () -> Unit,
+) {
     val api = session.api
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
-    val showsTabs = destination != null && !destination.hasRoute<ClipRoute>() && !destination.hasRoute<CommentsRoute>()
+    val showsTabs = destination != null &&
+        listOf(ClipRoute::class, CommentsRoute::class, PlaybackRoute::class, SubmitRoute::class)
+            .none { destination.hasRoute(it) }
     val screens = remember(nav) { Navigator(nav, api) }
+    val context = LocalContext.current
 
     Column {
         // The tab bar covers the system's navigation area when it is there.
         val insets = if (showsTabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
         Box(Modifier.weight(1f).then(insets)) {
-            NavHost(nav, startDestination = HotTab, modifier = Modifier.fillMaxSize()) {
-                navigation<HotTab>(startDestination = Feed) {
+            NavHost(nav, startDestination = ClipsTab, modifier = Modifier.fillMaxSize()) {
+                navigation<ClipsTab>(startDestination = Feed) {
                     composable<Feed> {
-                        Screen("Hot clips") { modifier ->
-                            ClipList("No clips yet", "Pull down to check again.", modifier, screens::openClip, showsRanks = true) {
-                                api.clips(it)
-                            }
-                        }
+                        val preferences = LocalContext.current.getSharedPreferences("feed", Context.MODE_PRIVATE)
+                        val model = viewModel { FeedModel(api, FeedChoice.saved(preferences)) { it.save(preferences) } }
+                        FeedScreen(model, screens::openClip, screens::open)
                     }
                     sharedScreens(screens)
                 }
@@ -161,18 +200,22 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                             screens.open(CountdownRoute(it.editionDate, it.seriesSlug, it.title))
                         }
                     }
-                    composable<CountdownRoute> { entry ->
-                        val route = entry.toRoute<CountdownRoute>()
-                        CountdownScreen(route.title, route.day, route.series, api, screens::back) { screens.open(ClipRoute(it)) }
-                    }
+                    sharedScreens(screens)
+                }
+                navigation<LibraryTab>(startDestination = Library) {
+                    composable<Library> { LibraryScreen(screens::open) }
                     sharedScreens(screens)
                 }
                 navigation<SearchTab>(startDestination = Search) {
-                    composable<Search> { SearchScreen(viewModel { SearchModel(api) }, screens::openClip) }
+                    composable<Search> {
+                        val preferences = LocalContext.current.getSharedPreferences("search", Context.MODE_PRIVATE)
+                        val model = viewModel { SearchModel(api, preferences.savedSearches(), preferences::saveSearches) }
+                        SearchScreen(model, screens::open, screens::openClip)
+                    }
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> { YouScreen(onHelp = { screens.open(Help) }, onBlocked = { screens.open(BlockedRoute) }) }
+                    composable<You> { YouScreen(screens::open) }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }
@@ -181,18 +224,33 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             val lift = if (showsTabs) Modifier else Modifier.navigationBarsPadding().imePadding().padding(bottom = 64.dp)
             NoticeBar(session, Modifier.align(Alignment.BottomCenter).then(lift))
         }
+        LaunchedEffect(session.clipToAdd) {
+            val clip = session.clipToAdd ?: return@LaunchedEffect
+            session.clipToAdd = null
+            screens.open(AddToPlaylistRoute(clip.id))
+        }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
-            if (route != null && !nav.isShowing(route)) nav.navigate(route)
+            if (route == null) context.openInBrowser(link) else if (!nav.isShowing(route)) nav.navigate(route)
             onLinkOpened()
+        }
+        LaunchedEffect(shared) {
+            if (shared == null) return@LaunchedEffect
+            nav.navigate(SubmitRoute(shared))
+            onSharedOpened()
         }
         if (showsTabs) {
             NavigationBar(containerColor = Theme.surface) {
                 Tab.entries.forEach { tab ->
+                    val unread = if (tab == Tab.You) session.unread else 0
                     NavigationBarItem(
+                        // The item's picture isn't read out, so the number is said here.
+                        modifier = Modifier.semantics {
+                            if (unread > 0) stateDescription = "$unread unread notifications"
+                        },
                         selected = destination.hierarchy.any { it.hasRoute(tab.route::class) },
                         onClick = { nav.switchTo(tab) },
-                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        icon = { TabIcon(tab, unread) },
                         label = { Text(tab.label, style = Theme.body) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Theme.background, indicatorColor = Theme.link,
@@ -205,16 +263,38 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
     }
 }
 
+/** A tab's picture, with the number of unread notifications on it. */
+@Composable
+private fun TabIcon(tab: Tab, unread: Int) {
+    BadgedBox(
+        badge = {
+            if (unread > 0) {
+                Badge(containerColor = Theme.warning, contentColor = Theme.background) {
+                    Text("$unread")
+                }
+            }
+        },
+    ) { Icon(painterResource(tab.icon), contentDescription = null) }
+}
+
 /** Whether [route], as made by [routeFor], is already on screen. */
-private fun NavController.isShowing(route: Any): Boolean {
+fun NavController.isShowing(route: Any): Boolean {
     val current = currentBackStackEntry ?: return false
     return when (route) {
-        is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route
-        is ClipCollection -> current.destination.hasRoute<ClipCollection>() &&
-            current.toRoute<ClipCollection>().let { it.kind == route.kind && it.id == route.id }
+        is ClipRoute -> current.shows<ClipRoute> { it == route }
+        is UserRoute -> current.shows<UserRoute> { it == route }
+        // A link doesn't know the title.
+        is PlaylistRoute -> current.shows<PlaylistRoute> { it.id == route.id }
+        is ClipCollection -> current.shows<ClipCollection> { it.kind == route.kind && it.id == route.id }
+        is TagRoute -> current.shows<TagRoute> { it.slug == route.slug }
+        is CollectionRoute -> current.shows<CollectionRoute> { it.id == route.id }
+        is CountdownRoute -> current.shows<CountdownRoute> { it.day == route.day && it.series == route.series }
         else -> false
     }
 }
+
+private inline fun <reified T : Any> NavBackStackEntry.shows(matches: (T) -> Boolean) =
+    destination.hasRoute<T>() && matches(toRoute<T>())
 
 /** Each tab keeps its own screens. Tapping the current tab returns to its first screen. */
 private fun NavController.switchTo(tab: Tab) {

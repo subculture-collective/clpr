@@ -1,11 +1,23 @@
 # clpr for iOS
 
-SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
-API, searches clips by text or by what was said in them, lets you browse by
-countdown, playlist, creator, category and topic, and plays clips in Twitch's
-own player. Each clip has its comments. None of that needs an account. With an
-account, people can also write and vote on comments, report clips, comments and
-the people who wrote them, and block people.
+SwiftUI app for iOS 18 and later. Without an account, people can:
+
+- watch the website's clip feeds with their sorts and filters, in Twitch's own player
+- search clips, creators, categories and tags, or what was said in a clip
+- browse countdowns, playlists, collections, creators, categories, topics, tags and
+  leaderboards
+- read the comments on a clip and the profiles of the people who wrote them
+
+With an account, they can also:
+
+- follow people, creators, categories and collections, and see a feed of what they
+  follow
+- vote, comment, save clips, keep a queue and see what they watched
+- build playlists, or have them made by rules
+- submit clips from an address or a video, and see what became of them
+- edit their profile and read their notifications (there are no push notifications yet)
+- report clips, comments and accounts, and block people
+
 [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
@@ -48,18 +60,42 @@ Released builds sign in through the system's browser, which can only return to a
 app with associated domains. That needs a paid Apple membership, so debug
 builds show Twitch's page inside the app instead.
 
+## Submitting
+
+`App/Submit` sends a clip's address or a video from the photo picker, and lists
+your submissions. The unfinished link draft is kept in `UserDefaults`. Links are
+pasted with the system's paste button. There is no share extension yet: it needs
+an app group and signing.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
 Play. Twitch requires at least 400 by 300 points and nothing drawn over its
 player, so phones narrower than 400 points play in landscape only. Every clip
-also has a Watch on Twitch link.
+from another site has a button that opens it there, and that button is the only
+way to watch a clip from a site other than Twitch.
+
+`UploadedPlayer` plays videos that people uploaded to CLPR, with AVKit. It works
+in portrait, shows captions, continues where you stopped, and records the place
+every 30 seconds and when you pause.
+
+Twitch's player doesn't say when a clip ends. A queue or playlist therefore
+starts the next clip once the length of the current one has passed, and the watch
+history records how long the player was open. An uploaded clip does say when it
+ends.
+
+## Library
+
+Saved clips, playlists, smart playlists, the queue and the watch history live on
+the server. Screens show a change at once and take it back if the request fails.
+After a change, call `session.changed` with the part of the library it affects,
+and the screens that show it load again.
 
 ## Help, reports and privacy
 
-Contact and privacy open pages on clpr.tv; reports and blocks are made in the
-app. If the app starts sending something new, update `HelpView`,
-`PrivacyInfo.xcprivacy` and the website's privacy page together.
+Rules, guides and the privacy policy open on clpr.tv; messages to us, reports and
+blocks are sent from the app. If the app starts sending something new, update
+`HelpView`, `PrivacyInfo.xcprivacy` and the website's privacy page together.
 
 ## Signing
 

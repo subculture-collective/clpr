@@ -12,7 +12,7 @@ final class CommentsUITests: XCTestCase {
 
     func testReadsWritesAndReportsComments() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET clips/\(clip)", 200, fixture("clip-detail")),
             Stub("GET clips/\(clip)/topics", 200, fixture("clip-topics")),
             Stub("GET auth/me", 200, Accounts.viewer),
@@ -59,10 +59,29 @@ final class CommentsUITests: XCTestCase {
         try audit(app)
     }
 
+    /// The app has the page, so the browser stays closed.
+    func testOpensALinkToAClipInTheApp() throws {
+        let linked = comment(1, "friend", "Friend", "[That clip](https://clpr.tv/clip/\(clip))")
+        let app = try launch([
+            Stub(feed()),
+            Stub("GET clips/\(clip)", 200, fixture("clip-detail")),
+            Stub("GET clips/\(clip)/topics", 200, fixture("clip-topics")),
+            Stub("GET clips/\(clip)/comments", 200, #"{"comments": [\#(linked)], "has_more": false, "next_cursor": 1}"#),
+        ])
+        tap(app.item("Number 1, Native contract fixture"))
+        tap(app.buttons["Comments"])
+        tap(app.links["That clip"])
+        XCTAssertTrue(app.buttons["Watch on Twitch"].waitForExistence(timeout: 10))
+        capture("linked clip")
+        try audit(app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Comments"].waitForExistence(timeout: 5))
+    }
+
     /// Signing in from a report carries on to the report.
     func testAsksToSignInBeforeReportingAndThenCarriesOn() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET clips/\(clip)", 200, fixture("clip-detail")),
             Stub("GET clips/\(clip)/topics", 200, fixture("clip-topics")),
             Stub("POST auth/twitch/callback", 200, fixture("auth-session")),
@@ -79,7 +98,7 @@ final class CommentsUITests: XCTestCase {
 
     func testListsAndUnblocksBlockedPeople() throws {
         let app = try launch([
-            Stub(fixture("clips-populated")),
+            Stub(feed()),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET users/me/blocked", 200, """
             {"data": [{"id": "00000000-0000-4000-8000-000000000008", "username": "friend", "display_name": "Friend", \

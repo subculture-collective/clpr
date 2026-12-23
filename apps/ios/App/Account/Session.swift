@@ -22,10 +22,18 @@ final class Session {
 
     let api: APIClient
     private(set) var account: Account?
+    /// Unread notifications, shown on the You tab.
+    var unread = 0
     /// Changes when someone signs out, so every screen starts over without their data.
     private(set) var generation = 0
     var prompt: Prompt?
     var notice: Notice?
+    /// The clip that someone is choosing a playlist for.
+    var clipToAdd: Clip?
+    /// A page of clpr.tv that someone tapped a link to.
+    var link: AppLink?
+    /// Counts the changes to each part of the library, so its screens know when to load again.
+    private(set) var changes: [LibraryPart: Int] = [:]
 
     init(api: APIClient) {
         self.api = api
@@ -86,6 +94,8 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
+
     func show(_ text: String, isProblem: Bool = false) {
         notice = Notice(text: text, isProblem: isProblem)
     }
@@ -100,7 +110,9 @@ final class Session {
 
     private func forget() {
         account = nil
+        unread = 0
         prompt = nil
+        clipToAdd = nil
         generation += 1
     }
 }
