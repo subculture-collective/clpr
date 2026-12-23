@@ -8,6 +8,7 @@ enum Website {
     static let guides = home.appending(path: "docs")
     static let privacy = home.appending(path: "privacy")
     static let rules = home.appending(path: "community-rules")
+    static let settings = home.appending(path: "settings")
     static let terms = home.appending(path: "terms")
 
     static func clip(_ id: UUID) -> URL { home.appending(path: "clip/\(id.path)") }

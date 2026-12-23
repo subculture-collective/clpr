@@ -10,6 +10,13 @@ struct YouView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let account = session.account { header(account) } else { invitation }
                     separator
+                    if session.account?.hasCreatorTools == true {
+                        NavigationLink(value: CreatorRoute.tools) {
+                            LinkRow(title: "Creator tools", detail: "Manage clips and see how they're doing.")
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     if session.isSignedIn {
                         NavigationLink { BlockedUsersView() } label: {
                             LinkRow(title: "Blocked users", detail: nil)

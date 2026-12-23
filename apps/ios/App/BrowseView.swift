@@ -113,6 +113,7 @@ struct BrowseView: View {
 struct ClipCollectionView: View {
     let collection: ClipCollection
     let api: APIClient
+    @Environment(Session.self) private var session
 
     var body: some View {
         if case .playlist(let id) = collection.source {
@@ -129,6 +130,11 @@ struct ClipCollectionView: View {
         )
         .navigationTitle(collection.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if case .creator(let id) = collection.source, session.account?.manages(id) == true {
+                NavigationLink("Manage", value: CreatorRoute.dashboard(creatorID: id))
+            }
+        }
     }
 }
 

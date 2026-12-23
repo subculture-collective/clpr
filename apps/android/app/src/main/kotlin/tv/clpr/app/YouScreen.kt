@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit) = Screen("You") { modifier ->
+fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit, onCreatorTools: () -> Unit) = Screen("You") { modifier ->
     val session = LocalSession.current
     var asksToSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { session.refreshAccount() }
@@ -30,6 +30,10 @@ fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit) = Screen("You") { modif
         val account = session.account
         if (account == null) Invitation { session.prompt = Session.Prompt() } else Header(account)
         HorizontalDivider(color = Theme.border)
+        if (account?.hasCreatorTools == true) {
+            LinkRow("Creator tools", "Manage clips and see how they're doing.", onClick = onCreatorTools)
+            HorizontalDivider(color = Theme.border)
+        }
         if (account != null) {
             LinkRow("Blocked users", null, onClick = onBlocked)
             HorizontalDivider(color = Theme.border)

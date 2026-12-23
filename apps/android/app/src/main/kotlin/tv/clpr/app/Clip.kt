@@ -27,6 +27,8 @@ data class Clip(
     /** 1 or -1 when the person signed in has voted. */
     val userVote: Int? = null,
     val isFavorited: Boolean? = null,
+    /** On the creator dashboard only. */
+    val isHidden: Boolean? = null,
 )
 
 @Serializable

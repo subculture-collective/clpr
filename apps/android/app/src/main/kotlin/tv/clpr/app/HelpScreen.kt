@@ -25,6 +25,7 @@ object Website {
     const val GUIDES = "https://clpr.tv/docs"
     const val PRIVACY = "https://clpr.tv/privacy"
     const val RULES = "https://clpr.tv/community-rules"
+    const val SETTINGS = "https://clpr.tv/settings"
     const val TERMS = "https://clpr.tv/terms"
 
     fun clip(id: String) = "https://clpr.tv/clip/$id"

@@ -4,7 +4,7 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let id: UUID
     let twitchClipId: String
     let twitchClipUrl: URL
-    let title: String
+    var title: String
     let creatorName: String
     let broadcasterName: String
     let broadcasterId: String?
@@ -23,6 +23,8 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     /// 1 or -1 when the person signed in has voted.
     var userVote: Int?
     var isFavorited: Bool?
+    /// On the creator dashboard only.
+    var isHidden: Bool?
 }
 
 typealias ClipPage = Page<Clip, Int>

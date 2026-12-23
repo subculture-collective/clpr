@@ -9,5 +9,12 @@ extension View {
             .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
             .navigationDestination(for: CommentsRoute.self) { CommentsScreen(clipID: $0.clipID, api: api) }
             .navigationDestination(for: Playback.self) { PlaybackView(playback: $0, api: api) }
+            .navigationDestination(for: CreatorRoute.self) { route in
+                switch route {
+                case .tools: CreatorToolsView()
+                case .dashboard(let creatorID): CreatorDashboardView(creatorID: creatorID, api: api)
+                case .analytics(let name): CreatorAnalyticsView(name: name, api: api)
+                }
+            }
     }
 }

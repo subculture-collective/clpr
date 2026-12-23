@@ -59,12 +59,14 @@ class CountdownEdition(
     val clips: List<CountdownClip>,
 ) {
     val title get() = "Top $size: $seriesName"
-    val day: String
-        get() = try {
-            LocalDate.parse(editionDate).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
-        } catch (_: DateTimeParseException) {
-            editionDate
-        }
+    val day get() = countdownDay(editionDate)
+}
+
+/** "November 16, 2026" for "2026-11-16". */
+fun countdownDay(date: String, style: FormatStyle = FormatStyle.LONG): String = try {
+    LocalDate.parse(date).format(DateTimeFormatter.ofLocalizedDate(style))
+} catch (_: DateTimeParseException) {
+    date
 }
 
 @Serializable
