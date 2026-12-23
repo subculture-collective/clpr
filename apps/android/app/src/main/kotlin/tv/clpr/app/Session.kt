@@ -32,8 +32,13 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     /** A clip to choose a playlist for. The app then shows the playlists. */
     var clipToAdd by mutableStateOf<Clip?>(null)
 
+    /** Counts moderation decisions, so their lists know when to load again. */
+    var moderationVersion by mutableIntStateOf(0)
+
     /** Counts the changes to each part of the library, so its screens know when to load again. */
     private val changes = mutableStateMapOf<LibraryPart, Int>()
+    /** Set after a sign-in by someone who hasn't said what they want to see. */
+    var offersInterests by mutableStateOf(false)
     val isSignedIn get() = account != null
 
     /** Clips as they were left by a vote or a save, so every screen showing one agrees. */
@@ -110,6 +115,25 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         action?.invoke()
     }
 
+    /** A first sign-in gets one chance to choose; failing to ask is no loss. */
+    fun offerInterests() {
+        scope.launch {
+            try {
+                val found = api.interests()
+                if (isSignedIn && !found.onboardingCompleted) offersInterests = true
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    /** Ends every session of this account, on every device. */
+    suspend fun signOutEverywhere() {
+        api.text(Method.POST, "auth/logout-all")
+        api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
+    }
+
     fun signOut() {
         val token = api.credentials.end()
         forget()
@@ -175,6 +199,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     private fun forget() {
         account = null
         prompt = null
+        offersInterests = false
         clipToAdd = null
         unread = 0
         marks.clear()

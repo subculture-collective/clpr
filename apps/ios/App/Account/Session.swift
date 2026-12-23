@@ -30,11 +30,17 @@ final class Session {
     var notice: Notice?
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
+    /// A page of clpr.tv that someone tapped a link to.
+    var link: AppLink?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
     /// Clips as they were left by a vote or a save, so every screen showing one agrees.
     private var marks: [UUID: Clip] = [:]
     @ObservationIgnored private var rowTags: [UUID: [ClipTag]] = [:]
+    /// Set after a first sign-in by someone who hasn't chosen what they want to see.
+    var offersInterests = false
+    /// Counts the decisions made on the moderation screens, so their lists load again.
+    var moderationVersion = 0
 
     init(api: APIClient) {
         self.api = api
@@ -121,6 +127,19 @@ final class Session {
         return found
     }
 
+    func signOutEverywhere() async throws {
+        try await api.send(.post, "auth/logout-all")
+        _ = await api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
+    }
+
+    /// A screen that can't be loaded isn't worth interrupting anyone for.
+    func offerInterests() async {
+        guard let found = try? await api.interests(), !found.onboardingCompleted, isSignedIn else { return }
+        offersInterests = true
+    }
+
     func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
 
     func show(_ text: String, isProblem: Bool = false) {
@@ -139,6 +158,7 @@ final class Session {
         account = nil
         unread = 0
         prompt = nil
+        offersInterests = false
         clipToAdd = nil
         marks = [:]
         generation += 1

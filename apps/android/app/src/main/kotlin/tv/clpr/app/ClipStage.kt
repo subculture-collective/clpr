@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 
 /**
  * A screen around a [ClipStage]. On its side a phone is too short for both the title bar and
@@ -59,6 +60,7 @@ fun StageScreen(
  * A clip's player, or its picture until it plays. The player sits above the scrolling [details], so
  * nothing can slide over it. In landscape a back button and [rail] stand beside it instead.
  * [onPlayerChange] says when the player appears and goes away, which also happens when the phone turns.
+ * [onEnd] is called when an uploaded clip has played to its end; Twitch's player doesn't say.
  */
 @Composable
 fun ClipStage(
@@ -68,11 +70,18 @@ fun ClipStage(
     onPlayingChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onPlayerChange: (Boolean) -> Unit = {},
+    recordsHistory: Boolean = true,
+    onEnd: () -> Unit = {},
     rail: @Composable ColumnScope.() -> Unit = {},
     details: @Composable () -> Unit,
 ) = BoxWithConstraints {
     var playerFailed by remember(clip.id) { mutableStateOf(false) }
-    val playerSize = twitchPlayerSize(DpSize(if (isLandscape) maxWidth - 48.dp else maxWidth, maxHeight))
+    val width = if (isLandscape) maxWidth - 48.dp else maxWidth
+    val playerSize = when (clip.player) {
+        Clip.Player.Twitch -> twitchPlayerSize(DpSize(width, maxHeight))
+        Clip.Player.Video -> DpSize(width, min(maxHeight, width * 9 / 16))
+        Clip.Player.None -> null
+    }
     // The player keeps its place in this tree when the phone turns, so it keeps playing.
     Row {
         if (isLandscape) {
@@ -83,9 +92,15 @@ fun ClipStage(
         }
         Column {
             if (isPlaying && !playerFailed && playerSize != null) {
-                key(clip.id) { TwitchPlayer(clip.twitchClipId, { playerFailed = true }, Modifier.size(playerSize)) }
-                val session = LocalSession.current
-                LaunchedEffect(clip.id) { session.recordWatching(clip) }
+                key(clip.id) {
+                    if (clip.player == Clip.Player.Video) {
+                        UploadedPlayer(clip, { playerFailed = true }, onEnd, Modifier.size(playerSize))
+                    } else {
+                        TwitchPlayer(clip.twitchClipId, { playerFailed = true }, Modifier.size(playerSize))
+                        val session = LocalSession.current
+                        LaunchedEffect(Unit) { if (recordsHistory) session.recordWatching(clip) }
+                    }
+                }
                 DisposableEffect(Unit) {
                     onPlayerChange(true)
                     onDispose { onPlayerChange(false) }
@@ -98,10 +113,12 @@ fun ClipStage(
                 } else {
                     Poster(clip, poster) { playerFailed = false; onPlayingChange(true) }
                 }
-                if (playerFailed) {
-                    Notice("The Twitch player didn't load. Check your connection and try again.")
-                } else if (playerSize == null) {
-                    Notice("Turn your phone sideways to play this clip here.")
+                val player = if (clip.player == Clip.Player.Video) "This video didn't play." else "The Twitch player didn't load."
+                when {
+                    playerFailed -> Notice("$player Check your connection and try again.")
+                    clip.player == Clip.Player.None ->
+                        Notice(clip.origin?.let { "This clip only plays on $it." } ?: "This video isn't ready yet.")
+                    playerSize == null -> Notice("Turn your phone sideways to play this clip here.")
                 }
             }
             if (!isLandscape) details()

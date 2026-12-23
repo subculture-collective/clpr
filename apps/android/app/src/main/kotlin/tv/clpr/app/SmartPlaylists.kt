@@ -24,6 +24,7 @@ import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
@@ -46,7 +47,26 @@ data class SmartPlaylist(
     val titleTemplate: String?,
     val lastRunAt: Instant?,
     val lastGeneratedPlaylistId: String?,
+    // Only admins' scripts use the ones below.
+    val strategy: String? = null,
+    val gameId: String? = null,
+    val gameIds: List<String>? = null,
+    val broadcasterId: String? = null,
+    val tag: String? = null,
+    val excludeTags: List<String>? = null,
+    val language: String? = null,
+    val minVoteScore: Int? = null,
+    val minViewCount: Int? = null,
+    val excludeNsfw: Boolean? = null,
+    @SerialName("top_10k_streamers") val top10KStreamers: Boolean? = null,
+    val seedClipId: String? = null,
 ) {
+    val filters get() = ScriptFilters(
+        strategy ?: "standard", gameId.orEmpty(), gameIds.orEmpty(), broadcasterId.orEmpty(), tag.orEmpty(),
+        excludeTags.orEmpty(), language.orEmpty(), minVoteScore, minViewCount, excludeNsfw ?: true,
+        top10KStreamers ?: false, seedClipId,
+    )
+
     @Keep
     @Serializable
     enum class Sort(val title: String) {
@@ -120,83 +140,99 @@ data class SmartPlaylistRules(
 }
 
 @Composable
-fun SmartPlaylistsScreen(nav: Navigator) {
+fun SmartPlaylistsScreen(nav: Navigator, owner: ScriptOwner = ScriptOwner.Member) {
     val session = LocalSession.current
-    val model = viewModel { PagedListModel(SmartPlaylist::id) { _: Int? -> Page(nav.api.smartPlaylists(), null) } }
+    val isPlatform = owner == ScriptOwner.Platform
+    val model = viewModel { PagedListModel(SmartPlaylist::id) { _: Int? -> Page(nav.api.smartPlaylists(owner), null) } }
+    fun open(id: String) = nav.open(if (isPlatform) ScriptRoute(id) else SmartPlaylistRoute(id))
     var isCreating by rememberSaveable { mutableStateOf(false) }
     ReloadAfterChanges(LibraryPart.SmartPlaylists, model::reload)
-    Screen(LibraryPart.SmartPlaylists.title, nav::back, actions = {
-        ActionButton("New smart playlist", R.drawable.ic_add) { isCreating = true }
+    Screen(owner.title, nav::back, actions = {
+        ActionButton("New ${owner.noun}", R.drawable.ic_add) { isCreating = true }
     }) { modifier ->
         PagedList(
             model,
             ListCopy(
-                "smart playlists", "No smart playlists yet",
-                "Tap the plus button and choose what goes in. clpr then makes you a new playlist every day or week.",
+                "${owner.noun}s", "No ${owner.noun}s yet",
+                "Tap the plus button and choose what goes in. clpr then makes a new playlist every day or week.",
             ),
             modifier,
         ) { _, found ->
-            LinkRow(found.name, "${found.summary} · ${found.timing}") { nav.open(SmartPlaylistRoute(found.id)) }
+            // Admins' scripts say which strategy they follow.
+            val strategy = found.filters.strategy
+            val what = if (isPlatform && strategy != "standard") {
+                "${ScriptStrategy.titleOf(strategy)} · ${count(found.clipLimit, "clip")}"
+            } else {
+                found.summary
+            }
+            LinkRow(found.name, "$what · ${found.timing}") { open(found.id) }
         }
     }
     if (isCreating) {
-        SmartPlaylistForm("New smart playlist", "Create", SmartPlaylistRules.New, { isCreating = false }) { rules ->
-            val made = nav.api.createSmartPlaylist(rules)
+        SmartPlaylistForm(
+            owner, isNew = true, SmartPlaylistRules.New, ScriptFilters().takeIf { isPlatform }, { isCreating = false },
+        ) { rules, filters ->
+            val made = nav.api.createSmartPlaylist(rules, owner, filters)
             session.changed(LibraryPart.SmartPlaylists)
-            nav.open(SmartPlaylistRoute(made.id))
+            open(made.id)
         }
     }
 }
 
 @Composable
-fun SmartPlaylistScreen(id: String, nav: Navigator) {
+fun SmartPlaylistScreen(id: String, nav: Navigator, owner: ScriptOwner = ScriptOwner.Member) {
     val session = LocalSession.current
     val api = nav.api
-    val model = viewModel { LoadedModel { api.smartPlaylist(id) } }
+    val model = viewModel { LoadedModel { api.smartPlaylist(id, owner) } }
     ReloadAfterChanges(LibraryPart.SmartPlaylists) { model.reload(isQuiet = true) }
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var asksToDelete by rememberSaveable { mutableStateOf(false) }
     val found = model.value
-    Screen(found?.name ?: "Smart playlist", nav::back, actions = {
+    Screen(found?.name ?: owner.noun.replaceFirstChar(Char::uppercase), nav::back, actions = {
         if (found != null) OverflowMenu("More") { close ->
             MenuItem("Edit") { close(); isEditing = true }
-            MenuItem("Delete smart playlist") { close(); asksToDelete = true }
+            MenuItem("Delete ${owner.noun}") { close(); asksToDelete = true }
         }
     }) { modifier ->
-        Loaded(model, "smart playlists", modifier) { SmartPlaylistDetails(it, nav) }
+        Loaded(model, "${owner.noun}s", modifier) { SmartPlaylistDetails(it, nav, owner) }
     }
     if (found == null) return
     if (isEditing) {
-        SmartPlaylistForm("Edit smart playlist", "Save", found.rules, { isEditing = false }) { rules ->
-            api.updateSmartPlaylist(id, rules)
+        SmartPlaylistForm(
+            owner, isNew = false, found.rules, found.filters.takeIf { owner == ScriptOwner.Platform },
+            { isEditing = false },
+        ) { rules, filters ->
+            api.updateSmartPlaylist(id, rules, owner, filters)
             session.changed(LibraryPart.SmartPlaylists)
         }
     }
     if (asksToDelete) {
         ConfirmDialog(
-            "Delete ${found.name}?", "The playlists it made stay until their time is up.", "Delete smart playlist",
+            "Delete ${found.name}?", "The playlists it made stay until their time is up.", "Delete ${owner.noun}",
             { asksToDelete = false },
         ) {
-            session.perform("delete smart playlists", "Couldn't delete the smart playlist.") {
-                api.text(Method.DELETE, "playlist-scripts/$id")
+            session.perform("delete ${owner.noun}s", "Couldn't delete the ${owner.noun}.") {
+                api.text(Method.DELETE, "${owner.path}/$id")
                 nav.back()
                 session.changed(LibraryPart.SmartPlaylists)
-                session.show("Smart playlist deleted.")
+                session.show("${owner.noun.replaceFirstChar(Char::uppercase)} deleted.")
             }
         }
     }
 }
 
 @Composable
-private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator) {
+private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator, owner: ScriptOwner) {
     val session = LocalSession.current
+    val isPlatform = owner == ScriptOwner.Platform
     var isWorking by remember { mutableStateOf(false) }
+    var asksToRun by rememberSaveable { mutableStateOf(false) }
 
     fun run() {
         isWorking = true
         session.perform("make playlists", "") {
             try {
-                val playlist = nav.api.runSmartPlaylist(found.id)
+                val playlist = nav.api.runSmartPlaylist(found.id, owner)
                 session.changed(LibraryPart.SmartPlaylists)
                 session.changed(LibraryPart.Playlists)
                 nav.open(PlaylistRoute(playlist.id, playlist.title))
@@ -214,8 +250,10 @@ private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator) {
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         found.description?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Theme.textPrimary, style = Theme.body) }
-        for ((name, value) in listOf(
-            "Which clips" to found.summary,
+        val strategy = found.filters.strategy
+        for ((name, value) in listOfNotNull(
+            ("Strategy" to ScriptStrategy.titleOf(strategy)).takeIf { isPlatform },
+            "Which clips" to if (!isPlatform || strategy == "standard") found.summary else count(found.clipLimit, "clip"),
             "New playlist" to found.timing,
             "Who can see it" to found.visibility.title,
             "Kept for" to count(found.retentionDays, "day"),
@@ -229,8 +267,17 @@ private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator) {
         found.lastGeneratedPlaylistId?.let {
             PrimaryButton("Open the latest playlist") { nav.open(PlaylistRoute(it, found.name)) }
         }
-        if (found.isActive) SecondaryButton("Make a playlist now", enabled = !isWorking, onClick = ::run)
-        else Text("Edit it and turn it on to make playlists again.", color = Theme.textSecondary, style = Theme.body)
+        if (found.isActive) {
+            SecondaryButton("Make a playlist now", enabled = !isWorking) { if (isPlatform) asksToRun = true else run() }
+        } else {
+            Text("Edit it and turn it on to make playlists again.", color = Theme.textSecondary, style = Theme.body)
+        }
+    }
+    if (asksToRun) {
+        ConfirmDialog(
+            "Make a playlist now?", "This makes a new playlist from ${found.name} right now.", "Make playlist",
+            { asksToRun = false }, isHarmful = false,
+        ) { run() }
     }
 }
 
@@ -239,12 +286,15 @@ private fun dayText(time: Instant) =
 
 @Composable
 private fun SmartPlaylistForm(
-    heading: String,
-    action: String,
+    owner: ScriptOwner,
+    isNew: Boolean,
     initial: SmartPlaylistRules,
+    /** Null for everyone but an admin working on the platform's scripts. */
+    initialFilters: ScriptFilters?,
     onDismiss: () -> Unit,
-    onSave: suspend (SmartPlaylistRules) -> Unit,
+    onSave: suspend (SmartPlaylistRules, ScriptFilters?) -> Unit,
 ) {
+    var filters by rememberSaveable { mutableStateOf(initialFilters) }
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var sort by rememberSaveable { mutableStateOf(initial.sort) }
@@ -257,26 +307,44 @@ private fun SmartPlaylistForm(
     var visibility by rememberSaveable { mutableStateOf(initial.visibility) }
 
     FormDialog(
-        heading, action, "Couldn't save the smart playlist.", isComplete = name.isNotBlank(), onDismiss,
+        if (isNew) "New ${owner.noun}" else "Edit ${owner.noun}", if (isNew) "Create" else "Save",
+        "Couldn't save the ${owner.noun}.", isComplete = name.isNotBlank(), onDismiss,
         onSave = {
             onSave(
                 SmartPlaylistRules(
                     name.trim(), description.trim(), sort, timeframe, clipLimit, visibility, isActive, schedule,
                     retentionDays, titleTemplate.trim(),
                 ),
+                filters,
             )
         },
+        explain = { it.complaint },
     ) {
         FormField("Name", name, { name = it }, limit = 100)
         FormField("Description (optional)", description, { description = it }, limit = 500, isLong = true)
         FormHeading("What goes in")
-        ChoiceRow("Which clips", SmartPlaylist.Sort.entries, sort, SmartPlaylist.Sort::title) { sort = it }
-        ChoiceRow("From", SmartPlaylist.Timeframe.entries, timeframe, SmartPlaylist.Timeframe::title) { timeframe = it }
+        filters?.let { current ->
+            ChoiceRow("Strategy", ScriptStrategy.entries.map { it.id }, current.strategy, ScriptStrategy::titleOf) {
+                filters = current.copy(strategy = it)
+            }
+        }
+        if ((filters?.strategy ?: "standard") == "standard") {
+            ChoiceRow("Which clips", SmartPlaylist.Sort.entries, sort, SmartPlaylist.Sort::title) { sort = it }
+            ChoiceRow("From", SmartPlaylist.Timeframe.entries, timeframe, SmartPlaylist.Timeframe::title) { timeframe = it }
+        }
         ChoiceRow("How many", withCurrent(listOf(10, 20, 30, 50, 100), initial.clipLimit), clipLimit, Int::toString) { clipLimit = it }
+        filters?.let { current ->
+            ScriptStrategy.entries.find { it.id == current.strategy }?.let {
+                Text(it.about, color = Theme.textSecondary, style = Theme.body)
+            }
+            ScriptFilterFields(current, isNew) { filters = it }
+        }
         FormHeading("When")
         ChoiceRow(
-            "New playlist", (SmartPlaylist.Schedule.offered + initial.schedule).distinct(), schedule,
-            SmartPlaylist.Schedule::title,
+            "New playlist",
+            if (owner == ScriptOwner.Platform) SmartPlaylist.Schedule.entries
+            else (SmartPlaylist.Schedule.offered + initial.schedule).distinct(),
+            schedule, SmartPlaylist.Schedule::title,
         ) { schedule = it }
         ChoiceRow("Keep each for", withCurrent(listOf(7, 30, 90, 365), initial.retentionDays), retentionDays, { count(it, "day") }) {
             retentionDays = it
@@ -293,22 +361,27 @@ private fun SmartPlaylistForm(
 
 private fun withCurrent(choices: List<Int>, current: Int) = (choices + current).distinct().sorted()
 
-suspend fun ApiClient.smartPlaylists(): List<SmartPlaylist> =
-    get<Envelope<List<SmartPlaylist>?>>("playlist-scripts").data.orEmpty()
+suspend fun ApiClient.smartPlaylists(owner: ScriptOwner = ScriptOwner.Member): List<SmartPlaylist> =
+    get<Envelope<List<SmartPlaylist>?>>(owner.path).data.orEmpty()
 
 /** The API only has the list. */
-suspend fun ApiClient.smartPlaylist(id: String): SmartPlaylist =
-    smartPlaylists().find { it.id == id } ?: throw ApiError.Server(404, null, null)
+suspend fun ApiClient.smartPlaylist(id: String, owner: ScriptOwner = ScriptOwner.Member): SmartPlaylist =
+    smartPlaylists(owner).find { it.id == id } ?: throw ApiError.Server(404, null, null)
 
-suspend fun ApiClient.createSmartPlaylist(rules: SmartPlaylistRules): SmartPlaylist =
-    send<Envelope<SmartPlaylist>>(Method.POST, "playlist-scripts", rules.body()).data
+suspend fun ApiClient.createSmartPlaylist(
+    rules: SmartPlaylistRules, owner: ScriptOwner = ScriptOwner.Member, filters: ScriptFilters? = null,
+): SmartPlaylist = send<Envelope<SmartPlaylist>>(Method.POST, owner.path, rules.body(filters)).data
 
-suspend fun ApiClient.updateSmartPlaylist(id: String, rules: SmartPlaylistRules) {
-    text(Method.PUT, "playlist-scripts/$id", rules.body())
+suspend fun ApiClient.updateSmartPlaylist(
+    id: String, rules: SmartPlaylistRules, owner: ScriptOwner = ScriptOwner.Member, filters: ScriptFilters? = null,
+) {
+    text(Method.PUT, "${owner.path}/$id", rules.body(filters))
 }
 
 /** Makes a playlist from the rules now. */
-suspend fun ApiClient.runSmartPlaylist(id: String): SavedPlaylist =
-    send<Envelope<SavedPlaylist>>(Method.POST, "playlist-scripts/$id/generate").data
+suspend fun ApiClient.runSmartPlaylist(id: String, owner: ScriptOwner = ScriptOwner.Member): SavedPlaylist =
+    send<Envelope<SavedPlaylist>>(Method.POST, "${owner.path}/$id/generate").data
 
-private fun SmartPlaylistRules.body() = json.encodeToJsonElement(this).jsonObject
+/** The rules everyone has, with an admin's filters beside them. */
+private fun SmartPlaylistRules.body(filters: ScriptFilters?) =
+    JsonObject(json.encodeToJsonElement(this).jsonObject + filters?.body().orEmpty())

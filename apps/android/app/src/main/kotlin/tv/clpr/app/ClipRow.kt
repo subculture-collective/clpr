@@ -1,6 +1,9 @@
 package tv.clpr.app
 
 import android.icu.text.CompactDecimalFormat
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +130,7 @@ fun compact(number: Int): String =
 fun counted(number: Int, noun: String) = "${compact(number)} $noun${if (number == 1) "" else "s"}"
 
 /** "0:32" */
-val Clip.lengthText get() = duration?.roundToInt()?.let { "%d:%02d".format(it / 60, it % 60) }
+val Clip.lengthText get() = length?.roundToInt()?.let { "%d:%02d".format(it / 60, it % 60) }
 
 /** Channel and length, for a small row. */
 val Clip.byline get() = listOfNotNull(broadcasterName, lengthText).joinToString(" · ")
@@ -149,6 +152,13 @@ val Clip.statsText get() = (counts + ageText).joinToString(" · ")
 val Clip.ageText: String
     get() = DateUtils.getRelativeTimeSpanString(createdAt.toEpochMilliseconds()).toString()
 
+/** "1 minute, 30 seconds" */
+private fun spokenLength(seconds: Int): String {
+    val parts = listOf(Measure(seconds / 60, MeasureUnit.MINUTE), Measure(seconds % 60, MeasureUnit.SECOND))
+        .filter { it.number != 0 }
+    return MeasureFormat.getInstance(Locale.getDefault(), MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
+}
+
 private fun Clip.spokenLabel(rank: Int?, tags: List<String>) = listOfNotNull(
     rank?.let { "Number $it" },
     title,
@@ -157,7 +167,7 @@ private fun Clip.spokenLabel(rank: Int?, tags: List<String>) = listOfNotNull(
     "Mature content".takeIf { isNsfw },
     "Featured".takeIf { isFeatured },
     watchProgress?.let { if (it.completed) "Watched" else "${it.progressPercent.toInt()} percent watched" },
-    duration?.let { "${it.roundToInt()} seconds" },
+    length?.let { spokenLength(it.roundToInt()) },
     *counts.toTypedArray(),
     excerpt?.let { "Transcript: $it" },
     tags.takeIf { it.isNotEmpty() }?.let { "Tags: ${it.joinToString(", ")}" },

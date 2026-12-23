@@ -122,12 +122,8 @@ struct APIClient: Sendable {
         return Page(items: found.data, next: found.meta.nextBefore)
     }
 
-    func countdown(_ edition: CountdownEdition) async throws -> CountdownEdition {
-        try await countdown(CountdownRoute(day: edition.editionDate, series: edition.seriesSlug))
-    }
-
-    func countdown(_ route: CountdownRoute) async throws -> CountdownEdition {
-        let found: CountdownDetail = try await get("countdowns/\(route.day)/\(route.series)")
+    func countdown(day: String, series: String) async throws -> CountdownEdition {
+        let found: CountdownDetail = try await get("countdowns/\(day)/\(series)")
         return found.data
     }
 
@@ -140,7 +136,7 @@ struct APIClient: Sendable {
     /// The countdown's clips in the order they're counted down. A countdown names them without
     /// enough to play one, so each is asked for. Removed ones are left out.
     func countdownClips(_ edition: CountdownEdition) async throws -> [Clip] {
-        let ranked = try await countdown(edition).clips.sorted { $0.position > $1.position }
+        let ranked = try await countdown(day: edition.editionDate, series: edition.seriesSlug).clips.sorted { $0.position > $1.position }
         return try await withThrowingTaskGroup(of: (Int, Clip?).self) { group in
             for (place, entry) in ranked.enumerated() {
                 group.addTask {

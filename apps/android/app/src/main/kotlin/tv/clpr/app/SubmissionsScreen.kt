@@ -57,7 +57,7 @@ private fun Totals(stats: SubmissionStats) {
 }
 
 @Composable
-private fun Total(name: String, value: String) {
+fun Total(name: String, value: String) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(name, Modifier.weight(1f), Theme.textSecondary, style = Theme.body)
         Text(value, color = Theme.textPrimary, style = Theme.title)

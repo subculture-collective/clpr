@@ -15,7 +15,7 @@ struct ClipCollection: Hashable {
     let source: Source
 }
 
-struct Topic: Decodable, Identifiable, Sendable {
+struct Topic: Decodable, Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let slug: String
@@ -109,10 +109,15 @@ struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
     var id: String { "\(editionDate)/\(seriesSlug)" }
     var title: String { "Top \(size): \(seriesName)" }
 
-    var day: String { Self.day(editionDate, .long) }
+    var day: String { editionDate.asDay }
+}
 
-    static func day(_ editionDate: String, _ style: Date.FormatStyle.DateStyle) -> String {
-        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(editionDate) else { return editionDate }
+extension String {
+    /// A date like "2026-11-16" for reading.
+    var asDay: String { asDay(.long) }
+
+    func asDay(_ style: Date.FormatStyle.DateStyle) -> String {
+        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(self) else { return self }
         return date.formatted(Date.FormatStyle(date: style, time: .omitted, timeZone: .gmt))
     }
 }
@@ -125,14 +130,8 @@ struct CountdownFeature: Decodable, Hashable, Sendable {
     let position: Int
     let clipId: UUID
 
-    var title: String { "#\(position) · \(seriesName) · \(CountdownEdition.day(editionDate, .abbreviated))" }
-    var edition: CountdownRoute { CountdownRoute(day: editionDate, series: seriesSlug) }
-}
-
-/// A countdown that is known only by its day and series.
-struct CountdownRoute: Hashable {
-    let day: String
-    let series: String
+    var title: String { "#\(position) · \(seriesName) · \(editionDate.asDay(.abbreviated))" }
+    var edition: AppLink { .countdown(day: editionDate, series: seriesSlug) }
 }
 
 struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {

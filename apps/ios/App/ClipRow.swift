@@ -95,7 +95,7 @@ struct ClipRow: View {
         if let watched = clip.watchProgress {
             parts.append(watched.completed ? "Watched" : "\(Int(watched.progressPercent)) percent watched")
         }
-        if let duration = clip.duration {
+        if let duration = clip.length {
             parts.append(Duration.seconds(duration).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))
         }
         parts += [clip.viewsText, clip.pointsText, clip.commentsText].compactMap(\.self)

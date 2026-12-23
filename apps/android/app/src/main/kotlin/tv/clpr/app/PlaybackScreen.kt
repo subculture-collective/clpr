@@ -87,7 +87,7 @@ fun PlaybackScreen(route: PlaybackRoute, lineup: () -> List<PlaybackEntry>?, nav
 
 /**
  * Clips to play in order. Twitch's player can't say when a clip ends, so the next one starts once
- * the clip's length and a few seconds to load it have passed.
+ * the clip's length and a few seconds to load it have passed. An uploaded clip does say.
  */
 class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val session: Session) : ViewModel() {
     var entries by mutableStateOf(initial)
@@ -101,7 +101,7 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
     var isPaused by mutableStateOf(false)
     val clip get() = entries[index].clip
     val hasNext get() = index + 1 < entries.size
-    val isCounting get() = showsPlayer && !isPaused
+    val isCounting get() = showsPlayer && !isPaused && clip.player == Clip.Player.Twitch
 
     /** Changes the clip at [place], wherever playback is by then. */
     fun update(place: Int, change: (Clip) -> Clip) {
@@ -121,8 +121,10 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
             delay(1.seconds)
             secondsLeft -= 1
         }
-        if (hasNext) play(index + 1) else markPlayed()
+        finish()
     }
+
+    fun finish() = if (hasNext && !isPaused) play(index + 1) else markPlayed()
 
     private fun markPlayed() {
         val item = entries[index].queueItem ?: return
@@ -135,7 +137,7 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
     }
 
     private companion object {
-        fun length(clip: Clip) = ceil(clip.duration ?: 30.0).toInt() + 3
+        fun length(clip: Clip) = ceil(clip.length ?: 30.0).toInt() + 3
     }
 }
 
@@ -162,6 +164,7 @@ private fun Player(title: String, model: PlaybackModel, nav: Navigator) {
         ClipStage(
             clip, isLandscape, model.isPlaying, { model.isPlaying = it }, nav::back,
             onPlayerChange = { model.showsPlayer = it },
+            onEnd = model::finish,
             rail = {
                 if (model.entries.size > 1) Controls(model)
                 if (model.isCounting && model.hasNext) {

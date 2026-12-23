@@ -18,6 +18,8 @@ With an account, they can also:
 - submit clips from an address or a video, and see what became of them
 - edit their profile and read their notifications (there are no push notifications yet)
 - report clips, comments and accounts, and block people
+- as a creator, rename and hide their clips, read their analytics, and manage
+  countdown results and clip packs
 
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
@@ -72,18 +74,33 @@ certificate, so sign in with Twitch works in release builds, not debug ones.
 (`ACTION_SEND`) opens in the same form, where you check it before sending. The
 unfinished link draft stays on the device.
 
+## Settings
+
+The You tab leads to privacy and countdown settings, two-step sign-in,
+statistics and interests. The setup key and backup codes are never saved by the
+app: screenshots are blocked while they show, and copies are marked sensitive.
+Interests are offered once after a plain sign-in, not after the test account
+button. Deleting an account and exporting data go through privacy@clpr.tv, as on
+the website.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
 Play. Twitch requires at least 400 by 300 dp and nothing drawn over its player,
-so phones narrower than 400 dp play in landscape only. Every clip also has a
-Watch on Twitch button.
+so phones narrower than 400 dp play in landscape only. Every clip from another
+site has a button that opens it there, and that button is the only way to watch
+a clip from a site other than Twitch.
+
+`UploadedPlayer` plays videos that people uploaded to CLPR, with ExoPlayer. It
+works in portrait, shows captions, continues where you stopped, and records the
+place every 30 seconds and when you pause.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
 
 Twitch's player doesn't say when a clip ends. A queue or playlist therefore
 starts the next clip once the length of the current one has passed, and the watch
-history records how long the player was open.
+history records how long the player was open. An uploaded clip does say when it
+ends.
 
 ## Library
 
@@ -92,11 +109,30 @@ the server. Screens show a change at once and take it back if the request fails.
 After a change, call `session.changed` with the part of the library it affects,
 and the screens that show it load again.
 
+## Creator tools
+
+The You tab shows "Creator tools" to accounts with a Twitch ID and to moderators
+and admins. The dashboard manages the clips credited to a creator; countdown
+settings and clip packs appear only on your own. A creator's page has a Manage
+button for those who may use it. Analytics are found by the creator's name, and
+their charts are drawn on a Canvas with the same figures in words.
+
+## Moderation
+
+Accounts with the moderator or admin role get a Moderation row on the You tab,
+with the review queue, reports, submissions, clips, comments, people, moderators
+and the audit log, then analytics, curated collections, playlist automation,
+countdowns, topics, tags, sync and webhook failures. The API reference stays on
+the website. The app only hides what a role can't use; the API decides. The
+website asks for two-factor sign-in for these tools, and the app says so when the
+API refuses for that reason. Removing a clip or a comment can't be undone.
+
 ## Links
 
-Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,
-open in the app, and so does the address that sign-in returns to. `Links.kt`,
-`TwitchSignIn` and the intent filter in the manifest hold the same list; every other page stays in the browser. Android trusts the app with these
+clpr.tv links to a clip, playlist, profile, creator, topic, tag, featured list or
+countdown open in the app, and so does the address that sign-in returns to.
+`Links.kt`, `TwitchSignIn` and the intent filter in the manifest hold the same
+list; every other page stays in the browser. Android trusts the app with these
 links because
 [`assetlinks.json`](../../frontend/public/.well-known/assetlinks.json) on clpr.tv
 names its release certificate. A debug build has another certificate, so allow it

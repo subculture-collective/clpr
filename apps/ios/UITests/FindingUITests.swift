@@ -95,7 +95,7 @@ final class FindingUITests: XCTestCase {
         "lane": "root", "display_name": "Content", "child_count": 1
         """
         func playlist(_ id: Int, _ title: String) -> String {
-            #"{"id": "00000000-0000-4000-8000-00000000000\#(id)", "title": "\#(title)", "clip_count": 2}"#
+            #"{"id": "00000000-0000-4000-8000-00000000000\#(id)", "title": "\#(title)", "clip_count": 2, "visibility": "public"}"#
         }
         let app = try launch([
             Stub("GET feeds/clips", 200, try feed()), Stub("GET tags", 200, "{\"tags\": [\(funny)]}"),

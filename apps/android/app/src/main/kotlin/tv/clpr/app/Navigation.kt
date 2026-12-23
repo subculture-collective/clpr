@@ -45,6 +45,7 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
 fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
     submissionScreens(nav)
+    settingsScreens(nav)
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
         ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav)
@@ -53,11 +54,15 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
         CountdownScreen(entry.toRoute(), api, nav::back, { nav.open(ClipRoute(it)) }, nav::open)
     }
     commentScreens(nav)
+    creatorScreens(nav)
     peopleScreens(nav)
     composable<ClipCollection> { entry ->
         val collection = entry.toRoute<ClipCollection>()
         when (collection.kind) {
-            ClipCollection.Kind.Creator -> CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip, nav::open)
+            ClipCollection.Kind.Creator ->
+                CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip, nav::open) {
+                    ManageButton(collection.id, nav)
+                }
             ClipCollection.Kind.Category -> CategoryScreen(collection.id, collection.title, api, nav::back, nav::openClip)
             ClipCollection.Kind.Topic ->
                 TopicScreen(collection.id, collection.title, api, nav::back, nav::open, nav::openClip)
@@ -66,4 +71,5 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     }
     libraryScreens(nav)
     discoveryScreens(nav)
+    moderationScreens(nav)
 }

@@ -19,7 +19,7 @@ struct ClipThumbnail: View {
             }
             .clipped()
             .overlay(alignment: .bottomTrailing) {
-                if let duration = clip.duration {
+                if let duration = clip.length {
                     ThumbnailBadge(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
                 }
             }

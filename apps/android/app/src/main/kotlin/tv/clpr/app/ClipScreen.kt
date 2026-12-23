@@ -122,7 +122,7 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
         SecondaryButton(clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments") {
             nav.open(CommentsRoute(clip.id))
         }
-        WebButton("Watch on Twitch", clip.twitchClipUrl)
+        clip.origin?.let { WebButton("Watch on $it", clip.twitchClipUrl) }
         CountdownFeatures(model.placements, nav::open)
         clip.archiveSource?.let { ArchiveSourceLink(it) }
         Column {

@@ -160,7 +160,7 @@ fun PreferencesScreen(onBack: () -> Unit) = Screen("Preferences", onBack) { modi
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+fun SectionTitle(text: String) {
     Text(
         text, Modifier.padding(16.dp, 24.dp, 16.dp, 8.dp).semantics { heading() }, Theme.textSecondary,
         style = Theme.title,

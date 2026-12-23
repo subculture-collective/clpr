@@ -187,6 +187,7 @@ extension APIError {
     /// `items` is lowercase and plural.
     func title(for items: String) -> String {
         if isMissing { return "Page unavailable" }
+        if case .server(status: 403, _, _) = self { return "Not allowed" }
         return switch self {
         case .offline: "You're offline"
         case .signedOut: "You're signed out"
@@ -197,6 +198,10 @@ extension APIError {
 
     var advice: String {
         if isMissing { return "It was removed or is no longer public." }
+        if case .server(status: 403, _, let code) = self {
+            return code == "MFA_REQUIRED"
+                ? "Turn on two-factor sign-in on clpr.tv, then try again." : "This account can't do that."
+        }
         return switch self {
         case .offline: "Check your connection and try again."
         case .signedOut: "Sign in from the You tab and try again."

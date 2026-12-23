@@ -96,7 +96,9 @@ struct ClipDetailView: View {
                     Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
                 }
                 .buttonStyle(.secondary)
-                Link("Watch on Twitch", destination: clip.twitchClipUrl).buttonStyle(.secondary)
+                if let origin = clip.origin, let page = clip.twitchClipUrl {
+                    Link("Watch on \(origin)", destination: page).buttonStyle(.secondary)
+                }
                 CountdownFeatures(features: placements)
                 if let source = clip.sourceMetadata?.archive { archiveSource(source) }
                 collections(clip)

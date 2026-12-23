@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -106,7 +107,7 @@ private data object LibraryTab
 @Serializable
 private data object YouTab
 
-private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
+enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
     Clips(ClipsTab, "Clips", R.drawable.ic_clips),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
     Library(LibraryTab, "Library", R.drawable.ic_library),
@@ -163,6 +164,7 @@ fun ClprApp(
             Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
         }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
+        if (session.offersInterests) InterestsDialog(session)
     }
 }
 
@@ -177,6 +179,7 @@ private fun Tabs(
         listOf(ClipRoute::class, CommentsRoute::class, PlaybackRoute::class, SubmitRoute::class)
             .none { destination.hasRoute(it) }
     val screens = remember(nav) { Navigator(nav, api) }
+    val context = LocalContext.current
 
     Column {
         // The tab bar covers the system's navigation area when it is there.
@@ -229,7 +232,13 @@ private fun Tabs(
         }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
-            if (route != null && !nav.isShowing(route)) nav.navigate(route)
+            when {
+                route == null -> context.openInBrowser(link)
+                route is Tab -> nav.switchTo(route)
+                // Its first screen says why to sign in.
+                route is LibraryRoute && !session.isSignedIn -> nav.switchTo(Tab.Library)
+                !nav.isShowing(route) -> nav.navigate(route)
+            }
             onLinkOpened()
         }
         LaunchedEffect(shared) {
@@ -279,14 +288,23 @@ private fun TabIcon(tab: Tab, unread: Int) {
 fun NavController.isShowing(route: Any): Boolean {
     val current = currentBackStackEntry ?: return false
     return when (route) {
-        is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route
-        is UserRoute -> current.destination.hasRoute<UserRoute>() && current.toRoute<UserRoute>() == route
-        is PlaylistRoute -> current.destination.hasRoute<PlaylistRoute>() && current.toRoute<PlaylistRoute>().id == route.id
-        is ClipCollection -> current.destination.hasRoute<ClipCollection>() &&
-            current.toRoute<ClipCollection>().let { it.kind == route.kind && it.id == route.id }
+        is ClipRoute -> current.shows<ClipRoute> { it == route }
+        is UserRoute -> current.shows<UserRoute> { it == route }
+        // A link doesn't know the title.
+        is PlaylistRoute -> current.shows<PlaylistRoute> { it.id == route.id }
+        is ClipCollection -> current.shows<ClipCollection> { it.kind == route.kind && it.id == route.id }
+        is TagRoute -> current.shows<TagRoute> { it.slug == route.slug }
+        is CollectionRoute -> current.shows<CollectionRoute> { it.id == route.id }
+        is LibraryRoute -> current.shows<LibraryRoute> { it == route }
+        // Never on top of what is being typed.
+        is SubmitRoute -> current.destination.hasRoute<SubmitRoute>()
+        is CountdownRoute -> current.shows<CountdownRoute> { it.day == route.day && it.series == route.series }
         else -> false
     }
 }
+
+private inline fun <reified T : Any> NavBackStackEntry.shows(matches: (T) -> Boolean) =
+    destination.hasRoute<T>() && matches(toRoute<T>())
 
 /** Each tab keeps its own screens. Tapping the current tab returns to its first screen. */
 private fun NavController.switchTo(tab: Tab) {

@@ -40,7 +40,16 @@ fun YouScreen(onOpen: (route: Any) -> Unit) = Screen("You") { modifier ->
             }
             HorizontalDivider(color = Theme.border)
         }
+        if (account?.hasCreatorTools == true) {
+            LinkRow("Creator tools", "Manage clips and see how they're doing.") { onOpen(CreatorToolsRoute) }
+            HorizontalDivider(color = Theme.border)
+        }
+        if (account?.canModerate == true) {
+            LinkRow("Moderation", "Review queue, submissions and more.") { onOpen(ModerationRoute) }
+            HorizontalDivider(color = Theme.border)
+        }
         SubmissionRows(onOpen)
+        SettingsRows(onOpen)
         HorizontalDivider(color = Theme.border)
         if (account != null) {
             LinkRow("Blocked users", null) { onOpen(BlockedRoute) }

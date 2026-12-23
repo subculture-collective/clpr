@@ -109,7 +109,7 @@ extension StubbedTests { @Suite struct FindingTests {
     }
 
     @Test func addsLiveCreatorsAndTheDaysPlaylist() async throws {
-        let playlist = #"{"id": "00000000-0000-4000-8000-000000000002", "title": "Today", "clip_count": 1}"#
+        let playlist = #"{"id": "00000000-0000-4000-8000-000000000002", "title": "Today", "visibility": "public", "clip_count": 1}"#
         let api = client(routes: [
             "GET broadcasters/discover": (200, try fixture("creators-populated")),
             "GET broadcasters/live": (200, #"{"data": [{"broadcaster_id": "7", "user_login": "seven", "viewer_count": 2}]}"#),

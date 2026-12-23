@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">clpr</string>
+    <string name="search">Search</string>
+    <string name="saved_clips">Saved clips</string>
+    <string name="submit_a_clip">Submit a clip</string>
     <color name="background">#0E0C13</color>
     <style name="Theme.Clpr" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>

@@ -29,6 +29,17 @@ targets:
         CLPRAPIBaseURL: $(CLPR_API_BASE_URL)
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
+        # The menu of the app's icon; see IconActions.swift.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: https://clpr.tv/search
+            UIApplicationShortcutItemTitle: Search
+            UIApplicationShortcutItemIconSymbolName: magnifyingglass
+          - UIApplicationShortcutItemType: https://clpr.tv/favorites
+            UIApplicationShortcutItemTitle: Saved clips
+            UIApplicationShortcutItemIconSymbolName: bookmark
+          - UIApplicationShortcutItemType: https://clpr.tv/submit
+            UIApplicationShortcutItemTitle: Submit a clip
+            UIApplicationShortcutItemIconSymbolName: plus
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

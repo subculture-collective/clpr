@@ -12,6 +12,7 @@ import kotlinx.serialization.json.intOrNull
 data class Clip(
     val id: String,
     val twitchClipId: String,
+    /** The clip's page where it came from, which is a file's address for an uploaded clip. */
     val twitchClipUrl: String,
     val title: String,
     val creatorName: String,
@@ -42,6 +43,16 @@ data class Clip(
     val submittedBy: Submitter? = null,
     /** Read for [archiveSource] only. */
     val sourceMetadata: JsonElement? = null,
+    /** "twitch", "external" for a clip from another site, or "upload". */
+    val sourceType: String? = null,
+    /** The other site, like "youtube". */
+    val sourcePlatform: String? = null,
+    /** Where clpr serves an uploaded clip from. It can lack the scheme and host. */
+    val videoUrl: String? = null,
+    /** An uploaded clip has this in place of [duration]. */
+    val durationSeconds: Double? = null,
+    /** On the creator dashboard only. */
+    val isHidden: Boolean? = null,
 ) {
     /** Where an uploaded clip came from, when an archive said so. */
     val archiveSource: ArchiveSource?
@@ -60,6 +71,30 @@ data class Clip(
 
     @Serializable
     data class Submitter(val username: String, val displayName: String)
+
+    /** How long it is, wherever it came from. */
+    val length get() = duration ?: durationSeconds
+
+    /** Which player shows it. A clip from another site only plays there. */
+    enum class Player { Twitch, Video, None }
+
+    val player get() = when {
+        videoUrl != null -> Player.Video
+        sourceType == "external" || sourceType == "upload" -> Player.None
+        else -> Player.Twitch
+    }
+
+    /** The site it came from, or null for a clip that was uploaded to clpr. */
+    val origin get() = when (sourceType) {
+        "upload" -> null
+        "external" -> when (sourcePlatform) {
+            "youtube", "youtube_shorts" -> "YouTube"
+            "tiktok" -> "TikTok"
+            "kick" -> "Kick"
+            else -> "its own site"
+        }
+        else -> "Twitch"
+    }
 }
 
 /** The passage of an archive's recording that a clip was cut from, as the archive declared it. */
