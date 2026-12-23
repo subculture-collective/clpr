@@ -115,7 +115,7 @@ final class FindingUITests: XCTestCase {
             Stub("GET leaderboards/engagement", 200, #"{"entries": []}"#),
             Stub("GET broadcasters/rankings", 200, """
             {"data": [{"broadcaster_id": "fixture-channel", "broadcaster_name": "Fixture channel", "total_clips": 4, \
-            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}]}
+            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}], "meta": {"total": 1, "limit": 100, "offset": 0}}
             """),
             Stub("GET broadcasters/discover", 200, try fixture("creators-populated")),
             Stub("GET broadcasters/live", 200, """
