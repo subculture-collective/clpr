@@ -25,6 +25,7 @@ import { TagList } from '@/components/tag/TagList';
 import { useQuery } from '@tanstack/react-query';
 import { topicApi } from '@/lib/topic-api';
 import { getErrorMessage, isNotFoundError } from '@/lib/error-utils';
+import { isModeratorOrAdmin } from '@/lib/roles';
 import {
     archiveProvenanceFromMetadata,
     clipCaptionsURL,
@@ -447,7 +448,7 @@ export function ClipDetailPage() {
                         variant='compact'
                         className='xl:h-[calc(100dvh-10rem)]'
                         currentUserId={user?.id}
-                        isAdmin={user?.role === 'admin'}
+                        isAdmin={isModeratorOrAdmin(user?.role)}
                         isBanned={!!isBanned}
                         banReason={banReason}
                     />

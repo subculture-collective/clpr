@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/api';
 
 const useClipByIdMock = vi.fn();
 const isAuthenticatedMock = vi.fn(() => false);
+const userMock = vi.fn((): { id: string; role: string } | null => null);
 const voteMutate = vi.fn();
 const toastError = vi.fn();
 
@@ -18,7 +19,9 @@ vi.mock('../components', async () => {
     return {
         Container: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
         Spinner: () => <div role='progressbar' />,
-        CommentSection: () => null,
+        CommentSection: ({ isAdmin }: { isAdmin?: boolean }) => (
+            <div data-testid='comments' data-can-moderate={isAdmin} />
+        ),
         SEO: () => null,
         VideoPlayer: ({ onPlayRequest }: { onPlayRequest?: () => void }) => (
             <button data-testid='player' onClick={onPlayRequest}>Play clip</button>
@@ -32,7 +35,7 @@ vi.mock('../components', async () => {
 
 vi.mock('../hooks', () => ({
     useClipById: (id: string) => useClipByIdMock(id),
-    useUser: () => null,
+    useUser: () => userMock(),
     useClipVote: () => ({ mutate: voteMutate, isPending: false }),
     useClipFavorite: () => ({ mutate: vi.fn(), isPending: false }),
     useIsAuthenticated: () => isAuthenticatedMock(),
@@ -98,6 +101,7 @@ describe('ClipDetailPage', () => {
     beforeEach(() => {
         useClipByIdMock.mockReset();
         isAuthenticatedMock.mockReturnValue(false);
+        userMock.mockReturnValue(null);
         voteMutate.mockReset();
         toastError.mockReset();
     });
@@ -122,6 +126,18 @@ describe('ClipDetailPage', () => {
         expect(screen.queryByText(/status code/i)).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
         expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['user', 'false'],
+        ['moderator', 'true'],
+        ['admin', 'true'],
+    ])('lets staff delete comments (%s)', (role, allowed) => {
+        userMock.mockReturnValue({ id: 'user-1', role });
+        useClipByIdMock.mockReturnValue({ data: clip, isLoading: false, error: null, refetch: vi.fn() });
+        renderClip('clip-1');
+
+        expect(screen.getByTestId('comments')).toHaveAttribute('data-can-moderate', allowed);
     });
 
     it('links an archive import to its source passage and attaches its captions', () => {
