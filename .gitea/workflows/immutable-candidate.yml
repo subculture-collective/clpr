@@ -15,7 +15,7 @@ concurrency:
 jobs:
   candidate:
     name: Build, scan, sign, and publish immutable candidate
-    # Homelab deploy keys accept only Kvant's address (Kvant and its Kuznya VM); the kvant label keeps this job off Buran.
+    # The deploy keys accept only the deploy runners' address, so this job needs their label.
     runs-on: [ubuntu-24.04, kvant]
     timeout-minutes: 240
     env:
@@ -223,7 +223,7 @@ jobs:
     name: Deliver signed frontend
     needs: candidate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.server_url, 'https://git.subcult.tv')
-    # Homelab deploy keys accept only Kvant's address (Kvant and its Kuznya VM); the kvant label keeps this job off Buran.
+    # The deploy keys accept only the deploy runners' address, so this job needs their label.
     runs-on: [ubuntu-24.04, kvant]
     timeout-minutes: 20
     env:

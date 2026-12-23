@@ -1,6 +1,6 @@
 # clpr 30-day campaign plan
 
-Draft experiment plan adapted from the Sputnik strategy. Day 1 begins when an owner selects a start date; no launch date or recurring automation is configured. Initial budget: organic distribution only; no paid placements proposed for execution. Suggested workload: 5–8 hours per week, to be adjusted after week one.
+Draft experiment plan adapted from the Linux-workstation strategy. Day 1 begins when an owner selects a start date; no launch date or recurring automation is configured. Initial budget: organic distribution only; no paid placements proposed for execution. Suggested workload: 5–8 hours per week, to be adjusted after week one.
 
 ## Objective and first experience
 

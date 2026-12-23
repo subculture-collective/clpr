@@ -3,7 +3,7 @@
 # major versions, runs monthly and keeps at most one pull request open.
 #
 # Go module and Docker image updates are labelled `hold`, so they wait for an
-# operator. They change the backend tree or an image that the Almaz native
+# operator. They change the backend tree or an image that the production-server native
 # contract pins, so merging one alone leaves frontend delivery refused. They
 # ship with the next paired native release (release-evidence/README.md).
 version: 2

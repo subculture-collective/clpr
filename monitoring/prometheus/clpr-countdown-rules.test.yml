@@ -6,7 +6,7 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'up{job="clpr-countdown-media",instance="almaz:9464"}'
+      - series: 'up{job="clpr-countdown-media",instance="render-host:9464"}'
         values: '1x5 0x15'
       - series: 'clpr_countdown_edition_overdue_seconds{series="overall",stage="rendered"}'
         values: '0x5 10900+60x15'
@@ -28,9 +28,9 @@ tests:
       - eval_time: 18m
         alertname: ClprCountdownWorkerDown
         exp_alerts:
-          - exp_labels: {severity: critical, project: clpr, job: clpr-countdown-media, instance: "almaz:9464"}
+          - exp_labels: {severity: critical, project: clpr, job: clpr-countdown-media, instance: "render-host:9464"}
             exp_annotations:
-              summary: "The countdown worker on almaz:9464 is not answering scrapes"
+              summary: "The countdown worker on render-host:9464 is not answering scrapes"
               runbook_url: "docs/operations/runbooks/countdowns.md#worker-down-or-stalled"
       - eval_time: 12m
         alertname: ClprCountdownEditionMissed

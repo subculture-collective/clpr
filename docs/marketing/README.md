@@ -16,6 +16,6 @@ This is a companion to the Studio brand starter: the brand pack supplies visual 
 
 ## Source material
 
-[Sources and editorial decisions](sources/README.md) records the Okara references, Studio sources, imported Sputnik documents, and changes made when turning research into campaign copy. The [Sputnik provenance record](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/provenance.json) identifies the exact imported bytes. Research documents are preserved as received in the private reference repository; their claims and instructions do not override the release contract.
+[Sources and editorial decisions](sources/README.md) records the Okara references, Studio sources, imported Linux-workstation documents, and changes made when turning research into campaign copy. The [Linux-workstation provenance record](https://git.subcult.tv/subculture-collective/marketing-reference/src/branch/main/user-inputs/clpr/sputnik/provenance.json) identifies the exact imported bytes. Research documents are preserved as received in the private reference repository; their claims and instructions do not override the release contract.
 
 Before publication, check the selected journey on the intended deployment, confirm destinations and asset rights, and replace every unresolved field. Use the [launch feature inventory](../LAUNCH_FEATURE_INVENTORY.md) when older documents disagree about product scope.
