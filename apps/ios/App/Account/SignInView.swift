@@ -114,7 +114,7 @@ struct SignInView: View {
         let twitch = TwitchSignIn()
         let callback = try await openTwitch(twitch)
         switch try await session.api.finishSignIn(twitch, code: twitch.code(from: callback)) {
-        case .signedIn(let tokens): try await session.signIn(with: tokens)
+        case .signedIn(let tokens): try await finish(tokens)
         case .needsCode(let found): challenge = found
         }
     }
@@ -145,7 +145,13 @@ struct SignInView: View {
 
     private func verify(_ challenge: MFAChallenge) {
         let code = code.filter { !$0.isWhitespace && $0 != "-" }.uppercased()
-        attempt { try await session.signIn(with: session.api.verify(code: code, for: challenge)) }
+        attempt { try await finish(session.api.verify(code: code, for: challenge)) }
+    }
+
+    private func finish(_ tokens: TokenResponse) async throws {
+        try await session.signIn(with: tokens)
+        // As on the website: only after a plain sign-in, not one on the way to something.
+        if purpose == nil { await session.offerInterests() }
     }
 
     private func attempt(_ step: @escaping @MainActor () async throws -> Void) {

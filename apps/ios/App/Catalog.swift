@@ -4,6 +4,8 @@ import Foundation
 struct ClipCollection: Hashable {
     enum Source: Hashable {
         case creator(id: String)
+        /// The clips that one person made, whichever channel they show.
+        case clippedBy(id: String)
         case category(id: String)
         case topic(slug: String)
         case playlist(id: UUID)
@@ -13,7 +15,7 @@ struct ClipCollection: Hashable {
     let source: Source
 }
 
-struct Topic: Decodable, Identifiable, Sendable {
+struct Topic: Decodable, Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let slug: String
@@ -107,8 +109,13 @@ struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
     var id: String { "\(editionDate)/\(seriesSlug)" }
     var title: String { "Top \(size): \(seriesName)" }
 
-    var day: String {
-        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(editionDate) else { return editionDate }
+    var day: String { editionDate.asDay }
+}
+
+extension String {
+    /// A date like "2026-11-16" for reading.
+    var asDay: String {
+        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(self) else { return self }
         return date.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
     }
 }

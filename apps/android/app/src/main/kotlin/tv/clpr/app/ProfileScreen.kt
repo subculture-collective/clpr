@@ -205,13 +205,11 @@ private fun Header(profile: Profile, rank: String?, karma: KarmaBreakdown?, acti
 /** How the site scores you. Only shown to you. */
 @Composable
 private fun Scores(reputation: Reputation) {
-    val trust = reputation.trustScore ?: return
-    val engagement = reputation.engagementScore ?: return
     Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
         Text("Reputation", Modifier.padding(bottom = 8.dp).semantics { heading() }, Theme.textSecondary, style = Theme.title)
         listOfNotNull(
-            "Trust score: ${trust.formatted}",
-            "Engagement: ${engagement.formatted}",
+            "Trust score: ${reputation.trustScore.formatted}",
+            "Engagement: ${reputation.engagementScore.formatted}",
             reputation.stats?.let { "Comments: ${it.totalComments.formatted}" },
             reputation.stats?.let { "Votes: ${it.totalVotesCast.formatted}" },
             reputation.stats?.let { "Submissions: ${it.totalClipsSubmitted.formatted}" },

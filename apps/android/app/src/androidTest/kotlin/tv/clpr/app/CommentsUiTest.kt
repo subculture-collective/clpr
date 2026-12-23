@@ -123,8 +123,6 @@ class CommentsUiTest : UiTest() {
         rule.onNode(hasText("Report this clip")).performScrollTo().performClick()
         waitFor(hasText("Sign in to report this clip."))
         rule.onNode(hasText("Use a test account")).performScrollTo().performClick()
-        // Setup is offered once on a device to an account that hasn't done it.
-        runCatching { tap(hasText("Skip for now"), 5_000) }
         waitFor(hasText("Send report"))
     }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// Uses the app against the disposable backend from scripts/mobile-backend.sh, which
@@ -196,19 +197,152 @@ final class LiveUITests: XCTestCase {
         capture("live submissions")
     }
 
+    /// Uses the second test account, and leaves two-step sign-in off and nobody signed in.
+    func testTurnsTwoStepSignInOnAndOff() throws {
+        let app = signIn(as: "mobile-friend")
+        tap(app.item("Settings"))
+        tap(app.item("Two-step sign-in"))
+        tap(app.buttons["Turn on two-step sign-in"])
+        let key = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[A-Z2-7]{32}'")).firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 30))
+        let secret = key.label
+        enter(totp(secret), into: "Code to turn on", press: "Turn on", in: app)
+        let isOn = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Two-step sign-in is on'")).firstMatch
+        XCTAssertTrue(isOn.waitForExistence(timeout: 30))
+        capture("live two-step on")
+        enter(totp(secret), into: "Code to turn off", press: "Turn off", in: app)
+        XCTAssertTrue(app.buttons["Turn on two-step sign-in"].waitForExistence(timeout: 30))
+
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        signOut(app)
+    }
+
+    private func enter(_ code: String, into name: String, press: String, in app: XCUIApplication) {
+        let field = app.textFields[name]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        for _ in 0..<8 where !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText(code)
+        for _ in 0..<5 where !app.buttons[press].isHittable { app.swipeUp() }
+        app.buttons[press].tap()
+    }
+
+    /// The six digits an authenticator app would show now (RFC 6238).
+    private func totp(_ secret: String) -> String {
+        var buffer = 0
+        var bits = 0
+        var key: [UInt8] = []
+        for letter in secret {
+            let value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".firstIndex(of: letter)!.utf16Offset(in: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+            buffer = (buffer << 5 | value) & 0xfff
+            bits += 5
+            if bits >= 8 {
+                bits -= 8
+                key.append(UInt8(truncatingIfNeeded: buffer >> bits))
+            }
+        }
+        var step = UInt64(Date().timeIntervalSince1970 / 30).bigEndian
+        let hash = Array(HMAC<Insecure.SHA1>.authenticationCode(
+            for: Data(bytes: &step, count: 8), using: SymmetricKey(data: key)
+        ))
+        let start = Int(hash[hash.count - 1] & 0xf)
+        let number = hash[start..<start + 4].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } & 0x7fff_ffff
+        return String(format: "%06d", number % 1_000_000)
+    }
+
+    /// KNIGHTPANTHER16 made one clip on the disposable API; it ends as it began. So does the sign-in,
+    /// which other tests expect to be the viewer's.
+    func testManagesACreatorsClip() {
+        let app = XCUIApplication()
+        app.launch()
+        signOut(app)
+        app.buttons["Sign in with Twitch"].tap()
+        let name = app.textFields["Test account"]
+        tap(name)
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "mobile-admin")
+        tap(app.buttons["Use a test account"])
+        defer {
+            app.terminate()
+            app.launch()
+            signOut(app)
+        }
+
+        tap(app.tabBars.buttons["Search"])
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("Going to the Top")
+        tap(app.item("Going to the Top"))
+        let channel = app.item("Creator, KNIGHTPANTHER16")
+        XCTAssertTrue(channel.waitForExistence(timeout: 30))
+        for _ in 0..<6 where !channel.isHittable { app.swipeUp() }
+        channel.tap()
+        tap(app.buttons["Manage"])
+        XCTAssertTrue(app.item("Going to the Top").waitForExistence(timeout: 30))
+        capture("live dashboard")
+
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More for Going to the Top")).firstMatch
+        rename(app, more, deleting: 0, typing: " check")
+        tap(more)
+        tap(app.buttons["Hide clip"])
+        XCTAssertTrue(app.staticTexts["Clip hidden."].waitForExistence(timeout: 30))
+        capture("live hidden clip")
+        tap(more)
+        tap(app.buttons["Show clip"])
+        XCTAssertTrue(app.staticTexts["Clip is public again."].waitForExistence(timeout: 30))
+        rename(app, more, deleting: " check".count, typing: "")
+
+        app.buttons["Analytics"].tap()
+        XCTAssertTrue(app.staticTexts["Top clips"].waitForExistence(timeout: 30))
+        capture("live analytics")
+    }
+
+    private func signOut(_ app: XCUIApplication) {
+        tap(app.tabBars.buttons["You"])
+        if app.buttons["Sign in with Twitch"].waitForExistence(timeout: 5) { return }
+        let row = app.item("Sign out")
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        tap(row)
+        tap(app.sheets.buttons["Sign out"].firstMatch)
+        XCTAssertTrue(app.buttons["Sign in with Twitch"].waitForExistence(timeout: 20))
+    }
+
+    /// Changes only the end of the title, so the rest comes back exactly.
+    private func rename(_ app: XCUIApplication, _ more: XCUIElement, deleting: Int, typing: String) {
+        let title = String(more.label.dropFirst("More for ".count))
+        tap(more)
+        tap(app.buttons["Rename"])
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", title)).firstMatch
+        tap(field)
+        // The end of the last line.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.9)).tap()
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleting) + typing)
+        app.buttons["Save"].tap()
+        let changed = String(title.dropLast(deleting)) + typing
+        XCTAssertTrue(app.buttons["More for \(changed)"].waitForExistence(timeout: 30))
+    }
+
     /// Opens the app as a seeded account, signing in first if needed.
-    func signIn(_ arguments: [String] = []) -> XCUIApplication {
+    func signIn(_ arguments: [String] = [], as account: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
         app.launch()
         tap(app.tabBars.buttons["You"])
         let start = app.buttons["Sign in with Twitch"]
+        if !start.waitForExistence(timeout: 5), account != nil {
+            signOut(app)
+            tap(app.tabBars.buttons["You"])
+        }
         if start.waitForExistence(timeout: 5) {
             start.tap()
+            if let account {
+                let field = app.textFields["Test account"]
+                XCTAssertTrue(field.waitForExistence(timeout: 20))
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + account)
+            }
             tap(app.buttons["Use a test account"])
-            // Offered once to an account that hasn't done it.
-            let skip = app.buttons["Skip for now"]
-            if skip.waitForExistence(timeout: 5) { skip.tap() }
         }
         return app
     }

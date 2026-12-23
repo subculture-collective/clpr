@@ -19,7 +19,7 @@ struct ClipThumbnail: View {
             }
             .clipped()
             .overlay(alignment: .bottomTrailing) {
-                if let duration = clip.duration {
+                if let duration = clip.length {
                     Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
                         .font(Theme.data)
                         .foregroundStyle(Theme.textPrimary)
@@ -29,6 +29,20 @@ struct ClipThumbnail: View {
                         .padding(8)
                 }
             }
+    }
+}
+
+/// How much of a clip was watched, along the foot of its picture. The words with it say the same.
+struct WatchedBar: View {
+    let percent: Double
+
+    var body: some View {
+        GeometryReader { area in
+            Theme.action.frame(width: area.size.width * min(max(percent / 100, 0), 1))
+        }
+        .frame(height: 4)
+        .background(.black.opacity(0.6))
+        .accessibilityHidden(true)
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -92,9 +93,16 @@ suspend fun ApiClient.followCreator(id: String, follows: Boolean) {
 
 /** A creator's channel: who they are, whether they're live, and their clips. */
 @Composable
-fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
-    Screen(name, onBack) { modifier ->
-        val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
+fun CreatorScreen(
+    id: String,
+    name: String,
+    api: ApiClient,
+    onBack: () -> Unit,
+    onOpen: (Clip) -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
+    Screen(profile.value?.displayName ?: name, onBack, actions) { modifier ->
         // A creator whose status can't be read is shown as not live.
         val live = viewModel(key = "live") { LoadedModel { api.liveStatus(id) } }
         var sort by rememberSaveable { mutableStateOf(CreatorSort.Recent) }
@@ -105,7 +113,7 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
             }
             key(clips) {
                 ClipList(
-                    clips, ListCopy("clips", "No clips yet", "$name has no public clips right now."), onOpen = onOpen,
+                    clips, ListCopy("clips", "No clips yet", "${creator.displayName} has no public clips right now."), onOpen = onOpen,
                     header = {
                         CreatorHeader(creator, live.value, sort, { sort = it }) { follows ->
                             profile.value = profile.value?.following(follows)
@@ -115,6 +123,7 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
             }
         }
     }
+}
 
 @Composable
 private fun CreatorHeader(
@@ -164,3 +173,19 @@ private fun LiveRow(live: LiveStatus, channel: String?) {
         if (playing.isNotEmpty()) Text(playing, color = Theme.textSecondary, style = Theme.body)
     }
 }
+
+/** The clips that one person made. */
+@Composable
+fun ClippedByScreen(collection: ClipCollection, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
+    Screen(collection.title, onBack) { modifier ->
+        ClipList(
+            viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } },
+            ListCopy("clips", "No clips here", "No clips from this creator yet."), modifier, onOpen,
+            header = {
+                Text(
+                    "Clips made by ${collection.title}", Modifier.padding(16.dp).semantics { heading() },
+                    Theme.textPrimary, style = Theme.title,
+                )
+            },
+        )
+    }

@@ -4,34 +4,6 @@ import Testing
 
 extension StubbedTests {
 @MainActor struct CommunityTests {
-    private let me = #"{"id": "00000000-0000-4000-8000-000000000009", "username": "viewer", "display_name": "Viewer", "role": "user"}"#
-    private let tokens = TokenResponse(accessToken: "a", refreshToken: "r", expiresIn: 900)
-
-    @Test func offersSetupOnceToSomeoneNew() async throws {
-        let new = #"{"onboarding_completed": false}"#
-        let api = client([.init(status: 200, body: me), .init(status: 200, body: new), .init(status: 200, body: me)])
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let session = Session(api: api, defaults: defaults)
-        session.prompt = .init(purpose: nil, action: nil)
-        try await session.signIn(with: tokens)
-        #expect(session.offersOnboarding)
-
-        session.offersOnboarding = false
-        session.prompt = .init(purpose: nil, action: nil)
-        try await session.signIn(with: tokens)
-        #expect(!session.offersOnboarding)
-        #expect(StubURLProtocol.requests.map(\.route) == ["GET auth/me", "GET recommendations/preferences", "GET auth/me"])
-    }
-
-    @Test func followsAndSavesThePicks() async throws {
-        let api = client([.init(status: 200, body: "{}"), .init(status: 200, body: "{}")], signedIn: true)
-        try await api.completeOnboarding(OnboardingPicks(followedCreators: ["71"], preferredTopics: ["esports"]))
-        #expect(StubURLProtocol.requests.map(\.route) == ["POST broadcasters/71/follow", "POST recommendations/onboarding"])
-        let body = try #require(StubURLProtocol.requests.last?.body)
-        #expect(body.contains(#""followed_creators":["71"]"#))
-        #expect(body.contains(#""preferred_topics":["esports"]"#))
-    }
-
     @Test func formatsWhatIsSelected() {
         #expect(MarkdownFormat.bold.apply(to: "a word here", selection: 2..<6) == ("a **word** here", 4..<8))
         #expect(MarkdownFormat.italic.apply(to: "", selection: 0..<0) == ("**", 1..<1))

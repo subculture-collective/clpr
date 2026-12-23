@@ -24,6 +24,8 @@ extension StubbedTests { @Suite @MainActor struct PeopleTests {
         ("/user/friend", "user friend"),
         ("/profile", "user viewer"),
         ("/submissions", "submissions"),
+        ("/playlists/00000000-0000-4000-8000-000000000002", "playlist"),
+        ("https://clpr.tv/clip/00000000-0000-4000-8000-000000000001?from=mail", "clip"),
         ("/docs", "web https://clpr.tv/docs"),
         ("https://example.com/a", "web https://example.com/a"),
         ("//example.com/a", "nowhere"),
@@ -31,13 +33,32 @@ extension StubbedTests { @Suite @MainActor struct PeopleTests {
     ])
     func opensWhatANotificationIsAbout(link: String, expected: String) {
         let found = switch item(link).destination(ownUsername: "viewer") {
-        case .clip: "clip"
-        case .user(let name): "user \(name)"
-        case .submissions: "submissions"
+        case .screen(.clip): "clip"
+        case .screen(.playlist): "playlist"
+        case .screen(.user(let name)): "user \(name)"
+        case .screen(.submissions): "submissions"
+        case .screen: "another screen"
         case .web(let url): "web \(url.absoluteString)"
         case nil: "nowhere"
         }
         #expect(found == expected)
+    }
+
+    @Test(arguments: [
+        ("https://clpr.tv/broadcaster/12345", AppLink.creator("12345")),
+        ("https://clpr.tv/topics/funny-fails", .topic("funny-fails")),
+        ("https://clpr.tv/category/funny-fails", .topic("funny-fails")),
+        ("https://clpr.tv/tag/game%2Ffps-games", .tag("game/fps-games")),
+        ("https://clpr.tv/tags/game/fps-games", .tag("game/fps-games")),
+        ("https://clpr.tv/countdowns/2026-12-22/daily?x=1", .countdown(day: "2026-12-22", series: "daily")),
+        ("https://clpr.tv/", nil),
+        ("https://clpr.tv/clip/not-a-clip", nil),
+        ("https://clpr.tv/broadcaster/me/stats", nil),
+        ("https://clpr.tv.example.com/user/friend", nil),
+        ("http://clpr.tv/user/friend", nil),
+    ])
+    func opensThePagesOfTheWebsiteThatTheAppHas(address: String, expected: AppLink?) throws {
+        #expect(AppLink(try #require(URL(string: address))) == expected)
     }
 
     @Test func linksOnlyWebAddressesFromAProfile() {

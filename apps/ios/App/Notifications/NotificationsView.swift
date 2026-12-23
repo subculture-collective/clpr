@@ -5,7 +5,7 @@ struct NotificationsView: View {
     @Environment(\.openURL) private var openURL
     @State private var filter = InboxFilter.all
     @State private var list: PagedListModel<InboxItem, Int>
-    @State private var opened: InboxDestination?
+    @State private var opened: AppLink?
     @State private var deleting: InboxItem?
 
     init(api: APIClient) {
@@ -33,15 +33,7 @@ struct NotificationsView: View {
                 Label("Preferences", systemImage: "gearshape")
             }
         }
-        .navigationDestination(item: $opened) { destination in
-            switch destination {
-            case .clip(let id): ClipDetailView(id: id, clip: nil, api: session.api)
-            case .user(let username): ProfileView(username: username)
-            case .submissions: SubmissionsView(api: session.api)
-            // Pages of the website open in the browser.
-            case .web: EmptyView()
-            }
-        }
+        .navigationDestination(item: $opened) { AppLinkView(link: $0, api: session.api) }
         .alert("Delete this notification?", isPresented: isDeleting, presenting: deleting) { item in
             Button("Delete", role: .destructive) { delete(item) }
             Button("Cancel", role: .cancel) {}
@@ -134,7 +126,8 @@ struct NotificationsView: View {
         markRead(item)
         switch item.destination(ownUsername: session.account?.username ?? "") {
         case .web(let url): openURL(url)
-        case let destination: opened = destination
+        case .screen(let link): opened = link
+        case nil: break
         }
     }
 

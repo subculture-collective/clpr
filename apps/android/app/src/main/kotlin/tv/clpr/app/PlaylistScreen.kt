@@ -289,7 +289,7 @@ private fun Badge(text: String) = Text(
 
 private fun facts(playlist: PlaylistDetail): String {
     val clips = playlist.clips.orEmpty()
-    val length = clips.sumOf { it.duration ?: 0.0 }.roundToInt().seconds
+    val length = clips.sumOf { it.length ?: 0.0 }.roundToInt().seconds
     return listOfNotNull(
         count(clips.size, "clip"),
         // "1h 5m" or "4m 30s"

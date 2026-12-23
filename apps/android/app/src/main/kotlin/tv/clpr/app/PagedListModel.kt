@@ -110,12 +110,15 @@ class ChoiceListModel<Choice, Item, Cursor : Any>(
 /** The page was removed or never existed, so trying again won't help. */
 val ApiError.isMissing get() = this is ApiError.Server && status == 404
 
+private val ApiError.isForbidden get() = this is ApiError.Server && status == 403
+
 /** [items] is lowercase and plural. */
 fun ApiError.title(items: String) = when {
     isMissing -> "Page unavailable"
     this is ApiError.Offline -> "You're offline"
     this is ApiError.SignedOut -> "You're signed out"
     this is ApiError.RateLimited -> "Too many requests"
+    isForbidden -> "Not allowed"
     else -> "${items.replaceFirstChar(Char::uppercase)} are unavailable"
 }
 
@@ -125,5 +128,8 @@ val ApiError.advice
         this is ApiError.Offline -> "Check your connection and try again."
         this is ApiError.SignedOut -> "Sign in from the You tab and try again."
         this is ApiError.RateLimited && retryAfter != null -> "Try again in $retryAfter seconds."
+        this is ApiError.Server && code == "MFA_REQUIRED" ->
+            "Turn on two-factor sign-in on clpr.tv, then try again."
+        isForbidden -> "This account can't do that."
         else -> "Try again in a moment."
     }

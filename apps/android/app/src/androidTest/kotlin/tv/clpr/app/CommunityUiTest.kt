@@ -14,63 +14,6 @@ private const val CLIP = "00000000-0000-4000-8000-000000000001"
 private const val PLAYLIST = "00000000-0000-4000-8000-000000000002"
 
 class CommunityUiTest : UiTest() {
-    @Test
-    fun offersSetupToSomeoneNew() {
-        val api = launch(
-            listOf(
-                Stub(null, 200, feed()),
-                Stub("POST auth/test-login", 200, fixture("auth-session")),
-                Stub("GET auth/me", 200, VIEWER_JSON),
-                Stub("GET recommendations/preferences", 200, """{"onboarding_completed": false}"""),
-                Stub(
-                    "GET broadcasters/discover", 200,
-                    """{"data": {"trending": [{"broadcaster_id": "71", "broadcaster_name": "Pilot", "total_clips": 3,
-                    "latest_clip_thumbnail": null, "twitch_category_name": "Just Chatting"}],
-                    "rising": [], "new": []}}""",
-                ),
-                Stub(
-                    "GET categories", 200,
-                    """{"categories": [{"id": "$CLIP", "name": "Esports", "slug": "esports",
-                    "description": "Matches and finals."}]}""",
-                ),
-                Stub(
-                    "GET tags", 200,
-                    """{"tags": [{"id": "$CLIP", "name": "Funny", "slug": "funny", "lane": null,
-                    "display_name": "Funny"}]}""",
-                ),
-                Stub("POST broadcasters/71/follow", 200, "{}"),
-                Stub("POST recommendations/onboarding", 200, "{}"),
-            ),
-        )
-        openTab("You")
-        tap(hasText("Sign in with Twitch"))
-        rule.onNode(hasText("Use a test account")).performScrollTo().performClick()
-        tap(hasText("Pilot"))
-        waitFor(hasText("1 selected"))
-        checkAccessibility()
-        shot("setup-creators")
-
-        tap(hasText("Continue"))
-        tap(hasText("Esports"))
-        checkAccessibility()
-        shot("setup-topics")
-
-        tap(hasText("Continue"))
-        tap(hasText("Funny"))
-        waitFor(hasText("3 selected"))
-        checkAccessibility()
-        shot("setup-tags")
-
-        tap(hasText("Build my feed"))
-        rule.waitUntil(10_000) { api.sent.any { it.startsWith("POST recommendations/onboarding") } }
-        assertTrue(api.sent.contains("POST broadcasters/71/follow"))
-        assertTrue(
-            api.sent.contains(
-                """POST recommendations/onboarding {"followed_creators":["71"],"preferred_topics":["esports"],"preferred_tags":["$CLIP"]}""",
-            ),
-        )
-    }
-
     /** Sends the queue to a playlist, looks at a playlist someone else shares, then plays the queue on a loop. */
     @Test
     fun savesPlaysAndSharesTheQueue() {

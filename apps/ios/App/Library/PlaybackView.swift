@@ -25,7 +25,7 @@ struct Playback: Hashable {
 }
 
 /// Plays clips in order. Twitch's player can't say when a clip ends, so the next one starts once
-/// the clip's length and a few seconds to load it have passed.
+/// the clip's length and a few seconds to load it have passed. An uploaded clip does say.
 struct PlaybackView: View {
     private struct Countdown: Equatable {
         let index: Int
@@ -55,8 +55,8 @@ struct PlaybackView: View {
 
     var body: some View {
         let clip = entries[index].clip
-        let countdown = Countdown(index: index, isRunning: showsPlayer && !isPaused)
-        ClipStage(clip: clip, isPlaying: $isPlaying, onPlayerChange: { showsPlayer = $0 }) {
+        let countdown = Countdown(index: index, isRunning: showsPlayer && !isPaused && !clip.saysWhenItEnds)
+        ClipStage(clip: clip, isPlaying: $isPlaying, onPlayerChange: { showsPlayer = $0 }, onEnd: finish) {
             if entries.count > 1 {
                 previousButton
                 nextButton
@@ -97,7 +97,7 @@ struct PlaybackView: View {
         play(next)
     }
 
-    private static func length(of clip: Clip) -> Int { Int((clip.duration ?? 30).rounded(.up)) + 3 }
+    private static func length(of clip: Clip) -> Int { Int((clip.length ?? 30).rounded(.up)) + 3 }
 
     private func count(_ countdown: Countdown) async {
         guard countdown.isRunning else { return }
@@ -105,7 +105,11 @@ struct PlaybackView: View {
             guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             secondsLeft -= 1
         }
-        if hasNext { playNext() } else { markPlayed() }
+        finish()
+    }
+
+    private func finish() {
+        if hasNext, !isPaused { playNext() } else { markPlayed() }
     }
 
     private func play(_ next: Int) {
@@ -202,6 +206,7 @@ struct PlaybackView: View {
     private func status(isRunning: Bool) -> String {
         if !hasNext { return "Last clip" }
         if isPaused { return "Autoplay is off" }
+        if entries[index].clip.saysWhenItEnds { return "Autoplay is on" }
         return isRunning ? "Next clip in \(secondsLeft) s" : "Autoplay is on"
     }
 }

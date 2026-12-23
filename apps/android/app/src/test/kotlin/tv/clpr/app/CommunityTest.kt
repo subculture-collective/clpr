@@ -2,25 +2,11 @@ package tv.clpr.app
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CommunityTest {
-    @Test
-    fun marksOnlyAPlainSignInAsSomeoneWhoMayBeNew() = runBlocking {
-        val session = Session(StubApi(200 to VIEWER_JSON).client, CoroutineScope(Dispatchers.Unconfined))
-        session.prompt = Session.Prompt("save this clip")
-        session.signIn(Tokens("a", "r", 900))
-        assertNull(session.newcomer)
-        session.prompt = Session.Prompt()
-        session.signIn(Tokens("a", "r", 900))
-        assertEquals(viewer.id, session.newcomer)
-    }
-
     @Test
     fun formatsWhatIsSelected() {
         fun apply(format: MarkdownFormat, text: String, start: Int, end: Int = start) =

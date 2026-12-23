@@ -149,7 +149,7 @@ private fun Session.save(clip: Clip, isSaved: Boolean, update: ((Clip) -> Clip) 
  */
 suspend fun Session.recordWatching(clip: Clip) {
     if (!isSignedIn) return
-    val length = max(1, (clip.duration ?: 30.0).toInt())
+    val length = max(1, (clip.length ?: 30.0).toInt())
     val start = TimeSource.Monotonic.markNow()
     try {
         delay(length.seconds)

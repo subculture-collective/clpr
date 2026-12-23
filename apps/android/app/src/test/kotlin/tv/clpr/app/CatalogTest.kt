@@ -10,12 +10,13 @@ class CatalogTest {
     @Test
     fun readsEachCollectionFromItsOwnRoute() = runBlocking {
         val clips = fixture("clips-populated")
-        val api = StubApi(200 to clips, 200 to clips, 200 to fixture("topic-clips"))
+        val api = StubApi(200 to clips, 200 to clips, 200 to fixture("topic-clips"), 200 to clips)
         for (kind in ClipCollection.Kind.entries) {
             val collection = ClipCollection(kind, "some-id", "Title")
             assertEquals(kind.name, "Native contract fixture", api.client.clips(collection, 2).items.single().title)
         }
-        val (creator, category, topic) = api.requests
+        val (creator, category, topic, clippedBy) = api.requests
+        assertEquals("/api/v1/creators/some-id/clips", clippedBy.encodedPath)
         assertEquals("some-id", creator.queryParameter("broadcaster_id"))
         assertEquals("new", creator.queryParameter("sort"))
         assertEquals("some-id", category.queryParameter("twitch_category_id"))

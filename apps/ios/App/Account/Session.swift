@@ -30,15 +30,17 @@ final class Session {
     var notice: Notice?
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
-    /// Set when someone new has just signed in.
-    var offersOnboarding = false
-    private let defaults: UserDefaults
+    /// A page of clpr.tv that someone tapped a link to.
+    var link: AppLink?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Set after a first sign-in by someone who hasn't chosen what they want to see.
+    var offersInterests = false
+    /// Counts the decisions made on the moderation screens, so their lists load again.
+    var moderationVersion = 0
 
-    init(api: APIClient, defaults: UserDefaults = .standard) {
+    init(api: APIClient) {
         self.api = api
-        self.defaults = defaults
         account = api.credentials.savedAccount
     }
 
@@ -84,22 +86,9 @@ final class Session {
             _ = await api.credentials.end()
             throw error
         }
-        // Someone who signed in to do something gets on with that.
-        let isPlain = prompt != nil && prompt?.purpose == nil
         let action = prompt?.action
         prompt = nil
         await action?()
-        if isPlain { await offerOnboarding() }
-    }
-
-    /// Once on this device for each account, whether they finish it or skip it.
-    private func offerOnboarding() async {
-        guard let id = account?.id else { return }
-        let key = "onboardingOffered"
-        let offered = defaults.stringArray(forKey: key) ?? []
-        guard !offered.contains(id.uuidString), (try? await api.needsOnboarding()) == true, account?.id == id else { return }
-        defaults.set(offered + [id.uuidString], forKey: key)
-        offersOnboarding = true
     }
 
     func signOut() async {
@@ -107,6 +96,19 @@ final class Session {
         forget()
         // If this fails, the session still ends by itself when its token expires.
         if let token { try? await api.signOut(refreshToken: token) }
+    }
+
+    func signOutEverywhere() async throws {
+        try await api.send(.post, "auth/logout-all")
+        _ = await api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
+    }
+
+    /// A screen that can't be loaded isn't worth interrupting anyone for.
+    func offerInterests() async {
+        guard let found = try? await api.interests(), !found.onboardingCompleted, isSignedIn else { return }
+        offersInterests = true
     }
 
     func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
@@ -127,8 +129,8 @@ final class Session {
         account = nil
         unread = 0
         prompt = nil
+        offersInterests = false
         clipToAdd = nil
-        offersOnboarding = false
         generation += 1
     }
 }

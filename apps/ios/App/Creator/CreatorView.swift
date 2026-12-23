@@ -1,10 +1,35 @@
 import SwiftUI
 
+/// The clips that one person made.
+struct ClippedByView: View {
+    let id: String
+    let name: String
+    let api: APIClient
+
+    var body: some View {
+        ClipList(
+            emptyTitle: "No clips here", emptyAdvice: "No clips from this creator yet.",
+            header: AnyView(
+                Text("Clips made by \(name)")
+                    .font(Theme.title)
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            ),
+            fetch: { [api, id] in try await api.clips(in: .clippedBy(id: id), page: $0) }
+        )
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// A creator's channel: who they are, whether they're live, and their clips.
 struct CreatorView: View {
     let id: String
     let name: String
     let api: APIClient
+    @Environment(Session.self) private var session
     @State private var profile: CreatorProfile?
     @State private var live: LiveStatus?
     @State private var sort = CreatorSort.recent
@@ -24,6 +49,11 @@ struct CreatorView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if session.account?.manages(id) == true {
+                NavigationLink("Manage", value: CreatorRoute.dashboard(creatorID: id))
+            }
+        }
         // A creator whose status can't be read is shown as not live.
         .task { live = try? await api.liveStatus(ofCreator: id) }
     }

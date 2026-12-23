@@ -32,11 +32,13 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     /** A clip to choose a playlist for. The app then shows the playlists. */
     var clipToAdd by mutableStateOf<Clip?>(null)
 
-    /** The account that just signed in for its own sake, who may be offered setup. */
-    var newcomer by mutableStateOf<String?>(null)
+    /** Counts moderation decisions, so their lists know when to load again. */
+    var moderationVersion by mutableIntStateOf(0)
 
     /** Counts the changes to each part of the library, so its screens know when to load again. */
     private val changes = mutableStateMapOf<LibraryPart, Int>()
+    /** Set after a sign-in by someone who hasn't said what they want to see. */
+    var offersInterests by mutableStateOf(false)
     val isSignedIn get() = account != null
 
     init {
@@ -104,12 +106,28 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
             api.credentials.end()
             throw error
         }
-        // Someone who signed in to do something gets on with that.
-        val isPlain = prompt != null && prompt?.purpose == null
         val action = prompt?.action
         prompt = null
         action?.invoke()
-        if (isPlain) newcomer = account?.id
+    }
+
+    /** A first sign-in gets one chance to choose; failing to ask is no loss. */
+    fun offerInterests() {
+        scope.launch {
+            try {
+                val found = api.interests()
+                if (isSignedIn && !found.onboardingCompleted) offersInterests = true
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    /** Ends every session of this account, on every device. */
+    suspend fun signOutEverywhere() {
+        api.text(Method.POST, "auth/logout-all")
+        api.credentials.end()
+        forget()
+        show("Signed out everywhere.")
     }
 
     fun signOut() {
@@ -153,8 +171,8 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     private fun forget() {
         account = null
         prompt = null
+        offersInterests = false
         clipToAdd = null
-        newcomer = null
         unread = 0
         generation++
     }

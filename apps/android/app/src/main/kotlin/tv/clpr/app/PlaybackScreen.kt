@@ -33,18 +33,44 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
-/** Plays the clips of [playlistId], or of the queue without one, from [start]. */
+/**
+ * Plays the clips of [playlistId] or of the countdown "day/series", or of the queue without
+ * either, from [start].
+ */
 @Serializable
-data class PlaybackRoute(val title: String, val playlistId: String?, val start: Int)
+data class PlaybackRoute(val title: String, val playlistId: String?, val start: Int, val countdown: String? = null)
 
 data class PlaybackEntry(val clip: Clip, val queueItem: String? = null)
 
-private suspend fun ApiClient.entries(route: PlaybackRoute): List<PlaybackEntry> =
-    if (route.playlistId == null) queue().map { PlaybackEntry(it.clip, it.id) }
-    else playlist(route.playlistId).clips.orEmpty().map { PlaybackEntry(it) }
+private suspend fun ApiClient.entries(route: PlaybackRoute): List<PlaybackEntry> = when {
+    route.countdown != null ->
+        countdownClips(route.countdown.substringBefore('/'), route.countdown.substringAfter('/')).map { PlaybackEntry(it) }
+    route.playlistId != null -> playlist(route.playlistId).clips.orEmpty().map { PlaybackEntry(it) }
+    else -> queue().map { PlaybackEntry(it.clip, it.id) }
+}
+
+/**
+ * The countdown's clips in the order they're counted down. A countdown names them without
+ * enough to play one, so each is asked for. Removed ones are left out.
+ */
+suspend fun ApiClient.countdownClips(day: String, series: String): List<Clip> = coroutineScope {
+    countdown(day, series).clips.sortedByDescending(CountdownClip::position).map { entry ->
+        async {
+            try {
+                clip(entry.clipId)
+            } catch (error: ApiError) {
+                if (!error.isMissing) throw error
+                null
+            }
+        }
+    }.awaitAll().filterNotNull()
+}
 
 /** [lineup] is what the list had. Without it, as after Android ended the app, the clips load again. */
 @Composable
@@ -63,7 +89,7 @@ fun PlaybackScreen(route: PlaybackRoute, lineup: () -> List<PlaybackEntry>?, nav
 
 /**
  * Clips to play in order. Twitch's player can't say when a clip ends, so the next one starts once
- * the clip's length and a few seconds to load it have passed.
+ * the clip's length and a few seconds to load it have passed. An uploaded clip does say.
  */
 class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val session: Session) : ViewModel() {
     var entries by mutableStateOf(initial)
@@ -82,7 +108,7 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
 
     /** Shuffle and loop keep going after the last clip. */
     val hasNext get() = entries.size > 1 && (isShuffled || loops || index + 1 < entries.size)
-    val isCounting get() = showsPlayer && !isPaused
+    val isCounting get() = showsPlayer && !isPaused && clip.player == Clip.Player.Twitch
 
     /** Changes the clip at [place], wherever playback is by then. */
     fun update(place: Int, change: (Clip) -> Clip) {
@@ -114,8 +140,10 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
             delay(1.seconds)
             secondsLeft -= 1
         }
-        if (hasNext) playNext() else markPlayed()
+        finish()
     }
+
+    fun finish() = if (hasNext && !isPaused) playNext() else markPlayed()
 
     private fun markPlayed() {
         val item = entries[index].queueItem ?: return
@@ -128,7 +156,7 @@ class PlaybackModel(initial: List<PlaybackEntry>, start: Int, private val sessio
     }
 
     private companion object {
-        fun length(clip: Clip) = ceil(clip.duration ?: 30.0).toInt() + 3
+        fun length(clip: Clip) = ceil(clip.length ?: 30.0).toInt() + 3
     }
 }
 
@@ -153,6 +181,7 @@ private fun Player(title: String, model: PlaybackModel, nav: Navigator) {
         ClipStage(
             clip, isLandscape, model.isPlaying, model::changePlaying, nav::back,
             onPlayerChange = { model.showsPlayer = it },
+            onEnd = model::finish,
             rail = {
                 if (model.entries.size > 1) Controls(model)
                 if (model.isCounting && model.hasNext) {

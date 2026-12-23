@@ -21,6 +21,9 @@ import androidx.navigation.toRoute
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The parts of the library, whose screens load again after a change. */
 @Keep
@@ -121,8 +124,9 @@ fun HistoryScreen(nav: Navigator) {
             ) { _, entry ->
                 val clip = entry.clip ?: return@PagedList
                 LinkRow(
-                    clip.title, "${clip.broadcasterName} · ${entry.progress}", image = clip.picture,
-                    menu = { ClipMenu(clip, it) },
+                    clip.title, entry.detail, image = clip.picture, menu = { ClipMenu(clip, it) },
+                    watched = if (entry.completed) 100.0 else entry.progressPercent,
+                    prompt = "Resume".takeUnless { entry.completed },
                 ) { nav.openClip(clip) }
             }
         }
@@ -143,8 +147,25 @@ fun HistoryScreen(nav: Navigator) {
 @Serializable
 class WatchedClip(
     val id: String, val clip: Clip?, val progressPercent: Double, val completed: Boolean, val watchedAt: Instant,
+    val progressSeconds: Int = 0, val durationSeconds: Int = 0,
 ) {
-    val progress get() = if (completed) "Finished" else "${progressPercent.toInt()} percent watched"
+    val progress: String
+        get() {
+            if (completed) return "Finished"
+            val percent = "${progressPercent.toInt()} percent watched"
+            if (durationSeconds <= 0) return percent
+            fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
+            return "${clock(progressSeconds)} of ${clock(durationSeconds)} · $percent"
+        }
+
+    /** Who and what it showed, how far the person got and when. */
+    val detail: String
+        get() = listOf(
+            listOfNotNull(clip?.broadcasterName, clip?.gameName).joinToString(" · "),
+            progress,
+            "Watched " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+                .format(java.time.Instant.ofEpochMilli(watchedAt.toEpochMilliseconds())),
+        ).joinToString("\n")
 
     /** "Today", "Yesterday" or a date. */
     val day: String

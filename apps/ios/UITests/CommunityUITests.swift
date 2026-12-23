@@ -9,49 +9,6 @@ final class CommunityUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testOffersSetupToSomeoneNew() throws {
-        let app = try launch([
-            Stub(feed()),
-            Stub("POST auth/test-login", 200, #"{"access_token": "a", "refresh_token": "r", "expires_in": 900}"#),
-            Stub("GET auth/me", 200, Accounts.viewer),
-            Stub("GET recommendations/preferences", 200, #"{"onboarding_completed": false}"#),
-            Stub("GET broadcasters/discover", 200, """
-            {"data": {"trending": [{"broadcaster_id": "71", "broadcaster_name": "Pilot", "total_clips": 3,
-             "latest_clip_thumbnail": null, "twitch_category_name": "Just Chatting"}], "rising": [], "new": []}}
-            """),
-            Stub("GET categories", 200, """
-            {"categories": [{"id": "\(clip)", "name": "Esports", "slug": "esports", "description": "Matches and finals."}]}
-            """),
-            Stub("GET tags", 200, """
-            {"tags": [{"id": "\(clip)", "name": "Funny", "slug": "funny", "lane": null, "display_name": "Funny"}]}
-            """),
-            Stub("POST broadcasters/71/follow", 200, "{}"),
-            Stub("POST recommendations/onboarding", 200, "{}"),
-        ])
-        tap(app.tabBars.buttons["You"])
-        tap(app.buttons["Sign in with Twitch"])
-        tap(app.buttons["Use a test account"])
-        XCTAssertTrue(app.item("Pilot").waitForExistence(timeout: 20))
-        app.item("Pilot").tap()
-        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
-        capture("setup creators")
-        try audit(app)
-
-        app.buttons["Continue"].tap()
-        tap(app.item("Esports"))
-        capture("setup topics")
-        try audit(app)
-
-        app.buttons["Continue"].tap()
-        tap(app.item("Funny"))
-        XCTAssertTrue(app.staticTexts["3 selected"].waitForExistence(timeout: 5))
-        capture("setup tags")
-        try audit(app)
-
-        app.buttons["Build my feed"].tap()
-        XCTAssertTrue(app.buttons["Build my feed"].waitForNonExistence(timeout: 10))
-    }
-
     /// Sends the queue to a playlist, looks at a playlist someone else shares, then plays the queue on a loop.
     func testSavesPlaysAndSharesTheQueue() throws {
         let playlist = "00000000-0000-4000-8000-000000000002"
@@ -162,21 +119,21 @@ final class CommunityUITests: XCTestCase {
         tap(app.tabBars.buttons["Clips"])
         tap(app.item("Number 1, Native contract fixture"))
         tap(app.buttons["Comments"])
-        XCTAssertTrue(app.item("Friend").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.item("Friend").waitForExistence(timeout: 20), "No comment")
         XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "1,234 uppies")).firstMatch.exists)
+            .matching(NSPredicate(format: "label CONTAINS %@", "1,234 uppies")).firstMatch.waitForExistence(timeout: 5), "No uppies beside the name")
         let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
         tap(field)
         app.typeText("Nice one")
         tap(app.buttons["Quote"])
         tap(app.buttons["Preview"])
-        XCTAssertTrue(app.buttons["Hide preview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Hide preview"].waitForExistence(timeout: 5), "No preview")
         capture("formatting and preview")
         try audit(app)
         app.navigationBars.buttons.firstMatch.tap()
         tap(app.buttons["Comments"])
         XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "value == %@", "> Nice one")).firstMatch.waitForExistence(timeout: 10))
+            .matching(NSPredicate(format: "value == %@", "> Nice one")).firstMatch.waitForExistence(timeout: 10), "The draft is gone")
         app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
 

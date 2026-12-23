@@ -18,6 +18,7 @@ data class Account(
     val role: String,
     val accountType: String?,
     val email: String?,
+    val twitchId: String? = null,
 )
 
 /** The tokens that sign-in and refresh return. A refresh leaves out [expiresIn], which is in seconds. */

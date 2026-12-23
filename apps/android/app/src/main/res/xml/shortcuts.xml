@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown when the app's icon is held. Links.kt turns each address into a screen. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://clpr.tv/search"
+            android:targetClass="tv.clpr.app.MainActivity"
+            android:targetPackage="tv.clpr.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_bookmark"
+        android:shortcutId="favorites"
+        android:shortcutShortLabel="@string/saved_clips">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://clpr.tv/favorites"
+            android:targetClass="tv.clpr.app.MainActivity"
+            android:targetPackage="tv.clpr.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_add"
+        android:shortcutId="submit"
+        android:shortcutShortLabel="@string/submit_a_clip">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://clpr.tv/submit"
+            android:targetClass="tv.clpr.app.MainActivity"
+            android:targetPackage="tv.clpr.app" />
+    </shortcut>
+</shortcuts>

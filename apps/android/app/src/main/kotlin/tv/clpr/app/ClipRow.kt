@@ -1,6 +1,9 @@
 package tv.clpr.app
 
 import android.icu.text.CompactDecimalFormat
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,8 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +68,14 @@ fun ClipThumbnail(clip: Clip, modifier: Modifier = Modifier) {
     }
 }
 
+/** How much of a clip was watched, along the foot of its picture. The words with it say the same. */
+@Composable
+fun WatchedBar(percent: Double, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.6f))) {
+        Box(Modifier.fillMaxWidth((percent / 100).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Theme.action))
+    }
+}
+
 /** "1.2K" */
 fun compact(number: Int): String =
     CompactDecimalFormat.getInstance(Locale.getDefault(), CompactDecimalFormat.CompactStyle.SHORT).format(number)
@@ -71,7 +84,7 @@ fun compact(number: Int): String =
 private fun counted(number: Int, noun: String) = "${compact(number)} $noun${if (number == 1) "" else "s"}"
 
 /** "0:32" */
-val Clip.lengthText get() = duration?.roundToInt()?.let { "%d:%02d".format(it / 60, it % 60) }
+val Clip.lengthText get() = length?.roundToInt()?.let { "%d:%02d".format(it / 60, it % 60) }
 
 /** Channel and length, for a small row. */
 val Clip.byline get() = listOfNotNull(broadcasterName, lengthText).joinToString(" · ")
@@ -93,13 +106,20 @@ val Clip.statsText get() = (counts + ageText).joinToString(" · ")
 val Clip.ageText: String
     get() = DateUtils.getRelativeTimeSpanString(createdAt.toEpochMilliseconds()).toString()
 
+/** "1 minute, 30 seconds" */
+private fun spokenLength(seconds: Int): String {
+    val parts = listOf(Measure(seconds / 60, MeasureUnit.MINUTE), Measure(seconds % 60, MeasureUnit.SECOND))
+        .filter { it.number != 0 }
+    return MeasureFormat.getInstance(Locale.getDefault(), MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
+}
+
 private fun Clip.spokenLabel(rank: Int?) = listOfNotNull(
     rank?.let { "Number $it" },
     title,
     broadcasterName,
     gameName,
     "Mature content".takeIf { isNsfw },
-    duration?.let { "${it.roundToInt()} seconds" },
+    length?.let { spokenLength(it.roundToInt()) },
     *counts.toTypedArray(),
     excerpt?.let { "Transcript: $it" },
 ).joinToString(", ")

@@ -127,7 +127,7 @@ struct PlaylistView: View {
             if let description = value.description?.nonEmpty {
                 Text(description).foregroundStyle(Theme.textSecondary)
             }
-            HStack(spacing: 8) {
+            Wrapping(spacing: 8) {
                 badge(value.visibility.title)
                 if value.scriptId != nil { badge("Auto-updated") }
             }
@@ -169,7 +169,7 @@ struct PlaylistView: View {
     }
 
     private func facts(_ playlist: PlaylistDetail, _ clips: [Clip]) -> String {
-        let seconds = clips.compactMap(\.duration).reduce(0, +)
+        let seconds = clips.compactMap(\.length).reduce(0, +)
         return [
             clips.count.counted("clip"),
             seconds < 1 ? nil : Duration.seconds(seconds)
