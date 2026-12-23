@@ -144,8 +144,11 @@ struct TopicAdminView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .padding(16)
             ),
-            fetch: { [api, topic] (page: Int?) in
-                try await api.clips(in: .topic(slug: topic.slug), page: page ?? 1)
+            fetch: { [api, topic, chosen = $chosen] (page: Int?) in
+                let found = try await api.clips(in: .topic(slug: topic.slug), page: page ?? 1)
+                // A clip may leave the topic while it is chosen.
+                if page == nil { await MainActor.run { chosen.wrappedValue.formIntersection(found.items.map(\.id)) } }
+                return found
             }
         ) { _, clip in
             Toggle(isOn: Binding { chosen.contains(clip.id) } set: { isOn in

@@ -57,6 +57,41 @@ final class SubmitUITests: XCTestCase {
         try audit(app)
     }
 
+    /// A second clip shared from another app asks before it replaces what was typed about the first.
+    func testAsksBeforeASharedClipReplacesTheDraft() throws {
+        let app = try launch(
+            [Stub(feed()), Stub("GET auth/me", 200, Accounts.viewer)], account: Accounts.viewer
+        )
+        XCTAssertTrue(app.tabBars.buttons["Clips"].waitForExistence(timeout: 20))
+        let link = app.textFields["Clip link"]
+        func share(_ address: String) {
+            app.open(URL(string: "tv.clpr.app://share?text=\(address)")!)
+        }
+        func waitForLink(_ address: String) {
+            let shown = expectation(for: NSPredicate(format: "value == %@", address), evaluatedWith: link)
+            wait(for: [shown], timeout: 20)
+        }
+        share("https://youtu.be/first")
+        waitForLink("https://youtu.be/first")
+        let title = app.textFields["Title"]
+        tap(title)
+        title.typeText("My own title\n")
+
+        let question = app.alerts["Start over with the shared clip?"]
+        share("https://youtu.be/second")
+        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        capture("start over")
+        question.buttons["Cancel"].tap()
+        waitForLink("https://youtu.be/first")
+        XCTAssertEqual(title.value as? String, "My own title")
+
+        share("https://youtu.be/second")
+        XCTAssertTrue(question.waitForExistence(timeout: 20))
+        question.buttons["Start over"].tap()
+        waitForLink("https://youtu.be/second")
+        XCTAssertNotEqual(title.value as? String, "My own title")
+    }
+
     func testKeepsTheDraftAndSaysWhyItWasRefused() throws {
         let stubs = try [
             Stub(feed()),

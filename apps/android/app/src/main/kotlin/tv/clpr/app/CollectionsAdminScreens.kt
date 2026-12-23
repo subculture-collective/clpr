@@ -155,13 +155,14 @@ fun CollectionAdminScreen(route: CollectionAdminRoute, nav: Navigator) {
                 if (found.clips.isNotEmpty()) MenuItem("Reorder or remove clips") { close(); isEditing = true }
                 MenuItem("Delete collection") {
                     close()
+                    val leave = nav.closer()
                     confirmation = Confirmation(
                         "Delete ${found.list.name}?",
                         "The collection goes away for everyone. Its clips stay on clpr. You can't undo this.",
                         "Delete", "Couldn't delete the collection.",
                     ) {
                         api.text(Method.DELETE, "admin/discovery-lists/$id")
-                        nav.back()
+                        leave()
                         session.show("Collection deleted.")
                     }
                 }

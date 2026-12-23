@@ -32,6 +32,19 @@ extension StubbedTests { @Suite @MainActor struct ModerationTests {
         #expect(query.contains("action=ban_user") && query.contains("target=\(id.path)") && !query.contains("startDate"))
     }
 
+    /// Other names may contain this one, so the person can be on any page.
+    @Test func findsAPersonOnALaterPage() async throws {
+        func page(_ number: Int, _ id: UUID) -> StubURLProtocol.Response {
+            .init(status: 200, body: #"{"users": [{"id": "\#(id.path)", "username": "al", "display_name": "Al", "role": "user", "karma_points": 0, "is_banned": false, "created_at": "2026-12-01T12:00:00Z"}], "total": 101, "page": \#(number), "per_page": 100}"#)
+        }
+        let found = try await client([page(1, clip), page(2, id)]).person(id, username: "al")
+        #expect(found.id == id)
+        #expect(StubURLProtocol.lastURL?.query()?.contains("page=2") == true)
+        await #expect(throws: APIError.server(status: 404, message: nil)) {
+            try await client([page(2, clip)]).person(id, username: "al")
+        }
+    }
+
     @Test func changesAnAccount() async throws {
         let api = client([.init(status: 200, body: "{}")])
         try await api.suspendComments(of: id, "temporary", hours: 24, reason: "Repeated spam")

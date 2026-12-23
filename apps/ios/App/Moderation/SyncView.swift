@@ -38,6 +38,17 @@ extension APIClient {
     }
 }
 
+extension APIError {
+    /// Whether the answer got lost on the way. The server finishes a sync that nobody waits for.
+    var lostTheAnswer: Bool {
+        switch self {
+        case .offline, .invalidResponse: true
+        case .server(let status, _, _): (502...504).contains(status) || (520...524).contains(status)
+        default: false
+        }
+    }
+}
+
 struct SyncView: View {
     let api: APIClient
     @Environment(Session.self) private var session
@@ -95,8 +106,15 @@ struct SyncView: View {
         session.perform("moderate", failure: "The sync didn't finish.") {
             isSyncing = true
             defer { isSyncing = false }
-            result = try await api.syncClips()
-            version += 1
+            do {
+                result = try await api.syncClips()
+                version += 1
+            } catch let error as APIError where error.lostTheAnswer {
+                session.show(
+                    "Lost touch with the server. The sync may still be running, so check back in a few minutes.",
+                    isProblem: true
+                )
+            }
         }
     }
 }

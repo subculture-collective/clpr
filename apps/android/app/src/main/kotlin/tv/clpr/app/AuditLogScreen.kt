@@ -19,6 +19,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -100,9 +101,12 @@ suspend fun ApiClient.auditLog(
         if (search.isEmpty()) null else "search" to search,
         aboutId?.let { "target" to it },
     )
-    val found = auditJson.decodeFromString<AuditFound>(
-        text(Method.GET, "moderation/audit-logs", query = query.toTypedArray()),
-    )
+    val body = text(Method.GET, "moderation/audit-logs", query = query.toTypedArray())
+    val found = try {
+        auditJson.decodeFromString<AuditFound>(body)
+    } catch (_: SerializationException) {
+        throw ApiError.InvalidResponse
+    }
     val next = found.offset + found.limit
     return Page(found.logs.orEmpty(), if (next < found.total) next else null)
 }

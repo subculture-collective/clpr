@@ -211,9 +211,10 @@ fun SmartPlaylistScreen(id: String, nav: Navigator, owner: ScriptOwner = ScriptO
             "Delete ${found.name}?", "The playlists it made stay until their time is up.", "Delete ${owner.noun}",
             { asksToDelete = false },
         ) {
+            val leave = nav.closer()
             session.perform("delete ${owner.noun}s", "Couldn't delete the ${owner.noun}.") {
                 api.text(Method.DELETE, "${owner.path}/$id")
-                nav.back()
+                leave()
                 session.changed(LibraryPart.SmartPlaylists)
                 session.show("${owner.noun.replaceFirstChar(Char::uppercase)} deleted.")
             }
@@ -268,7 +269,7 @@ private fun SmartPlaylistDetails(found: SmartPlaylist, nav: Navigator, owner: Sc
             PrimaryButton("Open the latest playlist") { nav.open(PlaylistRoute(it, found.name)) }
         }
         if (found.isActive) {
-            SecondaryButton("Make a playlist now", enabled = !isWorking) { if (isPlatform) asksToRun = true else run() }
+            SecondaryButton("Make a playlist now", enabled = !isWorking) { asksToRun = true }
         } else {
             Text("Edit it and turn it on to make playlists again.", color = Theme.textSecondary, style = Theme.body)
         }

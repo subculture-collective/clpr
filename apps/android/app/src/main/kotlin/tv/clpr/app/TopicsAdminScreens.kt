@@ -146,6 +146,7 @@ fun TopicAdminScreen(route: TopicAdminRoute, nav: Navigator) {
             others.forEach { target ->
                 MenuItem(target.name) {
                     close()
+                    val leave = nav.closer()
                     confirmation = Confirmation(
                         "Merge ${route.name} into ${target.name}?",
                         "Its clips move to ${target.name} and ${route.name} goes away. You can't undo this.",
@@ -155,7 +156,7 @@ fun TopicAdminScreen(route: TopicAdminRoute, nav: Navigator) {
                             Method.POST, "admin/topics/${route.id}/merge",
                             buildJsonObject { put("target_topic_id", target.id) },
                         )
-                        nav.back()
+                        leave()
                         session.show("Merged into ${target.name}.")
                     }
                 }
@@ -167,6 +168,11 @@ fun TopicAdminScreen(route: TopicAdminRoute, nav: Navigator) {
             PagedListModel(Clip::id) { page: Int? -> api.clips(topic, page ?: 1) }
         }
         ReloadAfterDecisions(model::reload)
+        // A clip may leave the topic while it is chosen.
+        LaunchedEffect(model.items) {
+            val shown = model.items?.map { it.id } ?: return@LaunchedEffect
+            chosen = chosen.filter { it in shown }
+        }
         Column(modifier.background(Theme.background)) {
             PagedList(
                 model,

@@ -50,6 +50,27 @@ class ModerationTest {
     }
 
     @Test
+    fun refusesAnAuditLogItCannotRead() = runBlocking {
+        val problem = runCatching {
+            StubApi(200 to "<html>").client.auditLog(AuditAction.All, AuditPeriod.All, "", null, 0)
+        }
+        assertEquals(ApiError.InvalidResponse, problem.exceptionOrNull())
+    }
+
+    /** Other names may contain this one, so the person can be on any page. */
+    @Test
+    fun findsAPersonOnALaterPage() = runBlocking {
+        fun page(number: Int, id: String) = """{"users": [{"id": "$id", "username": "al", "display_name": "Al",
+            "role": "user", "karma_points": 0, "is_banned": false, "created_at": "2026-12-01T12:00:00Z"}],
+            "total": 101, "page": $number, "per_page": 100}"""
+        val api = StubApi(200 to page(1, "other"), 200 to page(2, "wanted"))
+        assertEquals("wanted", api.client.person("wanted", "al").id)
+        assertEquals(listOf("1", "2"), api.requests.map { it.queryParameter("page") })
+        val missing = runCatching { StubApi(200 to page(2, "other")).client.person("wanted", "al") }
+        assertEquals(ApiError.Server(404, null, null), missing.exceptionOrNull())
+    }
+
+    @Test
     fun changesAnAccount() = runBlocking {
         val api = StubApi(200 to "{}")
         api.client.suspendComments("a", "temporary", 24, "Repeated spam")

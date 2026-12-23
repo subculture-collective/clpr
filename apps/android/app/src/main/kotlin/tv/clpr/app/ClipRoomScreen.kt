@@ -40,6 +40,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.add
@@ -166,7 +167,10 @@ suspend fun ApiClient.order(items: List<String>, room: String) {
     text(Method.PUT, "streamer-clip-rooms/$room/items/order", body)
 }
 
-/** Emits when the connection to [room] opens and for each message, and ends with the connection. */
+/**
+ * Emits when the connection to [room] opens and for each message, and ends with the connection.
+ * It also ends when there is no session to connect with.
+ */
 private fun ApiClient.roomChanges(room: String): Flow<Unit> = callbackFlow {
     val socket = webSocket("streamer-clip-rooms/$room/ws", object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -186,7 +190,7 @@ private fun ApiClient.roomChanges(room: String): Flow<Unit> = callbackFlow {
         }
     })
     awaitClose { socket.cancel() }
-}
+}.catch { if (it !is ApiError) throw it }
 
 private fun Modifier.named(name: String) = semantics { contentDescription = name }
 
@@ -282,6 +286,8 @@ private fun Room(
                 request()
             } catch (error: ApiError) {
                 error.roomRefusal?.let { session.show(it, isProblem = true) } ?: session.show(error, failure)
+                // The reload may bring back the same room, which wouldn't undo the drag.
+                playing = contents.room.approved
             }
             model.reload(isQuiet = true)
             isWorking = false

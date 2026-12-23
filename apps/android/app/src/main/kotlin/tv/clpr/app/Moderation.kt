@@ -80,7 +80,7 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
     composable<PendingSubmissionsRoute> { PendingSubmissionsScreen(nav) }
     composable<PendingSubmissionRoute> { entry ->
         val submission = remember { json.decodeFromString<PendingSubmission>(entry.toRoute<PendingSubmissionRoute>().submission) }
-        PendingSubmissionScreen(submission, nav::back)
+        PendingSubmissionScreen(submission, nav)
     }
     composable<ModeratorsRoute> { ModeratorsScreen(nav::back) }
     composable<AuditLogRoute> { AuditLogScreen(it.toRoute<AuditLogRoute>(), nav::back) }

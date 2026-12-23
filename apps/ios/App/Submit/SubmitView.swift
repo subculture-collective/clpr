@@ -39,6 +39,16 @@ struct SubmitView: View {
             if let shared { model.take(shared: shared) }
             shared = nil
         }
+        .alert(
+            "Start over with the shared clip?",
+            isPresented: Binding { model.offered != nil } set: { if !$0 { model.offered = nil } },
+            presenting: model.offered
+        ) { link in
+            Button("Start over", role: .destructive) { model.startOver(with: link) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("What you typed about the other clip will be lost.")
+        }
         .navigationTitle("Submit a clip")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)

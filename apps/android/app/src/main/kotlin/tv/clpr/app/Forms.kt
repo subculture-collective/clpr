@@ -50,6 +50,8 @@ fun FormDialog(
     val scope = rememberCoroutineScope()
     var isSaving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Leaving would hide how the save went.
+    val dismiss = { if (!isSaving) onDismiss() }
 
     fun save() {
         isSaving = true
@@ -65,8 +67,8 @@ fun FormDialog(
         }
     }
 
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Screen(heading, onDismiss) { modifier ->
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Screen(heading, dismiss) { modifier ->
             Column(
                 modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 Arrangement.spacedBy(12.dp),

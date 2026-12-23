@@ -271,10 +271,11 @@ fun WebhookScreen(id: String, nav: Navigator) {
     }
     if (asksToDelete) {
         ConfirmDialog("Delete this webhook?", "You can't undo this.", "Delete webhook", { asksToDelete = false }) {
+            val leave = nav.closer()
             session.send {
                 try {
                     api.deleteWebhook(id)
-                    nav.back()
+                    leave()
                 } catch (error: ApiError) {
                     session.show(error, "Couldn't delete the webhook.")
                 }

@@ -97,10 +97,16 @@ suspend fun ApiClient.people(
 
 suspend fun ApiClient.publicProfile(id: String): PublicProfile = get<Envelope<PublicProfile>>("users/$id").data
 
-/** The admin API has no lookup by ID, so this searches for the username. */
-suspend fun ApiClient.person(id: String, username: String): AdminUser =
-    people(search = username, perPage = 100).users?.firstOrNull { it.id == id }
-        ?: throw ApiError.Server(404, null, null)
+/** The admin API has no lookup by ID, so this searches for the username, which others' names may contain. */
+suspend fun ApiClient.person(id: String, username: String): AdminUser {
+    var page: Int? = 1
+    while (page != null) {
+        val found = people(search = username, page = page, perPage = 100)
+        found.users?.firstOrNull { it.id == id }?.let { return it }
+        page = found.next
+    }
+    throw ApiError.Server(404, null, null)
+}
 
 private suspend fun ApiClient.changePerson(
     id: String, change: String, method: Method = Method.POST, body: JsonObjectBuilder.() -> Unit = {},

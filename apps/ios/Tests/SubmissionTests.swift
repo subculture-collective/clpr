@@ -176,6 +176,27 @@ extension StubbedTests { @Suite @MainActor struct SubmitTests {
         #expect(model.draft.link == "https://clips.twitch.tv/A")
     }
 
+    @Test func asksBeforeASharedClipReplacesWhatWasTyped() {
+        let model = SubmitModel(api: client([]))
+        defer { model.clear() }
+        var old = SubmissionDraft(link: "https://clips.twitch.tv/old")
+        old.title = "From Twitch"
+        old.suggestedTitle = "From Twitch"
+        old.suggestedFor = old.link
+        model.draft = old
+        model.take(shared: "Look https://youtu.be/new")
+        #expect(model.offered == nil)
+        #expect(model.draft == SubmissionDraft(link: "https://youtu.be/new"))
+
+        old.reason = "Because"
+        model.draft = old
+        model.take(shared: "https://youtu.be/new")
+        #expect(model.offered == "https://youtu.be/new")
+        #expect(model.draft == old)
+        model.startOver(with: "https://youtu.be/new")
+        #expect(model.draft == SubmissionDraft(link: "https://youtu.be/new"))
+    }
+
     private func client(_ responses: [StubURLProtocol.Response]) -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         StubURLProtocol.install(responses, in: configuration)

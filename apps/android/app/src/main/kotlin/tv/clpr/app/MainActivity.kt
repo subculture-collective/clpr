@@ -250,7 +250,9 @@ private fun Tabs(
             onLinkOpened()
         }
         LaunchedEffect(shared) {
-            open(routeFor(SubmitModel.address(shared ?: return@LaunchedEffect)) ?: SubmitRoute(shared))
+            val route = routeFor(SubmitModel.address(shared ?: return@LaunchedEffect)) ?: SubmitRoute(shared)
+            val isOpen = route is SubmitRoute && nav.isShowing(route)
+            if (isOpen) nav.currentBackStackEntry?.savedStateHandle?.set(SHARED_LATER, shared) else open(route)
             onSharedOpened()
         }
         if (showsTabs) {

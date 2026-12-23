@@ -70,6 +70,14 @@ struct SubmissionDraft: Codable, Equatable, Sendable {
 
     var isEmpty: Bool { self == SubmissionDraft() }
 
+    /// Whether someone typed more here than the link.
+    var saysMore: Bool {
+        var rest = self
+        rest.dropSuggestions(unlessFor: nil)
+        rest.link = ""
+        return !rest.isEmpty
+    }
+
     /// Titles are optional, but the server refuses very short ones.
     var titleIsTooShort: Bool {
         let length = title.trimmingCharacters(in: .whitespaces).utf8.count

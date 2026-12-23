@@ -2,6 +2,8 @@ package tv.clpr.app
 
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -11,8 +13,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 
-/** One answer. A [route], like "POST clips/1/vote", answers only that request. */
-class Stub(val route: String?, val status: Int, val body: String)
+/** One answer. A [route], like "POST clips/1/vote", answers only that request. It waits for [hold] to open. */
+class Stub(val route: String?, val status: Int, val body: String, val hold: CountDownLatch? = null)
 
 /**
  * Answers requests from [stubs]: first those for the request's route, otherwise those
@@ -45,6 +47,7 @@ class StubApi(stubs: List<Stub>, account: Account? = null) {
                 val fitting = left.filter { it.route == wanted }
                 fitting.firstOrNull()?.also { if (fitting.size > 1) left -= it }
             } ?: Stub(route, 404, """{"error": "No stub for $route"}""")
+            stub.hold?.await(30, TimeUnit.SECONDS)
             if (stub.status == 0) throw IOException("no connection")
             answer(request, stub.status, stub.body)
         }.build(),

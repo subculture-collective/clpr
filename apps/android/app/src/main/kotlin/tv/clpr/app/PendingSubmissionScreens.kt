@@ -93,25 +93,32 @@ fun PendingSubmissionsScreen(nav: Navigator) = Screen("Submissions", nav::back) 
 
 /** One submission: play it, then decide. */
 @Composable
-fun PendingSubmissionScreen(submission: PendingSubmission, onBack: () -> Unit) {
+fun PendingSubmissionScreen(submission: PendingSubmission, nav: Navigator) {
     val session = LocalSession.current
     var isPlaying by remember { mutableStateOf(false) }
     var isRejecting by rememberSaveable { mutableStateOf(false) }
+    var isApproving by remember { mutableStateOf(false) }
     val clip = remember(submission) { submission.clip }
-    StageScreen("Submission", hidesBar = true, onBack) { isLandscape ->
-        ClipStage(clip, isLandscape, isPlaying, { isPlaying = it }, onBack, recordsHistory = false) {
+    StageScreen("Submission", hidesBar = true, nav::back) { isLandscape ->
+        ClipStage(clip, isLandscape, isPlaying, { isPlaying = it }, nav::back, recordsHistory = false) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp),
             ) {
                 Text(submission.shownTitle, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
-                PrimaryButton("Approve") {
+                PrimaryButton("Approve", isWorking = isApproving) {
+                    val close = nav.closer()
                     session.decide("Couldn't approve it.") {
-                        session.api.approveSubmission(submission.id)
+                        isApproving = true
+                        try {
+                            session.api.approveSubmission(submission.id)
+                        } finally {
+                            isApproving = false
+                        }
                         session.show("Approved.")
-                        onBack()
+                        close()
                     }
                 }
-                SecondaryButton("Reject") { isRejecting = true }
+                SecondaryButton("Reject", enabled = !isApproving) { isRejecting = true }
                 if (submission.isNsfw) FactRow("Rating", "Mature content")
                 submission.submissionReason?.takeIf(String::isNotEmpty)?.let { FactRow("Why they sent it", it) }
                 FactRow(
@@ -133,7 +140,7 @@ fun PendingSubmissionScreen(submission: PendingSubmission, onBack: () -> Unit) {
             }
         }
     }
-    if (isRejecting) RejectSubmissionDialog(submission, { isRejecting = false }, onBack)
+    if (isRejecting) RejectSubmissionDialog(submission, { isRejecting = false }, nav::back)
 }
 
 @Composable

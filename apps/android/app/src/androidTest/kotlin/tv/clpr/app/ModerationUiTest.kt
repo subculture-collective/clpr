@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -100,6 +101,24 @@ class ModerationUiTest : UiTest() {
         waitFor(rowNamed("Submitted fixture"))
         assertSent("""POST admin/submissions/$SUBMISSION/reject {"reason":"Not a highlight"}""")
         assertSent("POST admin/submissions/$SUBMISSION/approve")
+    }
+
+    /** An answer may come after the moderator has left the screen that asked. */
+    @Test
+    fun aLateAnswerClosesNothingElse() {
+        val answer = CountDownLatch(1)
+        start("moderator", Stub("POST admin/submissions/$SUBMISSION/approve", 200, "{}", answer))
+        openSection("Moderation")
+        openRow("Submissions")
+        openRow("Submitted fixture")
+        waitFor(hasText("Approve") and hasClickAction())
+        rule.onNode(hasText("Approve") and hasClickAction()).performScrollTo().performClick()
+        waitFor(hasContentDescription("Working"))
+        back()
+        waitFor(rowNamed("Submitted fixture"))
+        answer.countDown()
+        see("Approved.")
+        waitFor(rowNamed("Submitted fixture"))
     }
 
     @Test

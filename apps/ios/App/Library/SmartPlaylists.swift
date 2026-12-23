@@ -216,7 +216,7 @@ struct SmartPlaylistView: View {
                     Button("Open the latest playlist") { open(latest, found.name) }.buttonStyle(.primary)
                 }
                 if found.isActive {
-                    Button("Make a playlist now") { if owner == .platform { asksToRun = true } else { run() } }
+                    Button("Make a playlist now") { asksToRun = true }
                         .buttonStyle(.secondary)
                         .disabled(isWorking)
                 } else {

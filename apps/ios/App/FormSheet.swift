@@ -23,7 +23,8 @@ struct FormSheet<Fields: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isSaving)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            // Leaving would hide how the save went.
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSaving) }
             ToolbarItem(placement: .confirmationAction) {
                 if isSaving {
                     ProgressView().accessibilityLabel("Saving")

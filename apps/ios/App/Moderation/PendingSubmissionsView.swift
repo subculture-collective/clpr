@@ -93,6 +93,7 @@ struct PendingSubmissionView: View {
     @Environment(\.openURL) private var openURL
     @State private var isPlaying = false
     @State private var isRejecting = false
+    @State private var isApproving = false
 
     var body: some View {
         ClipStage(clip: submission.clip, isPlaying: $isPlaying, recordsHistory: false) {
@@ -116,6 +117,8 @@ struct PendingSubmissionView: View {
             ButtonRow {
                 Button("Approve") {
                     session.decide("Couldn't approve it.") {
+                        isApproving = true
+                        defer { isApproving = false }
                         try await session.api.approve(submission: submission.id)
                         session.show("Approved.")
                         dismiss()
@@ -124,6 +127,7 @@ struct PendingSubmissionView: View {
                 .buttonStyle(.primary)
                 Button("Reject") { isRejecting = true }.buttonStyle(.secondary)
             }
+            .disabled(isApproving)
             if submission.isNsfw { FactRow("Rating", "Mature content") }
             if let reason = submission.submissionReason, !reason.isEmpty { FactRow("Why they sent it", reason) }
             FactRow("Submitted by", submitterText)

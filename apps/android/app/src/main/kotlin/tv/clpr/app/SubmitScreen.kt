@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -69,6 +70,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class SubmitRoute(val shared: String? = null)
 
+/** Where the open submit screen finds text that another app sent after it opened. */
+const val SHARED_LATER = "sharedLater"
+
 @Serializable
 data object SubmissionsRoute
 
@@ -76,8 +80,16 @@ fun NavGraphBuilder.submissionScreens(nav: Navigator) {
     composable<SubmitRoute> { entry ->
         val drafts = DraftStore(LocalContext.current.applicationContext)
         val shared = entry.toRoute<SubmitRoute>().shared
+        val model = viewModel { SubmitModel(nav.api, drafts.load(), drafts::save, shared) }
+        val session = LocalSession.current
+        val later by entry.savedStateHandle.getStateFlow<String?>(SHARED_LATER, null).collectAsStateWithLifecycle()
+        LaunchedEffect(later) {
+            val text = later ?: return@LaunchedEffect
+            entry.savedStateHandle[SHARED_LATER] = null
+            if (!model.take(text)) session.show("Share it again once this clip is sent.", isProblem = true)
+        }
         SubmitScreen(
-            viewModel { SubmitModel(nav.api, drafts.load(), drafts::save, shared) },
+            model,
             nav::back,
             onOpenClip = { nav.open(ClipRoute(it)) },
             onOpenSubmissions = { nav.open(SubmissionsRoute) },
@@ -122,6 +134,12 @@ fun SubmitScreen(
             sent != null -> Submitted(sent, modifier, onOpenClip, onOpenSubmissions, model::submitAnother)
             else -> SubmitForm(model, modifier, onOpenClip, onOpenSubmissions)
         }
+    }
+    model.offered?.let { link ->
+        ConfirmDialog(
+            "Start over with the shared clip?", "What you typed about the other clip will be lost.", "Start over",
+            model::keepDraft,
+        ) { model.startOver(link) }
     }
     if (asksToStop) {
         ConfirmDialog("Stop the upload?", null, "Stop upload", { asksToStop = false }) {

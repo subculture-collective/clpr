@@ -84,13 +84,15 @@ extension APIClient {
         return found.data
     }
 
-    /// The admin API has no lookup by ID, so this searches for the username.
+    /// The admin API has no lookup by ID, so this searches for the username, which others' names may contain.
     func person(_ id: UUID, username: String) async throws -> AdminUser {
-        let found = try await people(search: username, perPage: 100)
-        guard let person = found.users?.first(where: { $0.id == id }) else {
-            throw APIError.server(status: 404, message: nil)
+        var page: Int? = 1
+        while let number = page {
+            let found = try await people(search: username, page: number, perPage: 100)
+            if let person = found.users?.first(where: { $0.id == id }) { return person }
+            page = found.next
         }
-        return person
+        throw APIError.server(status: 404, message: nil)
     }
 
     func setKarma(_ karma: Int, of id: UUID) async throws {

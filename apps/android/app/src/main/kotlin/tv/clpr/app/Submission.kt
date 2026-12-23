@@ -83,6 +83,9 @@ data class SubmissionDraft(
     /** Titles are optional, but the server refuses very short ones. */
     val titleIsTooShort get() = title.trim().toByteArray().size in 1..2
 
+    /** Whether someone typed more here than the link. */
+    val saysMore get() = dropSuggestions(unlessFor = null).copy(link = "") != SubmissionDraft()
+
     fun fill(preview: ClipPreview, link: String): SubmissionDraft {
         var draft = dropSuggestions(unlessFor = link).copy(suggestedFor = link)
         if (draft.title.isEmpty()) draft = draft.copy(title = preview.title, suggestedTitle = preview.title)

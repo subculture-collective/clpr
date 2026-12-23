@@ -20,6 +20,15 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
         nav.navigateUp()
     }
 
+    /**
+     * Closes the screen that is open now, for something that finishes later. If the person has
+     * left it by then, the screen they went to stays.
+     */
+    fun closer(): () -> Unit {
+        val screen = nav.currentBackStackEntry
+        return { if (nav.currentBackStackEntry == screen) nav.navigateUp() }
+    }
+
     /** A double tap opens one screen, not two. */
     fun open(route: Any) = nav.navigate(route) { launchSingleTop = true }
 

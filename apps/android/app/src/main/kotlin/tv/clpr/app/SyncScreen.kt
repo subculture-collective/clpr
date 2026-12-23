@@ -39,6 +39,11 @@ class SyncResult(
 /** The server fetches from Twitch before it answers, which takes a while. */
 suspend fun ApiClient.syncClips(): SyncResult = decode(upload("admin/sync/clips", "{}".toRequestBody()))
 
+/** Whether the answer got lost on the way. The server finishes a sync that nobody waits for. */
+val ApiError.lostTheAnswer
+    get() = this is ApiError.Offline || this is ApiError.InvalidResponse ||
+        this is ApiError.Server && (status in 502..504 || status in 520..524)
+
 /** Outlives the screen's rotation, so a sync that is running is still shown as running. */
 private class SyncModel(private val api: ApiClient) : ViewModel() {
     var isSyncing by mutableStateOf(false)
@@ -53,7 +58,14 @@ private class SyncModel(private val api: ApiClient) : ViewModel() {
                 result = api.syncClips()
                 onDone()
             } catch (error: ApiError) {
-                session.show("The sync didn't finish. ${error.advice}", isProblem = true)
+                session.show(
+                    if (error.lostTheAnswer) {
+                        "Lost touch with the server. The sync may still be running, so check back in a few minutes."
+                    } else {
+                        "The sync didn't finish. ${error.advice}"
+                    },
+                    isProblem = true,
+                )
             }
             isSyncing = false
         }

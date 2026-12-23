@@ -90,9 +90,10 @@ fun PlaylistScreen(route: PlaylistRoute, nav: Navigator) {
             PlaylistDialog.Delete -> ConfirmDialog(
                 "Delete ${playlist.title}?", "Its clips stay on clpr. You can't undo this.", "Delete playlist", { dialog = null },
             ) {
+                val leave = nav.closer()
                 session.perform("delete playlists", "Couldn't delete the playlist.") {
                     api.text(Method.DELETE, "playlists/$id")
-                    nav.back()
+                    leave()
                     session.changed(LibraryPart.Playlists)
                     session.show("Playlist deleted.")
                 }
