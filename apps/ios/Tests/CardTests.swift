@@ -68,6 +68,15 @@ extension StubbedTests { @Suite struct CardTests {
         #expect(StubURLProtocol.requests.count == 1)
     }
 
+    @Test func readsRankingsThatGiveOnlyATotal() async throws {
+        let api = client((200, """
+        {"data": [{"broadcaster_id": "42", "broadcaster_name": "Channel", "total_clips": 4, "total_comments": 1, \
+        "follower_count": 2, "engagement_score": 9.5}], "meta": {"total": 1, "limit": 100, "offset": 0}}
+        """))
+        #expect(try await api.ranking(.creators, page: 1).items.map(\.name) == ["Channel"])
+        #expect(try await api.standing(ofCreator: "42")?.rank == 1)
+    }
+
     @Test func saysHowFarAWatchGotAndWhatItShowed() {
         var entry = WatchedClip(
             id: UUID(), clip: .sample(), progressPercent: 16.6, progressSeconds: 5, durationSeconds: 90,

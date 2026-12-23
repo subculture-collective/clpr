@@ -190,7 +190,8 @@ final class CardUITests: XCTestCase {
             Stub("GET broadcasters/fixture-channel/clips", 200, try fixture("clips-populated")),
             Stub("GET broadcasters/rankings", 200, """
             {"data": [{"broadcaster_id": "another", "engagement_score": 20}, \
-            {"broadcaster_id": "fixture-channel", "engagement_score": 9.5}]}
+            {"broadcaster_id": "fixture-channel", "engagement_score": 9.5}], \
+            "meta": {"total": 2, "limit": 100, "offset": 0}}
             """),
             Self.places,
         ])

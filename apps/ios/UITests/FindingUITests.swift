@@ -109,7 +109,7 @@ final class FindingUITests: XCTestCase {
             Stub("GET leaderboards/engagement", 200, #"{"entries": []}"#),
             Stub("GET broadcasters/rankings", 200, """
             {"data": [{"broadcaster_id": "fixture-channel", "broadcaster_name": "Fixture channel", "total_clips": 4, \
-            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}]}
+            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}], "meta": {"total": 1, "limit": 100, "offset": 0}}
             """),
             Stub("GET broadcasters/discover", 200, try fixture("creators-populated")),
             Stub("GET broadcasters/live", 200, """
@@ -198,6 +198,8 @@ extension XCTestCase {
                 let keyboard = [app.otherElements["Typing Predictions"], app.keyboards.firstMatch]
                     .filter(\.exists).map(\.frame.minY).min()
                 if let keyboard, element.frame.minY >= keyboard - 1 { return true }
+                // As in `audit`: larger text pushes the lower half of a list out of the audit's sight.
+                if issue.auditType == .dynamicType, element.frame.midY > (keyboard ?? app.frame.height) * 0.5 { return true }
                 let covers = [keyboard, app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : nil]
                 if issue.auditType == .contrast, covers.compactMap(\.self).contains(where: { element.frame.maxY > $0 }) {
                     return true

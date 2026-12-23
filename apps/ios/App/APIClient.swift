@@ -264,8 +264,11 @@ struct Envelope<Value: Decodable>: Decodable { let data: Value }
 
 /// One page of a list. The API sends null for some empty lists.
 struct ListEnvelope<Item: Decodable & Sendable>: Decodable {
+    /// Not every list says whether there is more: the rankings give only a total.
+    struct Meta: Decodable { let hasNext: Bool? }
+
     let data: [Item]?
-    let meta: ClipResponse.Meta?
+    let meta: Meta?
 
     func page(_ number: Int) -> Page<Item, Int> {
         Page(items: data ?? [], next: meta?.hasNext == true ? number + 1 : nil)
