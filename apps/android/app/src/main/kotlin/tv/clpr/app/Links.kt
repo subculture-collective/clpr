@@ -14,6 +14,9 @@ private val pages: List<Pair<Regex, (List<String>) -> Any>> = listOf(
     Regex("playlists/($ID)") to { (id) -> PlaylistRoute(id, "Playlist") },
     Regex("user/([\\w.-]+)") to { (name) -> UserRoute(name) },
     Regex("submissions") to { SubmissionsRoute },
+    Regex("submit") to { SubmitRoute() },
+    Regex("favorites") to { LibraryRoute(LibraryPart.Saved) },
+    Regex("search") to { Tab.Search },
     Regex("broadcaster/(\\d+)") to { (id) -> ClipCollection(ClipCollection.Kind.Creator, id, "Creator") },
     Regex("(?:topics|category)/([a-z0-9-]+)") to { (slug) -> ClipCollection(ClipCollection.Kind.Topic, slug, slug.asTitle()) },
     // A tag's slug has a slash in it, which the website writes either way.

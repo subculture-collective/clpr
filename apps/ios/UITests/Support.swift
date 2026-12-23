@@ -48,14 +48,23 @@ extension XCTestCase {
 
     /// The accessibility audit. It counts only what a second look still finds: the first can
     /// catch colors that are fading, or run out of time on a slow machine.
-    @MainActor func audit(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
-        if let found = try? problems(in: app), found.isEmpty { return }
-        for problem in try problems(in: app) { XCTFail(problem, file: file, line: line) }
+    /// `grows` names texts that were seen to grow with larger text by eye. In a long scrolled
+    /// form, the rows above push them away and the audit loses them. `faded` is for a screen
+    /// scrolled part of the way, where text fading under the navigation bar is seen, and cut
+    /// off, but belongs to nothing. `types` leaves out what an earlier audit of the same screen checked.
+    @MainActor func audit(
+        _ app: XCUIApplication, types: XCUIAccessibilityAuditType = .all, grows: [String] = [], faded: Bool = false,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        if let found = try? problems(in: app, types: types, grows: grows, faded: faded), found.isEmpty { return }
+        for problem in try problems(in: app, types: types, grows: grows, faded: faded) { XCTFail(problem, file: file, line: line) }
     }
 
     /// Leaves out contrast and text size on navigation bar buttons: those are the system's own
     /// glass, which fails both with white text.
-    @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
+    @MainActor private func problems(
+        in app: XCUIApplication, types: XCUIAccessibilityAuditType, grows: [String], faded: Bool
+    ) throws -> [String] {
         var found: [String] = []
         let keyboard = [app.otherElements["Typing Predictions"], app.keyboards.firstMatch]
             .filter(\.exists).map(\.frame.minY).min()
@@ -63,10 +72,12 @@ extension XCTestCase {
         let bottom = keyboard ?? app.frame.height
         // Where the keyboard, the tab bar or the screen's edge starts to cover what is under it.
         let covered = min(bottom, tabBar.exists ? tabBar.frame.minY : .infinity, app.frame.height - 34)
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: types) { issue in
             let element = issue.element
             // The keyboard's own keys.
             if let element, let keyboard, element.frame.minY >= keyboard - 1 { return true }
+            if issue.auditType == .dynamicType, let element, grows.contains(element.label) { return true }
+            if faded, element == nil, issue.auditType == .elementDetection || issue.auditType == .textClipped { return true }
             // Larger text pushes the lower half of a list off the screen or behind the keyboard, where the audit loses it.
             if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.5 { return true }
             if issue.auditType == .contrast, let element, element.frame.maxY > covered { return true }
@@ -77,12 +88,19 @@ extension XCTestCase {
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true
             }
+            // Scrolled up under the navigation bar, where the system fades it.
+            if let element, issue.auditType == .contrast, element.elementType == .staticText,
+               element.frame.minY < app.navigationBars.firstMatch.frame.maxY {
+                return true
+            }
             // Twitch's own page.
             if let element, app.webViews.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) { return true }
             // The value of the system's pop-up button in a form, which has room for all of its text.
             if issue.auditType == .textClipped, let element, app.buttons.allElementsBoundByIndex.contains(where: {
                 $0.label.hasSuffix(", \(element.label)") && $0.frame.contains(element.frame)
             }) { return true }
+            // A web address is its own name.
+            if element?.label.hasPrefix("https://") == true, issue.auditType == .sufficientElementDescription { return true }
             // A one-line field scrolls sideways when its text doesn't fit.
             if element?.elementType == .textField, issue.auditType == .textClipped { return true }
             let place = element.map { "\($0.label) (type \($0.elementType.rawValue), \($0.frame))" }

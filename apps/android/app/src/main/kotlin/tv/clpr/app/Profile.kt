@@ -74,9 +74,19 @@ data class SocialLinks(
 }
 
 @Serializable
-data class Reputation(val rank: String, val badges: List<Badge>?) {
+data class Reputation(
+    val rank: String,
+    val badges: List<Badge>?,
+    val karmaPoints: Int = 0,
+    val trustScore: Int = 0,
+    val engagementScore: Int = 0,
+    val stats: Stats? = null,
+) {
     @Serializable
-    data class Badge(val id: String, val name: String, val description: String)
+    data class Badge(val id: String, val name: String, val description: String, val icon: String = "")
+
+    @Serializable
+    data class Stats(val totalComments: Int, val totalVotesCast: Int, val totalClipsSubmitted: Int)
 }
 
 @Serializable

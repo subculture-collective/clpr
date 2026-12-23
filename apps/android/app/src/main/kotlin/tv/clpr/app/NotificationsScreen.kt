@@ -110,7 +110,8 @@ fun NotificationsScreen(nav: Navigator, onPreferences: () -> Unit) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 InboxFilter.entries.forEach { filter ->
                     SegmentedButton(filter == model.filter, { model.choose(filter) }, RectangleShape, icon = {}) {
-                        Text(filter.title, style = Theme.body)
+                        val count = if (filter == InboxFilter.Unread) session.unread else 0
+                        Text(if (count > 0) "${filter.title} (${count.formatted})" else filter.title, style = Theme.body)
                     }
                 }
             }

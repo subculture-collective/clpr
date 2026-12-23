@@ -6,6 +6,8 @@ import SwiftUI
 struct ClipStage<Rail: View, Details: View>: View {
     let clip: Clip
     @Binding var isPlaying: Bool
+    /// Off for something that isn't in clpr's library yet.
+    var recordsHistory = true
     /// Says when the player appears and goes away, which also happens when the phone turns.
     var onPlayerChange: (Bool) -> Void = { _ in }
     /// Called when an uploaded clip has played to its end. Twitch's player doesn't say.
@@ -46,7 +48,7 @@ struct ClipStage<Rail: View, Details: View>: View {
                         case .twitch(let name):
                             TwitchPlayer(clipID: name, onFailure: { playerFailed = true }, openURL: { openURL($0) })
                                 .id(clip.id)
-                                .task { await session.recordWatching(clip) }
+                                .task { if recordsHistory { await session.recordWatching(clip) } }
                         case .video(let address):
                             UploadedPlayer(clip: clip, address: address, onFailure: { playerFailed = true }, onEnd: onEnd)
                                 .id(clip.id)

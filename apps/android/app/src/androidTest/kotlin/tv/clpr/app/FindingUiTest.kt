@@ -24,12 +24,13 @@ class FindingUiTest : UiTest() {
         val found = fixture("search-populated").replace(
             "\"creators\": []",
             """"creators": [{"id": "00000000-0000-4000-8000-000000000005", "username": "fixture-fan",
-                "display_name": "Fixture fan", "karma_points": 3}]""",
+                "display_name": "Fixture fan", "karma_points": 3, "bio": "Clips speedruns."}]""",
         )
         val api = launch(
             listOf(
                 Stub("GET feeds/clips", 200, feed()), Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("GET search/history", 200, """{"search_history": [{"query": "fixtures"}]}"""),
+                Stub("DELETE search/history", 204, ""),
                 Stub("GET search/trending", 200, """{"trending_searches": [{"query": "speedrun"}]}"""),
                 Stub(
                     "GET search/suggestions", 200,
@@ -46,6 +47,11 @@ class FindingUiTest : UiTest() {
         waitFor(hasText("fixtures"))
         shot("search start")
         checkAccessibility()
+        tap(hasContentDescription("Clear recent searches"))
+        waitFor(hasText("Clear recent searches?"))
+        tap(hasText("Clear all"))
+        rule.waitUntilDoesNotExist(hasText("fixtures"))
+        waitFor(hasText("speedrun"))
 
         rule.onNode(field).performTextInput("fix")
         val suggestion = hasContentDescription("Fixture category, Category")
@@ -53,12 +59,18 @@ class FindingUiTest : UiTest() {
         shot("suggestions")
         checkAccessibility()
         tap(suggestion)
-        waitFor(hasContentDescription("Fixture fan, @fixture-fan · 3 uppies"))
+        waitFor(hasContentDescription("Fixture fan, @fixture-fan · 3 uppies, Clips speedruns."))
+        waitFor(hasText("1 result"))
         waitFor(hasText("Creators") and isHeading())
         shot("search results")
         checkAccessibility()
 
         tap(hasText("Save search"))
+        waitFor(hasText("Name (optional)"))
+        shot("name search")
+        checkAccessibility()
+        rule.onNode(hasText("Name (optional)") and hasSetTextAction()).performTextInput("Fixture finds")
+        tap(hasText("Save"))
         waitFor(hasText("Remove saved search"))
         tap(hasContentDescription("Sort: Relevance"))
         tap(hasText("Recent"))
@@ -74,11 +86,11 @@ class FindingUiTest : UiTest() {
         assertEquals("recent", api.requests.last().queryParameter("sort"))
 
         tap(hasContentDescription("Clear search"))
-        val saved = hasContentDescription("Fixture category")
+        val saved = hasContentDescription("Fixture finds, “Fixture category”")
         waitFor(saved)
         shot("saved searches")
         checkAccessibility()
-        tap(hasText("Clear all"))
+        tap(hasContentDescription("Clear saved searches"))
         waitFor(hasText("Clear saved searches?"))
         shot("clear saved searches")
         checkAccessibility()
@@ -152,7 +164,7 @@ class FindingUiTest : UiTest() {
         tap(hasText("Engagement"))
         waitFor(hasText("No rankings yet"))
         tap(hasText("Creators"))
-        waitFor(hasContentDescription("Number 1, Fixture channel, 4 clips · 1 comment · 2 followers"))
+        waitFor(hasContentDescription("Number 1, Fixture channel, Engagement score 9.5 · 4 clips · 1 comment · 2 followers"))
         shot("creator rankings")
         checkAccessibility()
         tap(hasContentDescription("Back"))
@@ -186,6 +198,7 @@ class FindingUiTest : UiTest() {
         waitFor(hasText("Categories") and isHeading(), 30_000)
         shot("live search")
         tap(hasText("Save search"))
+        tap(hasText("Save"))
         tap(hasContentDescription("Clear search"))
         waitFor(hasContentDescription("Just Chatting"), 30_000)
         waitFor(hasText("Trending searches"), 30_000)

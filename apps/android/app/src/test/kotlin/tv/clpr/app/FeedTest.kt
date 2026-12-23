@@ -3,6 +3,11 @@ package tv.clpr.app
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -57,6 +62,18 @@ class FeedTest {
     }
 
     @Test
+    fun picksTheTopClipOfTheDayForTheHomeScreen() = runBlocking {
+        val body = json.parseToJsonElement(feed()).jsonObject
+        val clip = body.getValue("clips").jsonArray.single().jsonObject
+        val mature = JsonObject(clip + ("is_nsfw" to JsonPrimitive(true)) + ("title" to JsonPrimitive("Mature")))
+        fun answer(vararg clips: JsonObject) = 200 to "${JsonObject(body + ("clips" to JsonArray(clips.toList())))}"
+        val api = StubApi(answer(mature, clip), answer(mature))
+        assertEquals("Native contract fixture", api.client.topClipToday()?.title)
+        assertEquals("feeds/clips?sort=top&limit=20&timeframe=day", api.sentLast())
+        assertNull(api.client.topClipToday())
+    }
+
+    @Test
     fun leavesOutMatureClipsWhenAsked() = runBlocking {
         val mature = feed().replace("\"is_nsfw\": false", "\"is_nsfw\": true")
         assertTrue(StubApi(200 to mature).client.feed(FeedChoice(hidesMature = true), null).items.isEmpty())
@@ -92,19 +109,18 @@ class FeedTest {
             {"name": "Game: IRL", "slug": "game/irl", "lane": "category"}, {"name": "irl", "slug": "community/irl"},
             {"name": "Language: English", "slug": "lang/en"},
             {"name": "Short", "slug": "duration/short", "display_name": "Short (0-30s)"}]}"""
-        assertEquals(listOf("IRL"), StubApi(200 to tags).client.tagsOfClip("id").map { it.label })
+        assertEquals(listOf("IRL"), StubApi(listOf(Stub("GET clips/id/tags", 200, tags))).client.tagsOfClip("id").map { it.label })
         assertEquals(listOf("IRL", "irl", "English", "Short (0-30s)"), StubApi(200 to tags).client.popularTags().map { it.label })
     }
 
     @Test
-    fun findsACategoryTheApiCannotLookUp() = runBlocking {
-        val missing = 404 to """{"error": "Game not found"}"""
+    fun saysWhenNoCategoryIsFound() = runBlocking {
         val game = """{"game": {"id": "found", "twitch_game_id": "fixture-category", "clip_count": 3,
             "follower_count": 1, "is_following": true}}"""
-        val api = StubApi(missing, 200 to fixture("categories-populated"), 200 to game)
+        val api = StubApi(200 to game)
         assertTrue(api.client.category("fixture-category")!!.isFollowing)
-        assertTrue(api.requests.last().encodedPath.startsWith("/api/v1/games/00000000"))
-        assertNull(StubApi(missing, 200 to fixture("categories-populated")).client.category("other"))
+        assertEquals("/api/v1/games/fixture-category", api.requests.single().encodedPath)
+        assertNull(StubApi(404 to """{"error": "Game not found"}""").client.category("other"))
     }
 
     @Test

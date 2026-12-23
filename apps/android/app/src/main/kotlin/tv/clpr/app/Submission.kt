@@ -83,6 +83,9 @@ data class SubmissionDraft(
     /** Titles are optional, but the server refuses very short ones. */
     val titleIsTooShort get() = title.trim().toByteArray().size in 1..2
 
+    /** Whether someone typed more here than the link. */
+    val saysMore get() = dropSuggestions(unlessFor = null).copy(link = "") != SubmissionDraft()
+
     fun fill(preview: ClipPreview, link: String): SubmissionDraft {
         var draft = dropSuggestions(unlessFor = link).copy(suggestedFor = link)
         if (draft.title.isEmpty()) draft = draft.copy(title = preview.title, suggestedTitle = preview.title)
@@ -234,6 +237,10 @@ suspend fun ApiClient.uploadVideo(draft: SubmissionDraft, name: String, video: R
     }.build()
     return decode<SubmittedAnswer>(upload("submissions/upload", form)).submission
 }
+
+/** The last few sent, newest first. */
+suspend fun ApiClient.recentSubmissions(): List<Submission> =
+    get<SubmissionPage>("submissions", "page" to "1", "limit" to "5").data.orEmpty()
 
 suspend fun ApiClient.submissions(page: Int): Page<SubmissionEntry, Int> {
     val found = get<SubmissionPage>("submissions", "page" to "$page", "limit" to "20")

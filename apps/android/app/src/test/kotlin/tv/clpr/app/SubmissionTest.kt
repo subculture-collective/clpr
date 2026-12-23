@@ -137,4 +137,24 @@ class SubmissionTest {
         assertEquals(Check.AlreadyOnClpr("there"), model.check)
         assertFalse(model.canSubmit)
     }
+
+    @Test
+    fun asksBeforeASharedClipReplacesWhatWasTyped() {
+        val old = SubmissionDraft("https://clips.twitch.tv/old", title = "From Twitch", suggestedTitle = "From Twitch",
+            suggestedFor = "https://clips.twitch.tv/old")
+        var model = SubmitModel(StubApi().client, old, {}, shared = "https://youtu.be/new")
+        assertNull(model.offered)
+        assertEquals(SubmissionDraft("https://youtu.be/new"), model.draft)
+
+        val typed = old.copy(reason = "Because")
+        model = SubmitModel(StubApi().client, typed, {}, shared = "https://youtu.be/new")
+        assertEquals("https://youtu.be/new", model.offered)
+        assertEquals(typed, model.draft)
+        model.keepDraft()
+        assertTrue(model.take(old.link))
+        assertNull(model.offered)
+        assertEquals(typed, model.draft)
+        model.startOver("https://youtu.be/new")
+        assertEquals(SubmissionDraft("https://youtu.be/new"), model.draft)
+    }
 }

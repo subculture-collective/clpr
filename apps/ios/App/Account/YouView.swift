@@ -5,7 +5,7 @@ struct YouView: View {
     @State private var asksToSignOut = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let account = session.account {
@@ -22,7 +22,22 @@ struct YouView: View {
                         .buttonStyle(.plain)
                         separator
                     }
+                    if session.account?.hasCreatorTools == true {
+                        NavigationLink(value: CreatorRoute.tools) {
+                            LinkRow(title: "Creator tools", detail: "Manage clips and see how they're doing.")
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
+                    if session.account?.canModerate == true {
+                        NavigationLink(value: ModerationRoute.home) {
+                            LinkRow(title: "Moderation", detail: "Review queue, submissions and more.")
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     SubmissionLinks()
+                    SettingsLinks()
                     separator
                     if session.isSignedIn {
                         NavigationLink(value: PeopleRoute.blocked) {

@@ -78,23 +78,25 @@ extension StubbedTests { @Suite struct FeedTests {
             {"id": "00000000-0000-4000-8000-000000000004", "name": "Short", "slug": "duration/short", "display_name": "Short (0-30s)"}
         ]}
         """#
-        let tags = try await client((200, body)).tags(ofClip: UUID())
+        let id = UUID()
+        let configuration = URLSessionConfiguration.ephemeral
+        let route = "GET clips/\(id.uuidString.lowercased())/tags"
+        StubURLProtocol.install([.init(route: route, status: 200, body: body)], in: configuration)
+        let api = APIClient(baseURL: URL(string: "https://clpr.test/api/v1")!, session: URLSession(configuration: configuration))
+        let tags = try await api.tags(ofClip: id)
         #expect(tags.map(\.label) == ["IRL"])
         let all = try await client((200, body)).popularTags()
         #expect(all.map(\.label) == ["IRL", "irl", "English", "Short (0-30s)"])
     }
 
-    @Test func findsACategoryTheAPICannotLookUp() async throws {
-        let list = try fixture("categories-populated")
+    @Test func saysWhenNoCategoryIsFound() async throws {
         let game = #"""
         {"game": {"id": "00000000-0000-4000-8000-000000000002", "twitch_game_id": "fixture-category",
         "clip_count": 3, "follower_count": 1, "is_following": true}}
         """#
-        let api = client((404, #"{"error": "Game not found"}"#), (200, list), (200, game))
-        #expect(try await api.category(twitchID: "fixture-category")?.isFollowing == true)
-        #expect(sent() == "games/00000000-0000-4000-8000-000000000002")
-        let unknown = client((404, #"{"error": "Game not found"}"#), (200, list))
-        #expect(try await unknown.category(twitchID: "other") == nil)
+        #expect(try await client((200, game)).category(twitchID: "fixture-category")?.isFollowing == true)
+        #expect(sent() == "games/fixture-category")
+        #expect(try await client((404, #"{"error": "Game not found"}"#)).category(twitchID: "other") == nil)
     }
 
     @Test func readsCollections() async throws {

@@ -5,7 +5,8 @@ import Synchronization
 /// Lets tests supply API responses. UI tests set `CLPR_STUB_RESPONSES` to a JSON array of
 /// `{"status": 200, "body": "...", "route": "POST clips/1/vote"}`. A response with a route answers
 /// only that method and path; the others answer whatever is left. Both kinds are used in order, and
-/// the last one that fits repeats. Status 0 means no connection. Compiled out of release builds.
+/// the last one that fits repeats. Every row of a list asks for its clip's tags, so without a route
+/// of its own that request gets none and isn't recorded. Status 0 means no connection. Compiled out of release builds.
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     struct Response: Codable, Sendable {
         var route: String?
@@ -57,6 +58,11 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         let url = request.url!
         let path = url.path().split(separator: "/api/v1/", maxSplits: 1).last.map(String.init) ?? ""
         let route = "\(request.httpMethod ?? "GET") \(path)"
+        if route.wholeMatch(of: /GET clips\/[^\/]+\/tags/) != nil,
+           !Self.responses.withLock({ list in list.contains { $0.route == route } }) {
+            answer(Response(status: 200, body: #"{"tags": []}"#), to: url)
+            return
+        }
         Self.received.withLock {
             $0.append(Request(
                 route: route, url: url, token: request.value(forHTTPHeaderField: "Authorization"), body: sentBody()
@@ -69,6 +75,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             }
             return list.count { $0.route == wanted } > 1 ? list.remove(at: index) : list[index]
         }
+        answer(next, to: url)
+    }
+
+    private func answer(_ next: Response, to url: URL) {
         guard next.status != 0,
               let response = HTTPURLResponse(url: url, statusCode: next.status, httpVersion: nil, headerFields: nil)
         else {

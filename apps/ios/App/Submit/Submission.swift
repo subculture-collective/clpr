@@ -70,6 +70,14 @@ struct SubmissionDraft: Codable, Equatable, Sendable {
 
     var isEmpty: Bool { self == SubmissionDraft() }
 
+    /// Whether someone typed more here than the link.
+    var saysMore: Bool {
+        var rest = self
+        rest.dropSuggestions(unlessFor: nil)
+        rest.link = ""
+        return !rest.isEmpty
+    }
+
     /// Titles are optional, but the server refuses very short ones.
     var titleIsTooShort: Bool {
         let length = title.trimmingCharacters(in: .whitespaces).utf8.count
@@ -113,7 +121,7 @@ struct SubmissionDraft: Codable, Equatable, Sendable {
         tags.append(slug)
     }
 
-    private static let key = "submissionDraft"
+    static let key = "submissionDraft"
 
     static func saved(in defaults: UserDefaults = .standard) -> SubmissionDraft {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? SubmissionDraft()
@@ -255,6 +263,12 @@ extension APIClient {
         return answer.submission
     }
 
+    /// The last few sent, newest first.
+    func recentSubmissions() async throws -> [Submission] {
+        let found: SubmissionPage = try await get("submissions", query: ["page": "1", "limit": "5"])
+        return found.data ?? []
+    }
+
     func submissions(page: Int) async throws -> Page<SubmissionEntry, Int> {
         let found: SubmissionPage = try await get("submissions", query: ["page": String(page), "limit": "20"])
         var entries = (found.data ?? []).map(SubmissionEntry.submission)
@@ -268,6 +282,12 @@ extension APIClient {
 }
 
 extension String {
+    /// The address in text that may say more than the address, or all of it if it has none.
+    var firstLink: String {
+        split(whereSeparator: \.isWhitespace).first { $0.contains("://") }.map(String.init)
+            ?? trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Nil instead of a string with nothing to read in it.
     var nonBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)

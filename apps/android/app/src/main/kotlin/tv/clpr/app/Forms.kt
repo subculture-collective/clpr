@@ -50,6 +50,8 @@ fun FormDialog(
     val scope = rememberCoroutineScope()
     var isSaving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Leaving would hide how the save went.
+    val dismiss = { if (!isSaving) onDismiss() }
 
     fun save() {
         isSaving = true
@@ -65,8 +67,8 @@ fun FormDialog(
         }
     }
 
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Screen(heading, onDismiss) { modifier ->
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Screen(heading, dismiss) { modifier ->
             Column(
                 modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 Arrangement.spacedBy(12.dp),
@@ -80,8 +82,8 @@ fun FormDialog(
 }
 
 @Composable
-fun FormHeading(text: String) {
-    Text(text, Modifier.padding(top = 12.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title)
+fun FormHeading(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.padding(top = 12.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title)
 }
 
 /** Shows [chosen] and opens the other choices on a tap. */
@@ -110,16 +112,16 @@ fun <Choice> ChoiceRow(
 }
 
 @Composable
-fun SwitchRow(title: String, detail: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, detail: String?, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().toggleable(isOn, enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp)
             .padding(vertical = 8.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Theme.textPrimary, style = Theme.body)
-            Text(detail, color = Theme.textSecondary, style = Theme.body)
+            detail?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
         }
-        Switch(isOn, onCheckedChange = null)
+        Switch(isOn, onCheckedChange = null, enabled = enabled)
     }
 }

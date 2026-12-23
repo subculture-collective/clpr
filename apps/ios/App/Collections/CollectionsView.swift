@@ -81,7 +81,7 @@ struct CollectionView: View {
             header: AnyView(header),
             fetch: { [api, id = list.id] in try await api.clips(inList: id, offset: $0 ?? 0) }
         ) { _, clip in
-            NavigationLink(value: clip) { ClipRow(clip: clip, rank: nil) }
+            ClipCard(clip: clip)
         }
         .navigationTitle(list.name)
         .navigationBarTitleDisplayMode(.inline)

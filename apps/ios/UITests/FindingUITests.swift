@@ -16,12 +16,13 @@ final class FindingUITests: XCTestCase {
     func testSearchesEverythingAndKeepsSavedSearches() throws {
         let found = try fixture("search-populated").replacingOccurrences(of: #""creators": []"#, with: """
         "creators": [{"id": "00000000-0000-4000-8000-000000000005", "username": "fixture-fan", \
-        "display_name": "Fixture fan", "karma_points": 3}]
+        "display_name": "Fixture fan", "karma_points": 3, "bio": "Clips speedruns."}]
         """)
         let app = try launch(
             [
                 Stub("GET feeds/clips", 200, try feed()), Stub("GET auth/me", 200, Accounts.viewer),
                 Stub("GET search/history", 200, #"{"search_history": [{"query": "comeback"}]}"#),
+                Stub("DELETE search/history", 204, ""),
                 Stub("GET search/trending", 200, #"{"trending_searches": [{"query": "speedrun"}]}"#),
                 Stub("GET search/suggestions", 200, """
                 {"suggestions": [{"text": "Fixture category", "type": "game"}, {"text": "Content: Funny", "type": "tag"}]}
@@ -37,6 +38,11 @@ final class FindingUITests: XCTestCase {
         appears(app.buttons["comeback"])
         capture("search start")
         try audit(app)
+        tap(app.buttons["Clear recent searches"])
+        appears(app.staticTexts["This removes them here and on clpr.tv."])
+        app.buttons.matching(identifier: "Clear all").allElementsBoundByIndex.first(where: \.isHittable)?.tap()
+        XCTAssertTrue(app.buttons["comeback"].waitForNonExistence(timeout: 10))
+        appears(app.buttons["speedrun"])
 
         let field = app.searchFields.firstMatch
         tap(field)
@@ -46,12 +52,19 @@ final class FindingUITests: XCTestCase {
         capture("suggestions")
         try audit(app)
         suggestion.tap()
-        appears(app.buttons["Fixture fan, @fixture-fan · 3 uppies"])
+        appears(app.buttons["Fixture fan, @fixture-fan · 3 uppies, Clips speedruns."])
+        appears(app.staticTexts["1 result"])
         appears(app.staticTexts["Creators"])
         capture("search results")
         try audit(app)
 
         tap(app.buttons["Save search"])
+        let name = app.alerts["Save search"].textFields.firstMatch
+        appears(name)
+        capture("name search")
+        tap(name)
+        name.typeText("Fixture finds")
+        app.alerts.buttons["Save"].tap()
         appears(app.buttons["Remove saved search"])
         tap(app.buttons["Sort: Relevance"])
         tap(app.buttons["Recent"])
@@ -66,11 +79,12 @@ final class FindingUITests: XCTestCase {
         appears(app.buttons["Remove filter: Past week"])
 
         tap(app.buttons["Clear text"])
-        let remove = app.buttons["Remove saved search Fixture category"]
+        let remove = app.buttons["Remove saved search Fixture finds"]
         appears(remove)
+        appears(app.buttons["Fixture finds, “Fixture category”"])
         capture("saved searches")
         try audit(app)
-        tap(app.buttons["Clear all"])
+        tap(app.buttons["Clear saved searches"])
         appears(app.staticTexts["This removes every saved search from this device."])
         capture("clear saved searches")
         // The dialog covers the button that opened it.
@@ -102,7 +116,7 @@ final class FindingUITests: XCTestCase {
             Stub("GET leaderboards/engagement", 200, #"{"entries": []}"#),
             Stub("GET broadcasters/rankings", 200, """
             {"data": [{"broadcaster_id": "fixture-channel", "broadcaster_name": "Fixture channel", "total_clips": 4, \
-            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}]}
+            "total_comments": 1, "follower_count": 2, "engagement_score": 9.5}], "meta": {"total": 1, "limit": 100, "offset": 0}}
             """),
             Stub("GET broadcasters/discover", 200, try fixture("creators-populated")),
             Stub("GET broadcasters/live", 200, """
@@ -146,7 +160,7 @@ final class FindingUITests: XCTestCase {
         app.buttons["Engagement"].tap()
         appears(app.staticTexts["No rankings yet"])
         app.buttons["Creators"].tap()
-        appears(app.buttons["Number 1, Fixture channel, 4 clips · 1 comment · 2 followers"])
+        appears(app.buttons["Number 1, Fixture channel, Engagement score 9.5 · 4 clips · 1 comment · 2 followers"])
         capture("creator rankings")
         try audit(app)
         back(app)

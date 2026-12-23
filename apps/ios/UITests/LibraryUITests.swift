@@ -138,8 +138,10 @@ final class LibraryUITests: XCTestCase {
         app.buttons["Create"].tap()
 
         tap(app.buttons["Make a playlist now"])
+        tap(app.alerts.buttons["Make playlist"])
         XCTAssertTrue(app.staticTexts["No clips fit these rules right now."].waitForExistence(timeout: 10))
         tap(app.buttons["Make a playlist now"])
+        tap(app.alerts.buttons["Make playlist"])
         XCTAssertTrue(app.buttons["Play all"].waitForExistence(timeout: 10))
         back(app)
         XCTAssertTrue(app.buttons["Open the latest playlist"].waitForExistence(timeout: 10))
@@ -281,6 +283,7 @@ extension LiveUITests {
         tap(app.buttons["The last year"])
         app.buttons["Create"].tap()
         tap(app.buttons["Make a playlist now"])
+        tap(app.alerts.buttons["Make playlist"])
         XCTAssertTrue(app.buttons["Play all"].waitForExistence(timeout: 20))
         capture("live playlist from rules")
         tap(app.buttons["More"])

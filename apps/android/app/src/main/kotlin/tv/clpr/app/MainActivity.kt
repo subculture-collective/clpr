@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -88,7 +89,13 @@ class MainActivity : ComponentActivity() {
         private var session: Session? = null
 
         /** One session for as long as the app runs, whatever happens to its window. */
-        fun session(context: Context) = session ?: Session(ApiClient.live(context)).also { session = it }
+        fun session(context: Context) =
+            session ?: Session(ApiClient.live(context), onSignOut = { forgetDrafts(context) }).also { session = it }
+
+        /** Comments and submissions that weren't sent aren't for the next person to read or send. */
+        private fun forgetDrafts(context: Context) = listOf("drafts", "submission").forEach {
+            context.getSharedPreferences(it, Context.MODE_PRIVATE).edit { clear() }
+        }
     }
 }
 
@@ -107,7 +114,7 @@ private data object LibraryTab
 @Serializable
 private data object YouTab
 
-private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
+enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
     Clips(ClipsTab, "Clips", R.drawable.ic_clips),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
     Library(LibraryTab, "Library", R.drawable.ic_library),
@@ -164,6 +171,7 @@ fun ClprApp(
             Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
         }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
+        if (session.offersInterests) InterestsDialog(session)
     }
 }
 
@@ -229,14 +237,22 @@ private fun Tabs(
             session.clipToAdd = null
             screens.open(AddToPlaylistRoute(clip.id))
         }
+        fun open(route: Any) = when {
+            route is Tab -> nav.switchTo(route)
+            // Its first screen says why to sign in.
+            route is LibraryRoute && !session.isSignedIn -> nav.switchTo(Tab.Library)
+            !nav.isShowing(route) -> nav.navigate(route)
+            else -> Unit
+        }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
-            if (route == null) context.openInBrowser(link) else if (!nav.isShowing(route)) nav.navigate(route)
+            if (route == null) context.openInBrowser(link) else open(route)
             onLinkOpened()
         }
         LaunchedEffect(shared) {
-            if (shared == null) return@LaunchedEffect
-            nav.navigate(SubmitRoute(shared))
+            val route = routeFor(SubmitModel.address(shared ?: return@LaunchedEffect)) ?: SubmitRoute(shared)
+            val isOpen = route is SubmitRoute && nav.isShowing(route)
+            if (isOpen) nav.currentBackStackEntry?.savedStateHandle?.set(SHARED_LATER, shared) else open(route)
             onSharedOpened()
         }
         if (showsTabs) {
@@ -288,6 +304,9 @@ fun NavController.isShowing(route: Any): Boolean {
         is ClipCollection -> current.shows<ClipCollection> { it.kind == route.kind && it.id == route.id }
         is TagRoute -> current.shows<TagRoute> { it.slug == route.slug }
         is CollectionRoute -> current.shows<CollectionRoute> { it.id == route.id }
+        is LibraryRoute -> current.shows<LibraryRoute> { it == route }
+        // Never on top of what is being typed.
+        is SubmitRoute -> current.destination.hasRoute<SubmitRoute>()
         is CountdownRoute -> current.shows<CountdownRoute> { it.day == route.day && it.series == route.series }
         else -> false
     }

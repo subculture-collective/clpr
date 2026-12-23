@@ -37,12 +37,16 @@ final class SubmitModel {
     /// How much of the video has been sent, from 0 to 1.
     private(set) var progress = 0.0
     private var sending: Task<Void, Never>?
+    /// An address another app shared, while the draft still says something about another clip.
+    var offered: String?
     let api: APIClient
 
     init(api: APIClient) {
         self.api = api
     }
 
+    /// Leaving the screen now would lose track of the upload.
+    var isUploading: Bool { isSending && source == .video }
     var address: ClipAddress? { ClipAddress(draft.link) }
 
     var canSubmit: Bool {
@@ -89,8 +93,19 @@ final class SubmitModel {
 
     /// Takes the address out of pasted text, which may say more than the address.
     func paste(_ text: String) {
-        draft.link = text.split(whereSeparator: \.isWhitespace).first { $0.contains("://") }.map(String.init)
-            ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.link = text.firstLink
+    }
+
+    /// Starts over with the address in text from another app. It asks first if that would lose something typed.
+    func take(shared text: String) {
+        source = .link
+        let link = text.firstLink
+        guard link != draft.link else { return }
+        if draft.saysMore { offered = link } else { startOver(with: link) }
+    }
+
+    func startOver(with link: String) {
+        draft = SubmissionDraft(link: link)
     }
 
     func clear() {

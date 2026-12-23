@@ -1,8 +1,10 @@
 package tv.clpr.app
 
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +27,9 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,12 +44,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,7 +62,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,7 +83,9 @@ fun NavGraphBuilder.commentScreens(nav: Navigator) {
     composable<CommentsRoute> { entry ->
         val clipId = entry.toRoute<CommentsRoute>().clipId
         val account = LocalSession.current.account?.id
-        CommentsScreen(clipId, viewModel { CommentsModel(clipId, nav.api, account) }, nav::back) {
+        val drafts = LocalContext.current.getSharedPreferences("drafts", Context.MODE_PRIVATE)
+        val model = viewModel { CommentsModel(clipId, nav.api, account, SavedDrafts(drafts)) }
+        CommentsScreen(clipId, model, nav::back) {
             nav.open(UserRoute(it))
         }
     }
@@ -103,7 +110,12 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onU
     Screen(
         if (root == null) "Comments" else "Thread",
         if (root == null) onBack else closeThread,
-        actions = { if (root == null) SortMenu(model) },
+        actions = {
+            if (root == null) {
+                val sorts = CommentSort.entries.map { MenuChoice(it.title, it == model.sort) { model.show(it) } }
+                SortMenu(model.sort.title, listOf(sorts))
+            }
+        },
     ) { modifier ->
         val actions = CommentActions(
             clipId = clipId,
@@ -137,9 +149,15 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onU
     }
 
     deleting?.let { comment ->
-        ConfirmDialog("Delete this comment?", "This can't be undone.", "Delete", { deleting = null }) {
-            session.perform("delete your comment", "Couldn't delete the comment.") {
-                model.delete(comment, isOwn = comment.userId == session.account?.id)
+        val isOwn = comment.userId == session.account?.id
+        val verb = if (isOwn) "Delete" else "Remove"
+        ConfirmDialog(
+            "$verb this comment?",
+            if (isOwn) "This can't be undone." else "Everyone sees that a moderator removed it. This can't be undone.",
+            verb, { deleting = null },
+        ) {
+            session.perform("delete your comment", "Couldn't ${verb.lowercase()} the comment.") {
+                model.delete(comment, isOwn)
             }
         }
     }
@@ -157,26 +175,6 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onU
         }
     }
     model.reporting?.let { ReportDialog(ReportTarget(ReportTarget.Kind.Comment, it)) { model.reporting = null } }
-}
-
-@Composable
-private fun SortMenu(model: CommentsModel) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            { isOpen = true },
-            Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Sort, ${model.sort.title}" },
-        ) { Text(model.sort.title, color = Theme.link, style = Theme.title) }
-        DropdownMenu(isOpen, { isOpen = false }, containerColor = Theme.surface) {
-            CommentSort.entries.forEach { sort ->
-                DropdownMenuItem(
-                    text = { Text(sort.title, style = Theme.body) },
-                    onClick = { isOpen = false; model.show(sort) },
-                    modifier = Modifier.semantics { selected = sort == model.sort },
-                )
-            }
-        }
-    }
 }
 
 /** What a comment's buttons do. */
@@ -285,7 +283,8 @@ private fun Header(comment: Comment, onOpen: () -> Unit) {
         comment.createdAt.toEpochMilliseconds(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
         DateUtils.FORMAT_ABBREV_RELATIVE,
     ).toString()
-    val details = listOfNotNull(role, age, "edited".takeIf { comment.isEdited }).joinToString(" · ")
+    val karma = comment.authorKarma?.let { "${it.formatted} uppies" }
+    val details = listOfNotNull(role, karma, age, "edited".takeIf { comment.isEdited }).joinToString(" · ")
     FlowRow(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile", role = Role.Button, onClick = onOpen)
             .heightIn(min = 48.dp).wrapContentHeight()
@@ -360,7 +359,7 @@ private fun Menu(comment: Comment, actions: CommentActions) {
             if (isOwn && (Clock.System.now() - comment.createdAt).inWholeSeconds < EDIT_WINDOW_SECONDS) {
                 Item("Edit") { actions.edit(comment) }
             }
-            if (isOwn || account?.role == "admin") Item("Delete") { actions.delete(comment) }
+            if (isOwn || account?.canModerate == true) Item(if (isOwn) "Delete" else "Remove") { actions.delete(comment) }
             Item("Share") { context.share(Website.comment(comment.id, actions.clipId)) }
             if (comment.children.isNotEmpty()) {
                 Item(if (comment.id in model.collapsed) "Show replies" else "Hide replies") {
@@ -385,6 +384,7 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
     val draft = model.draft
     val isEditing = draft is Draft.Edit
     val length = model.text.text.length
+    var isFocused by remember { mutableStateOf(false) }
 
     fun submit() {
         val failure = if (isEditing) "Couldn't save your changes." else "Couldn't post your comment."
@@ -415,20 +415,20 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), Theme.textSecondary, style = Theme.data)
                 LinkText("Cancel") {
-                    if (isEditing) model.text = TextFieldValue()
-                    model.draft = Draft.New
+                    model.write(Draft.New)
                     focusManager.clearFocus()
                 }
             }
         }
+        if (isFocused || model.text.text.isNotEmpty()) Formatting(model, focus)
         Row(
             Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             OutlinedTextField(
                 model.text,
-                { if (it.text.length <= MAX_COMMENT_LENGTH) model.text = it },
-                Modifier.weight(1f).focusRequester(focus),
+                { if (it.text.length <= MAX_COMMENT_LENGTH) model.type(it) },
+                Modifier.weight(1f).focusRequester(focus).onFocusChanged { isFocused = it.isFocused },
                 textStyle = Theme.body,
                 placeholder = { Text("Add a comment", style = Theme.body) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -454,6 +454,29 @@ private fun Composer(model: CommentsModel, focus: FocusRequester) {
                 "${MAX_COMMENT_LENGTH - length} characters left", Modifier.padding(start = 16.dp, bottom = 8.dp),
                 Theme.textTertiary, style = Theme.data,
             )
+        }
+    }
+}
+
+@Composable
+private fun Formatting(model: CommentsModel, focus: FocusRequester) {
+    var isPreviewing by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 8.dp)) {
+        FlowRow(Modifier.fillMaxWidth()) {
+            MarkdownFormat.entries.forEach { format ->
+                LinkText(format.name) {
+                    val next = format.apply(model.text)
+                    if (next.text.length <= MAX_COMMENT_LENGTH) model.type(next)
+                    focus.requestFocus()
+                }
+            }
+            LinkText(if (isPreviewing) "Hide preview" else "Preview") { isPreviewing = !isPreviewing }
+        }
+        if (isPreviewing) {
+            Column(
+                Modifier.padding(horizontal = 8.dp).fillMaxWidth().border(1.dp, Theme.border).heightIn(max = 160.dp)
+                    .verticalScroll(rememberScrollState()).padding(8.dp).semantics { contentDescription = "Preview" },
+            ) { CommentText(model.text.text.ifBlank { "Nothing to preview." }) }
         }
     }
 }

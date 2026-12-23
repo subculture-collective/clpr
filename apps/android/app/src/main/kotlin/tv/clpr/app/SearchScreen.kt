@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,10 +24,12 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -67,6 +72,9 @@ class SearchModel(
         private set
     var saved by mutableStateOf(saved)
         private set
+    /** How many results the search on screen found, once it has answered. */
+    var total by mutableStateOf<Int?>(null)
+        private set
 
     fun edit(text: String) {
         request = request.copy(text = text)
@@ -86,16 +94,25 @@ class SearchModel(
         // The API accepts phrases of up to 200 characters.
         val search = request.copy(text = request.text.trim().take(200))
         searched = search.text
-        results = if (search.text.isEmpty()) null else PagedListModel(SearchHit::key) { api.search(search, it ?: 1) }
+        total = null
+        results = if (search.text.isEmpty()) {
+            null
+        } else {
+            PagedListModel(SearchHit::key) { page: Int? -> api.search(search, page ?: 1) { total = it } }
+        }
     }
 
     /** The words as typed now, so a saved search matches what is on screen. */
-    val current get() = request.copy(text = searched)
+    val current get() = request.copy(text = searched).unnamed
 
-    fun toggleSaved() {
-        val search = current
-        keep(if (search in saved) saved - search else (listOf(search) + saved).take(50))
+    val isSaved get() = current.let { search -> saved.any { it.unnamed == search } }
+
+    fun save(name: String) {
+        val kept = current.copy(name = name.trim().take(100).ifEmpty { null })
+        keep((listOf(kept) + saved.filter { it.unnamed != kept.unnamed }).take(50))
     }
+
+    fun unsave() = keep(saved.filter { it.unnamed != current })
 
     fun forget(search: SearchRequest) = keep(saved - search)
 
@@ -199,8 +216,9 @@ private fun Suggestions(suggestions: List<Suggestion>, onChoose: (String) -> Uni
 private fun SearchStart(model: SearchModel) {
     val session = LocalSession.current
     // Both lists are extras, so one that can't load is left out.
-    val recent by produceState(emptyList<String>(), session.isSignedIn) {
-        value = try {
+    var recent by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(session.isSignedIn) {
+        recent = try {
             if (session.isSignedIn) session.api.searchHistory() else emptyList()
         } catch (_: ApiError) {
             emptyList()
@@ -214,6 +232,7 @@ private fun SearchStart(model: SearchModel) {
         }
     }
     var isClearing by rememberSaveable { mutableStateOf(false) }
+    var isClearingRecent by rememberSaveable { mutableStateOf(false) }
     val search = { text: String ->
         model.edit(text)
         model.submit()
@@ -228,18 +247,17 @@ private fun SearchStart(model: SearchModel) {
             )
         }
         if (model.saved.isNotEmpty()) {
-            ListHeading("Saved searches") {
-                TextButton({ isClearing = true }, Modifier.heightIn(min = 48.dp)) {
-                    Text("Clear all", color = Theme.link, style = Theme.title)
-                }
-            }
+            ListHeading("Saved searches") { ClearAll("Clear saved searches") { isClearing = true } }
             model.saved.forEach { saved ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        LinkRow(saved.text, saved.summary.takeIf { it.isNotEmpty() }) { model.choose(saved) }
+                        // A named search still says what it searches for.
+                        val words = saved.name?.let { "“${saved.text}”" }
+                        val detail = listOfNotNull(words, saved.summary.ifEmpty { null }).joinToString(" · ")
+                        LinkRow(saved.name ?: saved.text, detail.ifEmpty { null }) { model.choose(saved.unnamed) }
                     }
                     IconButton({ model.forget(saved) }) {
-                        Icon(painterResource(R.drawable.ic_clear), "Remove saved search ${saved.text}", tint = Theme.textSecondary)
+                        Icon(painterResource(R.drawable.ic_clear), "Remove saved search ${saved.name ?: saved.text}", tint = Theme.textSecondary)
                     }
                 }
                 HorizontalDivider(color = Theme.border)
@@ -247,19 +265,15 @@ private fun SearchStart(model: SearchModel) {
         }
         // Words are listed once, in the first list that has them.
         val saved = model.saved.map { it.text }.toSet()
-        val lists = listOf("Recent searches" to recent - saved, "Trending searches" to trending - saved - recent.toSet())
-        lists.forEach { (title, searches) ->
-            if (searches.isNotEmpty()) {
-                ListHeading(title)
-                searches.forEach { text ->
-                    Text(
-                        text,
-                        Modifier.fillMaxWidth().clickable { search(text) }.heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp).wrapContentHeight(),
-                        Theme.link, style = Theme.body,
-                    )
-                }
-            }
+        val searched = recent - saved
+        val others = trending - saved - recent.toSet()
+        if (searched.isNotEmpty()) {
+            ListHeading("Recent searches") { ClearAll("Clear recent searches") { isClearingRecent = true } }
+            Words(searched, search)
+        }
+        if (others.isNotEmpty()) {
+            ListHeading("Trending searches")
+            Words(others, search)
         }
     }
     if (isClearing) {
@@ -268,6 +282,34 @@ private fun SearchStart(model: SearchModel) {
             onConfirm = model::forgetAll, onDismiss = { isClearing = false },
         )
     }
+    if (isClearingRecent) {
+        ConfirmDialog(
+            "Clear recent searches?", "This removes them here and on clpr.tv.", "Clear all",
+            onDismiss = { isClearingRecent = false },
+        ) {
+            session.perform("clear your recent searches", "Couldn't clear your recent searches.") {
+                session.api.text(Method.DELETE, "search/history")
+                recent = emptyList()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClearAll(description: String, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics { contentDescription = description }) {
+        Text("Clear all", Modifier.clearAndSetSemantics {}, Theme.link, style = Theme.title)
+    }
+}
+
+@Composable
+private fun Words(words: List<String>, onSearch: (String) -> Unit) = words.forEach { text ->
+    Text(
+        text,
+        Modifier.fillMaxWidth().clickable { onSearch(text) }.heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp).wrapContentHeight(),
+        Theme.link, style = Theme.body,
+    )
 }
 
 @Composable
@@ -303,14 +345,42 @@ private fun ResultControls(model: SearchModel, onFilter: () -> Unit) {
                 Text(if (count == 0) "Filters" else "Filters ($count)", color = Theme.link, style = Theme.title)
             }
         }
-        val isSaved = model.current in model.saved
-        TextButton(model::toggleSaved, Modifier.heightIn(min = 48.dp)) {
+        var isNaming by rememberSaveable { mutableStateOf(false) }
+        val isSaved = model.isSaved
+        TextButton({ if (isSaved) model.unsave() else isNaming = true }, Modifier.heightIn(min = 48.dp)) {
             Text(if (isSaved) "Remove saved search" else "Save search", color = Theme.link, style = Theme.title)
         }
+        if (isNaming) SaveSearchDialog(onDismiss = { isNaming = false }, onSave = model::save)
+    }
+    model.total?.takeIf { it > 0 }?.let {
+        Text(
+            count(it, "result"), Modifier.padding(horizontal = 16.dp), Theme.textTertiary, style = Theme.data,
+        )
     }
     if (request.narrowsClips && request.filterNames.isNotEmpty()) {
         ActiveFilters(request.filterNames, { model.choose(request.without(it)) }) { model.choose(request.withoutFilters()) }
     }
+}
+
+@Composable
+private fun SaveSearchDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({ onDismiss(); onSave(name) }) { Text("Save", color = Theme.link, style = Theme.title) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Theme.link, style = Theme.title) } },
+        title = { Text("Save search", style = Theme.title) },
+        text = {
+            OutlinedTextField(
+                name, { name = it }, label = { Text("Name (optional)", style = Theme.body) },
+                singleLine = true, shape = RectangleShape,
+            )
+        },
+        shape = RectangleShape,
+        containerColor = Theme.surface,
+    )
 }
 
 @Composable
@@ -327,7 +397,7 @@ private fun ResultList(
     val kind = if (type == SearchType.All) "results" else type.label.lowercase()
     val advice = if (request.filterNames.isNotEmpty()) "Change or clear the filters." else request.scope.emptyAdvice
     // Creator pages are for streamers. Anyone else has a profile.
-    val openPerson = { person: SearchPerson ->
+    val openPerson: (SearchPerson) -> Unit = { person ->
         scope.launch {
             val id = person.twitchId
             val streams = id != null && try {
@@ -354,6 +424,7 @@ private fun ResultList(
             is SearchHit.Found -> ClipRow(hit.clip, rank = null) { onOpenClip(hit.clip) }
             is SearchHit.Person -> LinkRow(
                 hit.person.displayName, "@${hit.person.username} · ${count(hit.person.karmaPoints, "uppie")}",
+                portrait = RowImage(hit.person.avatarUrl), note = hit.person.bio?.ifBlank { null },
             ) { openPerson(hit.person) }
             is SearchHit.Game -> LinkRow(hit.game.name, count(hit.game.clipCount, "clip")) {
                 onOpen(ClipCollection(ClipCollection.Kind.Category, hit.game.id, hit.game.name))

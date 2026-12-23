@@ -66,21 +66,15 @@ struct SubmissionsView: View {
 
     private func totals(_ stats: SubmissionStats) -> some View {
         VStack(spacing: 8) {
-            total("Submitted", "\(stats.totalSubmissions)")
-            total("Approved", "\(stats.approvedCount)")
-            total("Waiting for review", "\(stats.pendingCount)")
-            total("Approval rate", (stats.approvalRate / 100).formatted(.percent.precision(.fractionLength(0...1))))
+            TotalRow(name: "Submitted", value: "\(stats.totalSubmissions)")
+            TotalRow(name: "Approved", value: "\(stats.approvedCount)")
+            TotalRow(name: "Waiting for review", value: "\(stats.pendingCount)")
+            TotalRow(
+                name: "Approval rate",
+                value: (stats.approvalRate / 100).formatted(.percent.precision(.fractionLength(0...1)))
+            )
         }
         .padding(16)
-    }
-
-    private func total(_ name: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(name).font(Theme.body).foregroundStyle(Theme.textSecondary)
-            Spacer()
-            Text(value).font(Theme.title).foregroundStyle(Theme.textPrimary)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func row(_ submission: Submission) -> some View {
@@ -122,6 +116,21 @@ struct SubmissionsView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A name and its number, read out together.
+struct TotalRow: View {
+    let name: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(name).font(Theme.body).foregroundStyle(Theme.textSecondary)
+            Spacer()
+            Text(value).font(Theme.title).foregroundStyle(Theme.textPrimary)
+        }
         .accessibilityElement(children: .combine)
     }
 }

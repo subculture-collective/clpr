@@ -1,6 +1,10 @@
 package tv.clpr.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -108,6 +112,28 @@ class SubmitUiTest : UiTest() {
         waitFor(hasText("Choose a video"))
         checkAccessibility()
         shot("upload")
+    }
+
+    /** What another app shares goes to the submit screen that is open, which asks before it drops what was typed. */
+    @Test
+    fun takesALinkSharedWhileSubmitting() {
+        val api = StubApi(listOf(Stub(null, 200, feed()), Stub("GET auth/me", 200, VIEWER_JSON)), viewer)
+        var shared by mutableStateOf<String?>("https://youtu.be/first")
+        rule.setContent { ClprApp(remember { Session(api.client) }, shared = shared, onSharedOpened = { shared = null }) }
+        waitFor(link and hasText("https://youtu.be/first"))
+        shared = "Look https://youtu.be/second"
+        waitFor(link and hasText("https://youtu.be/second"))
+        rule.onNode(hasText("Title") and hasSetTextAction()).performScrollTo().performTextInput("My own title")
+        shared = "https://youtu.be/third"
+        waitFor(hasText("Start over with the shared clip?"))
+        checkAccessibility()
+        shot("start over")
+        tap(hasText("Cancel"))
+        waitFor(link and hasText("https://youtu.be/second"))
+        shared = "https://youtu.be/third"
+        tap(hasText("Start over"))
+        waitFor(link and hasText("https://youtu.be/third"))
+        assertTrue(rule.onAllNodes(hasText("My own title")).fetchSemanticsNodes().isEmpty())
     }
 
     /** The submission it makes is rejected again, so it doesn't wait in the moderators' queue. */

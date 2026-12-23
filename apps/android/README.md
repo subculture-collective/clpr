@@ -8,6 +8,7 @@ people can:
 - browse countdowns, playlists, collections, creators, categories, topics, tags and
   leaderboards
 - read the comments on a clip and the profiles of the people who wrote them
+- put the day's top clip on the home screen, as a widget that updates every hour
 
 With an account, they can also:
 
@@ -18,6 +19,10 @@ With an account, they can also:
 - submit clips from an address or a video, and see what became of them
 - edit their profile and read their notifications (there are no push notifications yet)
 - report clips, comments and accounts, and block people
+- as a creator, rename and hide their clips, read their analytics, and manage
+  countdown results and clip packs
+- as a streamer, run a clip room for clips that chat posts, and, as a developer,
+  set up webhooks
 
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
@@ -65,12 +70,26 @@ Twitch's page opens in the phone's browser and returns to
 `https://clpr.tv/app/signed-in`. Android only allows that for the release
 certificate, so sign in with Twitch works in release builds, not debug ones.
 
+## Comments
+
+An unsent comment is kept in preferences, one for each clip and one for each reply,
+until it is sent or cleared.
+
 ## Submitting
 
 `SubmitScreen` sends a clip's address or a video from the photo picker, and
 `SubmissionsScreen` lists your submissions. A link shared from another app as text
-(`ACTION_SEND`) opens in the same form, where you check it before sending. The
-unfinished link draft stays on the device.
+(`ACTION_SEND`) opens in the same form, where you check it before sending; a page
+of clpr.tv opens as a link would. The unfinished link draft stays on the device.
+
+## Settings
+
+The You tab leads to privacy and countdown settings, two-step sign-in,
+statistics and interests. The setup key and backup codes are never saved by the
+app: screenshots are blocked while they show, and copies are marked sensitive.
+Interests are offered once after a plain sign-in, not after the test account
+button. Deleting an account and exporting data go through privacy@clpr.tv, as on
+the website.
 
 ## Playback
 
@@ -97,6 +116,30 @@ Saved clips, playlists, smart playlists, the queue and the watch history live on
 the server. Screens show a change at once and take it back if the request fails.
 After a change, call `session.changed` with the part of the library it affects,
 and the screens that show it load again.
+
+## Creator tools
+
+The You tab shows "Creator tools" to accounts with a Twitch ID and to moderators
+and admins. The dashboard manages the clips credited to a creator; countdown
+settings and clip packs appear only on your own. A creator's page has a Manage
+button for those who may use it. Analytics are found by the creator's name, and
+their charts are drawn on a Canvas with the same figures in words.
+
+The clip room follows the server over a WebSocket, which closes in the
+background; while it is down the room reads itself again with growing pauses.
+Allowing the Twitch bot happens on clpr.tv. The disposable API's test accounts
+can't open a room, as their names are not Twitch channel names. A webhook's
+secret is shown once and is not stored or logged.
+
+## Moderation
+
+Accounts with the moderator or admin role get a Moderation row on the You tab,
+with the review queue, reports, submissions, clips, comments, people, moderators
+and the audit log, then analytics, curated collections, playlist automation,
+countdowns, topics, tags, sync and webhook failures. The API reference stays on
+the website. The app only hides what a role can't use; the API decides. The
+website asks for two-factor sign-in for these tools, and the app says so when the
+API refuses for that reason. Removing a clip or a comment can't be undone.
 
 ## Links
 

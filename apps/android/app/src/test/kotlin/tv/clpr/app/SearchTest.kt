@@ -84,13 +84,19 @@ class SearchTest {
         val model = SearchModel(StubApi(200 to fixture("search-empty")).client, save = { kept = it })
         model.edit("one")
         model.submit()
-        model.toggleSaved()
+        model.save("  ")
         assertEquals(listOf(SearchRequest("one")), kept)
         assertEquals(kept, json.decodeFromString<List<SearchRequest>>(json.encodeToString(kept)))
         // Typing more doesn't change which search is saved.
         model.edit("one more")
-        model.toggleSaved()
+        assertTrue(model.isSaved)
+        model.unsave()
         assertTrue(kept.isEmpty())
+        // A name doesn't make it a different search.
+        model.save(" Mine ")
+        assertEquals(listOf(SearchRequest("one", name = "Mine")), kept)
+        model.choose(kept.single().unnamed)
+        assertTrue(model.isSaved)
     }
 
     @Test
@@ -120,16 +126,18 @@ class SearchTest {
     @Test
     fun ranksOnlyThoseWithPoints() = runBlocking {
         val api = StubApi(
-            200 to """{"entries": [{"rank": 1, "username": "a", "display_name": "A", "score": 2000},
+            200 to """{"entries": [{"rank": 1, "username": "a", "display_name": "A", "score": 2000,
+                "user_rank": "Regular", "total_comments": 3, "total_votes_cast": 1, "total_clips_submitted": 0},
                 {"rank": 2, "username": "b", "display_name": "B", "score": 0}]}""",
             200 to """{"data": [{"broadcaster_id": "9", "broadcaster_name": "C", "total_clips": 1, "total_comments": 2,
                 "follower_count": 3, "engagement_score": 4.5}]}""",
         )
         val karma = api.client.ranking(Board.Karma, 1)
-        assertEquals(listOf("A" to "2,000 uppies"), karma.items.map { it.name to it.detail })
+        assertEquals(listOf("A" to "Regular · 2,000 uppies"), karma.items.map { it.name to it.detail })
+        assertEquals("3 comments · 1 vote", karma.items.single().activity)
         assertNull(karma.next)
         val creators = api.client.ranking(Board.Creators, 1).items.single()
-        assertEquals("1 clip · 2 comments · 3 followers", creators.detail)
+        assertEquals("Engagement score 4.5 · 1 clip · 2 comments · 3 followers", creators.detail)
         assertEquals("9", creators.broadcasterId)
     }
 

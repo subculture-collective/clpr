@@ -45,7 +45,17 @@ fun UploadedPlayer(clip: Clip, onFailure: () -> Unit, onEnd: () -> Unit, modifie
     }
     DisposableEffect(player) {
         player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) = currentOnFailure()
+            private var isStream = false
+
+            // The address doesn't say what it leads to: what isn't a file may still be a stream.
+            override fun onPlayerError(error: PlaybackException) {
+                if (isStream || error.errorCode != PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) return currentOnFailure()
+                isStream = true
+                val item = player.currentMediaItem?.buildUpon()?.setMimeType(MimeTypes.APPLICATION_M3U8)?.build() ?: return currentOnFailure()
+                player.setMediaItem(item, player.currentPosition)
+                player.prepare()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) currentOnEnd()
             }

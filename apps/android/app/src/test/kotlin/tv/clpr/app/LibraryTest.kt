@@ -81,9 +81,15 @@ class LibraryTest {
     @Test
     fun readsHistory() = runBlocking {
         val entry = """{"id": "a", "progress_percent": 16.6, "completed": false, "watched_at": "2026-11-16T12:00:00Z", "clip": $clip}"""
-        val api = StubApi(200 to """{"history": [$entry], "total": 1}""")
-        assertEquals("16 percent watched", api.client.history(HistoryFilter.Unfinished).single().progress)
-        assertEquals("filter=in-progress&limit=100", api.requests.single().query)
+        val gone = """{"id": "b", "progress_percent": 5, "completed": false, "watched_at": "2026-11-16T12:00:00Z"}"""
+        val api = StubApi(
+            200 to """{"history": [$entry, $gone], "has_more": true}""",
+            200 to """{"history": [], "has_more": false}""",
+        )
+        val found = api.client.history(HistoryFilter.Unfinished, 0)
+        assertEquals(listOf("16 percent watched"), found.items.map { it.progress })
+        assertNull(api.client.history(HistoryFilter.Unfinished, found.next!!).next)
+        assertEquals("filter=in-progress&limit=50&offset=50", api.requests.last().query)
     }
 
     @Test

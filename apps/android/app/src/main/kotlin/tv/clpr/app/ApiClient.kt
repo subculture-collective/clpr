@@ -30,6 +30,8 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 sealed class ApiError : Exception() {
     data object Offline : ApiError() { private fun readResolve(): Any = Offline }
@@ -67,9 +69,10 @@ class ApiClient(
     suspend fun clips(collection: ClipCollection, page: Int): Page<Clip, Int> {
         val paging = arrayOf("page" to "$page", "limit" to "25")
         val filter = when (collection.kind) {
-            ClipCollection.Kind.Topic -> {
-                val found = get<TopicClips>("categories/${collection.id}/clips", "sort" to "hot", *paging)
-                return Page(found.clips.orEmpty(), if (found.hasMore) page + 1 else null)
+            ClipCollection.Kind.Topic -> return topicClips(collection.id, CategorySort.Hot, FeedChoice.Timeframe.All, page)
+            ClipCollection.Kind.ClippedBy -> {
+                val found = get<ClipResponse>("creators/${collection.id}/clips", *paging)
+                return Page(found.data, if (found.meta.hasNext) page + 1 else null)
             }
             ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
             ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")
@@ -168,6 +171,16 @@ class ApiClient(
         return authorized { load(request, it) }
     }
 
+    /** A WebSocket to [path], signed in like any request. The server refuses one without an Origin. */
+    suspend fun webSocket(path: String, listener: WebSocketListener): WebSocket {
+        val url = baseUrl.newBuilder().addPathSegments(path).build()
+        val request = Request.Builder().url(url).header("Origin", url.resolve("/").toString().trimEnd('/'))
+        credentials.accessToken(::refresh)?.let { request.header("Authorization", "Bearer $it") }
+        // It stays open for as long as the screen does, so only silence ends it.
+        val patient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).pingInterval(30, TimeUnit.SECONDS).build()
+        return patient.newWebSocket(request.build(), listener)
+    }
+
     /** A POST that may take minutes, such as a video. Cancelling the caller cancels it. */
     suspend fun upload(path: String, body: RequestBody): String {
         val request = Request.Builder().url(baseUrl.newBuilder().addPathSegments(path).build()).post(body).build()
@@ -196,7 +209,8 @@ class ApiClient(
         val url = baseUrl.newBuilder().addPathSegments(path)
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }
         // OkHttp insists on a body for these, even an empty one.
-        val content = body?.toString()?.toRequestBody("application/json".toMediaType())
+        // A text body gets a charset, and rejecting a queue item answers 415 to anything but the plain type.
+        val content = body?.toString()?.toByteArray()?.toRequestBody("application/json".toMediaType())
             ?: if (method == Method.GET || method == Method.DELETE) null else RequestBody.EMPTY
         return Request.Builder().url(url.build()).method(method.name, content).build()
     }
@@ -223,12 +237,22 @@ class ApiClient(
     }
 
     companion object {
-        fun live(context: Context) = ApiClient(
+        fun live(context: Context) = public(Credentials(KeystoreStore(context)))
+
+        /** Signed out unless [credentials] say otherwise. */
+        fun public(credentials: Credentials = Credentials(MemoryStore())) = ApiClient(
             OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build(),
             BuildConfig.API_BASE_URL.toHttpUrl(),
-            Credentials(KeystoreStore(context)),
+            credentials,
         )
     }
+}
+
+/** For what a screen can do without: null when it can't be loaded. */
+suspend fun <T> orNull(load: suspend () -> T): T? = try {
+    load()
+} catch (_: ApiError) {
+    null
 }
 
 /** Most answers wrap what was asked for in `data`. */

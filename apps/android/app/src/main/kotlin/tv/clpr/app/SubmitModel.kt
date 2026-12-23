@@ -66,10 +66,7 @@ sealed interface Check {
     data class NoPreview(val message: String) : Check
 }
 
-/**
- * The submit screen. It starts from the saved draft; an address [shared] by another app
- * replaces that draft unless it is about the same address.
- */
+/** The submit screen. It starts from the saved draft, or with the clip [shared] by another app. */
 class SubmitModel(
     private val api: ApiClient,
     saved: SubmissionDraft,
@@ -98,11 +95,34 @@ class SubmitModel(
         private set
     private var sending: Job? = null
 
+    /** An address another app shared, while the draft still says something about another clip. */
+    var offered by mutableStateOf<String?>(null)
+        private set
+
     init {
-        if (shared != null) {
-            val link = address(shared)
-            if (link != draft.link) edit { SubmissionDraft(link) }
-        }
+        if (shared != null) take(shared)
+    }
+
+    /**
+     * Starts over with the address in text from another app. It asks first if that would lose
+     * something typed, and refuses while a clip is being sent.
+     */
+    fun take(shared: String): Boolean {
+        if (isSending) return false
+        val link = address(shared)
+        source = Source.Link
+        if (link == draft.link || !draft.saysMore) startOver(link) else offered = link
+        return true
+    }
+
+    fun startOver(link: String) {
+        offered = null
+        sent = null
+        if (link != draft.link) edit { SubmissionDraft(link) }
+    }
+
+    fun keepDraft() {
+        offered = null
     }
 
     val address get() = ClipAddress.of(draft.link)

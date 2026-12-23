@@ -95,8 +95,10 @@ extension StubbedTests { @Suite @MainActor struct AccountTests {
     @Test func signsOutHereAndOnTheServer() async {
         let api = client([.init(status: 200, body: "{}")], signedInFor: 600)
         let session = Session(api: api)
+        CommentsModel(clipID: UUID(), api: api).keep("Not sent", replyingTo: nil)
         await session.signOut()
         #expect(!session.isSignedIn)
+        #expect(UserDefaults.standard.object(forKey: CommentsModel.draftsKey) == nil)
         #expect(StubURLProtocol.requests.map(\.route) == ["POST auth/logout"])
         #expect(StubURLProtocol.requests.first?.body == #"{"refresh_token":"old-refresh"}"#)
     }

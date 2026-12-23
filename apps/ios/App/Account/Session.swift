@@ -31,9 +31,19 @@ final class Session {
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
     /// A page of clpr.tv that someone tapped a link to.
-    var link: AppLink?
+    var link: OpenedLink?
+    /// The submit screen that was opened last. Nothing may replace it while its video uploads.
+    weak var submitting: SubmitModel?
+    var isUploading: Bool { submitting?.isUploading ?? false }
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
+    /// Clips as they were left by a vote or a save, so every screen showing one agrees.
+    private var marks: [UUID: Clip] = [:]
+    @ObservationIgnored private var rowTags: [UUID: [ClipTag]] = [:]
+    /// Set after a first sign-in by someone who hasn't chosen what they want to see.
+    var offersInterests = false
+    /// Counts the decisions made on the moderation screens, so their lists load again.
+    var moderationVersion = 0
 
     init(api: APIClient) {
         self.api = api
@@ -90,8 +100,50 @@ final class Session {
     func signOut() async {
         let token = await api.credentials.end()
         forget()
+        forgetDrafts()
         // If this fails, the session still ends by itself when its token expires.
         if let token { try? await api.signOut(refreshToken: token) }
+    }
+
+    /// `clip` with any vote or save made since it was loaded.
+    func current(_ clip: Clip) -> Clip {
+        guard let mark = marks[clip.id] else { return clip }
+        var clip = clip
+        clip.voteScore = mark.voteScore
+        clip.userVote = mark.userVote
+        // A list that doesn't say whether a clip is saved leaves what is known alone.
+        clip.isFavorited = mark.isFavorited ?? clip.isFavorited
+        clip.favoriteCount = mark.favoriteCount
+        return clip
+    }
+
+    func keep(_ clip: Clip) { marks[clip.id] = clip }
+
+    /// A clip the server has just sent on its own is newer than what was kept.
+    func read(_ clip: Clip) {
+        if marks[clip.id] != nil { keep(clip) }
+    }
+
+    /// The tags for a clip's row, asked for once.
+    func tags(forRowOf id: UUID) async -> [ClipTag] {
+        if let found = rowTags[id] { return found }
+        guard let found = try? await api.tags(ofClip: id) else { return [] }
+        rowTags[id] = found
+        return found
+    }
+
+    func signOutEverywhere() async throws {
+        try await api.send(.post, "auth/logout-all")
+        _ = await api.credentials.end()
+        forget()
+        forgetDrafts()
+        show("Signed out everywhere.")
+    }
+
+    /// A screen that can't be loaded isn't worth interrupting anyone for.
+    func offerInterests() async {
+        guard let found = try? await api.interests(), !found.onboardingCompleted, isSignedIn else { return }
+        offersInterests = true
     }
 
     func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
@@ -108,11 +160,18 @@ final class Session {
         show("\(failure) \(error.advice)", isProblem: true)
     }
 
+    /// Comments and submissions that weren't sent aren't for the next person to read or send.
+    private func forgetDrafts() {
+        for key in [CommentsModel.draftsKey, SubmissionDraft.key] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     private func forget() {
         account = nil
         unread = 0
         prompt = nil
+        offersInterests = false
         clipToAdd = nil
+        marks = [:]
         generation += 1
     }
 }

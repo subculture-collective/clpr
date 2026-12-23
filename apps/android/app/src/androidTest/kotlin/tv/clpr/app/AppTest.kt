@@ -34,6 +34,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.xmlpull.v1.XmlPullParser
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest : UiTest() {
@@ -254,6 +255,31 @@ class AppTest : UiTest() {
     }
 
     @Test
+    fun opensAPageSharedAsText() {
+        val shared = "Look https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
+        rule.setContent { ClprApp(remember { Session(StubApi(0 to "").client) }, shared = shared) }
+        waitFor(hasText("Playlist") and isHeading())
+    }
+
+    @Test
+    fun opensWhatTheIconOffers() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val links = resources.getXml(R.xml.shortcuts).use { xml ->
+            generateSequence { xml.next().takeIf { it != XmlPullParser.END_DOCUMENT } }
+                .filter { it == XmlPullParser.START_TAG && xml.name == "intent" }
+                .map { xml.getAttributeValue("http://schemas.android.com/apk/res/android", "data") }.toList()
+        }
+        var link by mutableStateOf<String?>(null)
+        val api = StubApi(200 to feed())
+        rule.setContent { ClprApp(remember { Session(api.client) }, link) { link = null } }
+        for ((next, title) in links.zip(listOf("Search", "Library", "Submit a clip"), ::Pair)) {
+            link = next
+            waitFor(hasText(title) and isHeading())
+        }
+        assertEquals(3, links.size)
+    }
+
+    @Test
     fun aLinkedPlaylistShowsItsNameUnlessItIsPrivate() {
         val link = "https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
         var answer by mutableStateOf(StubApi(200 to fixture("playlist-populated")))
@@ -277,7 +303,7 @@ class AppTest : UiTest() {
     /** Loads the real feed and its second page. */
     @Test
     fun showsTheLiveFeed() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         waitFor(hasContentDescription("Number 1, ", substring = true), 30_000)
         rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Loading more clips"))
@@ -291,7 +317,7 @@ class AppTest : UiTest() {
     /** Searches the real API for a spoken phrase. */
     @Test
     fun searchesLive() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         openTab("Search")
         rule.onNodeWithText("Said in clip").performClick()
@@ -303,7 +329,7 @@ class AppTest : UiTest() {
     /** Opens the first page in every list of the real API. */
     @Test
     fun browsesLive() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         // Tags and leaderboards aren't lists of pages; FindingUiTest opens them.
         for (section in BrowseSection.entries - BrowseSection.Tags - BrowseSection.Leaderboards) {

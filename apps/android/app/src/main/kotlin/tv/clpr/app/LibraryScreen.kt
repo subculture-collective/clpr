@@ -21,6 +21,9 @@ import androidx.navigation.toRoute
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The parts of the library, whose screens load again after a change. */
 @Keep
@@ -47,7 +50,10 @@ fun NavGraphBuilder.libraryScreens(nav: Navigator) {
     }
     composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), nav) }
     composable<SmartPlaylistRoute> { SmartPlaylistScreen(it.toRoute<SmartPlaylistRoute>().id, nav) }
-    composable<PeopleRoute> { PeopleScreen(it.toRoute<PeopleRoute>().playlistId, nav::back) }
+    composable<PeopleRoute> {
+        val route = it.toRoute<PeopleRoute>()
+        PeopleScreen(route.playlistId, route.canManage, nav::back)
+    }
     composable<AddToPlaylistRoute> { AddToPlaylistScreen(it.toRoute<AddToPlaylistRoute>().clipId, nav) }
     composable<PlaybackRoute> { entry -> PlaybackScreen(entry.toRoute(), nav::lineup, nav) }
 }
@@ -105,7 +111,7 @@ fun HistoryScreen(nav: Navigator) {
     val session = LocalSession.current
     var asksToClear by remember { mutableStateOf(false) }
     val model = viewModel {
-        ChoiceListModel(HistoryFilter.All, WatchedClip::id) { filter, _: Int? -> Page(nav.api.history(filter), null) }
+        ChoiceListModel(HistoryFilter.All, WatchedClip::id) { filter, start: Int? -> nav.api.history(filter, start ?: 0) }
     }
     ReloadAfterChanges(LibraryPart.History, model.list::reload)
     Screen(LibraryPart.History.title, nav::back, actions = {
@@ -118,8 +124,9 @@ fun HistoryScreen(nav: Navigator) {
             ) { _, entry ->
                 val clip = entry.clip ?: return@PagedList
                 LinkRow(
-                    clip.title, "${clip.broadcasterName} · ${entry.progress}", image = clip.picture,
-                    menu = { ClipMenu(clip, it) },
+                    clip.title, entry.detail, image = clip.picture, menu = { ClipMenu(clip, it) },
+                    watched = if (entry.completed) 100.0 else entry.progressPercent,
+                    prompt = "Resume".takeUnless { entry.completed },
                 ) { nav.openClip(clip) }
             }
         }
@@ -140,8 +147,25 @@ fun HistoryScreen(nav: Navigator) {
 @Serializable
 class WatchedClip(
     val id: String, val clip: Clip?, val progressPercent: Double, val completed: Boolean, val watchedAt: Instant,
+    val progressSeconds: Int = 0, val durationSeconds: Int = 0,
 ) {
-    val progress get() = if (completed) "Finished" else "${progressPercent.toInt()} percent watched"
+    val progress: String
+        get() {
+            if (completed) return "Finished"
+            val percent = "${progressPercent.toInt()} percent watched"
+            if (durationSeconds <= 0) return percent
+            fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
+            return "${clock(progressSeconds)} of ${clock(durationSeconds)} · $percent"
+        }
+
+    /** Who and what it showed, how far the person got and when. */
+    val detail: String
+        get() = listOf(
+            listOfNotNull(clip?.broadcasterName, clip?.gameName).joinToString(" · "),
+            progress,
+            "Watched " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+                .format(java.time.Instant.ofEpochMilli(watchedAt.toEpochMilliseconds())),
+        ).joinToString("\n")
 
     /** "Today", "Yesterday" or a date. */
     val day: String
@@ -151,12 +175,13 @@ class WatchedClip(
 }
 
 @Serializable
-private class History(val history: List<WatchedClip>?)
+private class History(val history: List<WatchedClip>?, val hasMore: Boolean = false)
 
 suspend fun ApiClient.savedClips(order: SavedOrder, page: Int): Page<Clip, Int> = get<ListEnvelope<Clip>>(
     "favorites", "sort" to order.name.lowercase(), "page" to "$page", "limit" to "25",
 ).page(page)
 
-/** The latest hundred at most; the API has no pages for them. */
-suspend fun ApiClient.history(filter: HistoryFilter): List<WatchedClip> =
-    get<History>("watch-history", "filter" to filter.value, "limit" to "100").history.orEmpty().filter { it.clip != null }
+suspend fun ApiClient.history(filter: HistoryFilter, start: Int): Page<WatchedClip, Int> {
+    val found = get<History>("watch-history", "filter" to filter.value, "limit" to "50", "offset" to "$start")
+    return Page(found.history.orEmpty().filter { it.clip != null }, if (found.hasMore) start + 50 else null)
+}

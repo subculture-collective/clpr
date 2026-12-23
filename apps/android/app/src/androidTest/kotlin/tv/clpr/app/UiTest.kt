@@ -22,6 +22,8 @@ import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.DpSize
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheck
+import com.google.android.apps.common.testing.accessibility.framework.checks.RedundantDescriptionCheck
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import java.io.File
 import org.junit.Assume.assumeTrue
@@ -38,15 +40,20 @@ abstract class UiTest {
     @Before
     fun forgetWhatTheDeviceKept() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+        listOf("drafts", "feed", "search", "submission").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
     }
 
     /** Contrast is only checked with screenshots, which are off by default. */
     @Before
     fun setUp() = rule.enableAccessibilityChecks(
         AccessibilityValidator().setRunChecksFromRootView(true).setCaptureScreenshots(true)
-            .setThrowExceptionFor(AccessibilityCheckResultType.WARNING),
+            .setThrowExceptionFor(AccessibilityCheckResultType.WARNING)
+            // clpr.tv has real clips, and one of their titles can say "tap".
+            .apply { if (readsWebsite) setSuppressingResultMatcher(matchesCheck(RedundantDescriptionCheck::class.java)) },
     )
+
+    /** Whether the test runs with -Pandroid.testInstrumentationRunnerArguments.live=1. */
+    protected val readsWebsite get() = InstrumentationRegistry.getArguments().getString("live") == "1"
 
     protected fun launch(vararg responses: Pair<Int, String>, fontScale: Float = 1f, size: DpSize? = null): StubApi =
         launch(StubApi(*responses), fontScale, size)

@@ -22,11 +22,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -201,7 +202,7 @@ fun SortBar(choice: FeedChoice, onChoose: (FeedChoice) -> Unit, trailing: @Compo
             listOfNotNull(
                 FeedChoice.Sort.entries.map { MenuChoice(it.label, it == choice.sort) { onChoose(choice.copy(sort = it)) } },
                 FeedChoice.Timeframe.entries.map {
-                    MenuChoice(it.label, it == choice.timeframe) { onChoose(choice.copy(timeframe = it)) }
+                    MenuChoice(choice.label(it), it == choice.timeframe) { onChoose(choice.copy(timeframe = it)) }
                 }.takeIf { choice.usesTimeframe },
             ),
         )
@@ -327,7 +328,7 @@ fun FilterSheet(
 ) {
     ModalBottomSheet(
         onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         shape = RectangleShape,
         containerColor = Theme.background,
     ) {

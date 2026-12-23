@@ -30,6 +30,8 @@ struct CommentsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var text = ""
     @State private var draft = Draft.new
+    @State private var selection: TextSelection?
+    @State private var isPreviewing = false
     @State private var isPosting = false
     @State private var loadingReplies: Set<UUID> = []
     @State private var thread: UUID?
@@ -47,13 +49,17 @@ struct CommentsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar { if root == nil { sortMenu } }
-            .navigationDestination(item: $thread) { CommentsView(model: model, root: $0) }
+            .screen(item: $thread) { CommentsView(model: model, root: $0) }
             .sheet(item: $report) { ReportSheet(target: $0) }
-            .alert("Delete this comment?", isPresented: presence(of: $deleting), presenting: deleting) { comment in
-                Button("Delete", role: .destructive) { delete(comment) }
+            .alert(
+                "\(verb(for: deleting)) this comment?", isPresented: presence(of: $deleting), presenting: deleting
+            ) { comment in
+                Button(verb(for: comment), role: .destructive) { delete(comment) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("This can't be undone.")
+            } message: { comment in
+                Text(comment.userId == session.account?.id
+                    ? "This can't be undone."
+                    : "Everyone sees that a moderator removed it. This can't be undone.")
             }
             .alert(
                 "Block \(blocking?.authorDisplayName ?? "this person")?", isPresented: presence(of: $blocking),
@@ -64,6 +70,8 @@ struct CommentsView: View {
             } message: { _ in
                 Text("Their comments are hidden from you, and you stop following each other.")
             }
+            // A thread has its own composer, so this one may have missed what was typed there.
+            .onAppear { if !isEditing { restore() } }
             .task(id: session.account?.id) { await model.loadBlocked(isSignedIn: session.isSignedIn) }
             // Signing in brings this person's own votes.
             .onChange(of: session.account?.id) { if root == nil { Task { await model.list.reload() } } }
@@ -102,7 +110,7 @@ struct CommentsView: View {
             // An icon, as text in a navigation bar does not grow with the text size.
             Image(systemName: "arrow.up.arrow.down")
         }
-        .accessibilityLabel("Sort, \(model.sort.title)")
+        .accessibilityLabel("Sort: \(model.sort.title)")
     }
 
     private func lines(_ comment: Comment) -> some View {
@@ -160,7 +168,7 @@ struct CommentsView: View {
             Text(title)
                 .font(Theme.title)
                 .foregroundStyle(Theme.link)
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -206,6 +214,7 @@ struct CommentsView: View {
 
     private func details(_ comment: Comment) -> Text {
         var parts = [comment.createdAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))]
+        if let karma = comment.authorKarma { parts.insert("\(karma.formatted()) uppies", at: 0) }
         if let role = comment.authorRole, role == "moderator" || role == "admin" { parts.insert(role.capitalized, at: 0) }
         if comment.isEdited { parts.append("edited") }
         return Text(parts.joined(separator: " · "))
@@ -255,8 +264,8 @@ struct CommentsView: View {
             if isOwn, comment.createdAt.timeIntervalSinceNow > -Comment.editWindow {
                 Button("Edit", systemImage: "pencil") { write(.edit(comment)) }
             }
-            if isOwn || session.account?.role == "admin" {
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = comment }
+            if isOwn || session.account?.canModerate == true {
+                Button(verb(for: comment), systemImage: "trash", role: .destructive) { deleting = comment }
             }
             ShareLink(item: Website.comment(comment.id, onClip: model.clipID))
             if !comment.children.isEmpty {
@@ -293,8 +302,9 @@ struct CommentsView: View {
             case .reply(let comment): composing("Replying to \(comment.authorDisplayName)")
             case .edit: composing("Editing your comment")
             }
+            if isWriting || !text.isEmpty { formatting }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Add a comment", text: $text, axis: .vertical)
+                TextField("Add a comment", text: $text, selection: $selection, axis: .vertical)
                     // Two lines at least: the text alone is the target, and one line is too small to tap.
                     .lineLimit(2...5)
                     .font(Theme.body)
@@ -305,6 +315,7 @@ struct CommentsView: View {
                     .border(Theme.border)
                     .onChange(of: text) {
                         if text.count > Comment.maxLength { text = String(text.prefix(Comment.maxLength)) }
+                        if !isEditing { model.keep(text, replyingTo: parent) }
                     }
                 Button(action: submit) {
                     Group {
@@ -332,8 +343,52 @@ struct CommentsView: View {
         .background(Theme.background)
     }
 
+    private var formatting: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Wrapping {
+                ForEach(MarkdownFormat.allCases) { format in
+                    textButton(format.rawValue) { apply(format) }
+                }
+                textButton(isPreviewing ? "Hide preview" : "Preview") { isPreviewing.toggle() }
+            }
+            if isPreviewing {
+                let source = text.trimmed.isEmpty ? "Nothing to preview." : text
+                ScrollView { CommentText(source: source).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 160)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+                    .border(Theme.border)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Preview")
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func apply(_ format: MarkdownFormat) {
+        var chosen = text.utf16.count ..< text.utf16.count
+        if isWriting, case .selection(let range) = selection?.indices, range.upperBound <= text.endIndex {
+            chosen = range.lowerBound.utf16Offset(in: text) ..< range.upperBound.utf16Offset(in: text)
+        }
+        let result = format.apply(to: text, selection: chosen)
+        text = result.text
+        let lower = String.Index(utf16Offset: result.selection.lowerBound, in: result.text)
+        let upper = String.Index(utf16Offset: result.selection.upperBound, in: result.text)
+        selection = TextSelection(range: lower ..< upper)
+        isWriting = true
+    }
+
     private var isEditing: Bool {
         if case .edit = draft { true } else { false }
+    }
+
+    private var parent: UUID? {
+        if case .reply(let comment) = draft { comment.id } else { nil }
+    }
+
+    private func restore() {
+        text = model.draft(replyingTo: parent)
+        selection = nil
     }
 
     private func composing(_ title: String) -> some View {
@@ -341,8 +396,8 @@ struct CommentsView: View {
             Text(title).font(Theme.data).foregroundStyle(Theme.textSecondary)
             Spacer()
             textButton("Cancel") {
-                if isEditing { text = "" }
                 draft = .new
+                restore()
                 isWriting = false
             }
         }
@@ -350,24 +405,26 @@ struct CommentsView: View {
     }
 
     private func write(_ next: Draft) {
+        draft = next
         if case .edit(let comment) = next {
             text = comment.content
-        } else if isEditing {
-            text = ""
+            selection = nil
+        } else {
+            restore()
         }
-        draft = next
         isWriting = true
     }
 
     private func submit() {
         let content = text.trimmed
-        let current = draft
+        let sent = draft
+        let target = parent
         let failure = isEditing ? "Couldn't save your changes." : "Couldn't post your comment."
         session.perform("comment", failure: failure) {
             isPosting = true
             defer { isPosting = false }
             do {
-                switch current {
+                switch sent {
                 case .new: try await model.post(content, replyingTo: nil)
                 case .reply(let parent): try await model.post(content, replyingTo: parent.id)
                 case .edit(let comment):
@@ -381,9 +438,13 @@ struct CommentsView: View {
                 // The server says why, like a suspension or the end of the edit window.
                 return session.show("\(failure) \(message.prefix(1).uppercased())\(message.dropFirst()).", isProblem: true)
             }
-            text = ""
+            if case .edit = sent {} else { model.keep("", replyingTo: target) }
+            // Someone who has moved on to another comment keeps what they are writing.
+            guard draft == sent else { return }
             draft = .new
+            restore()
             isWriting = false
+            isPreviewing = false
         }
     }
 
@@ -397,6 +458,11 @@ struct CommentsView: View {
                 session.show(error, "Couldn't load the replies.")
             }
         }
+    }
+
+    /// A moderator removes what someone else wrote.
+    private func verb(for comment: Comment?) -> String {
+        comment?.userId == session.account?.id ? "Delete" : "Remove"
     }
 
     private func delete(_ comment: Comment) {

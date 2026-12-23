@@ -11,7 +11,12 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 /** Who is signed in, and what the app should do about it. Use it on the main thread. */
-class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope()) {
+class Session(
+    val api: ApiClient,
+    private val scope: CoroutineScope = MainScope(),
+    /** Clears what the app kept on the device for the person who signs out. */
+    private val onSignOut: () -> Unit = {},
+) {
     /** A request to sign in. [purpose] completes "Sign in to …", and [action] runs once that worked. */
     class Prompt(val purpose: String? = null, val action: () -> Unit = {})
 
@@ -32,9 +37,18 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     /** A clip to choose a playlist for. The app then shows the playlists. */
     var clipToAdd by mutableStateOf<Clip?>(null)
 
+    /** Counts moderation decisions, so their lists know when to load again. */
+    var moderationVersion by mutableIntStateOf(0)
+
     /** Counts the changes to each part of the library, so its screens know when to load again. */
     private val changes = mutableStateMapOf<LibraryPart, Int>()
+    /** Set after a sign-in by someone who hasn't said what they want to see. */
+    var offersInterests by mutableStateOf(false)
     val isSignedIn get() = account != null
+
+    /** Clips as they were left by a vote or a save, so every screen showing one agrees. */
+    private val marks = mutableStateMapOf<String, Clip>()
+    private val rowTags = mutableMapOf<String, List<ClipTag>>()
 
     init {
         scope.launch {
@@ -106,9 +120,30 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         action?.invoke()
     }
 
+    /** A first sign-in gets one chance to choose; failing to ask is no loss. */
+    fun offerInterests() {
+        scope.launch {
+            try {
+                val found = api.interests()
+                if (isSignedIn && !found.onboardingCompleted) offersInterests = true
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    /** Ends every session of this account, on every device. */
+    suspend fun signOutEverywhere() {
+        api.text(Method.POST, "auth/logout-all")
+        api.credentials.end()
+        forget()
+        onSignOut()
+        show("Signed out everywhere.")
+    }
+
     fun signOut() {
         val token = api.credentials.end()
         forget()
+        onSignOut()
         if (token == null) return
         scope.launch {
             try {
@@ -129,6 +164,30 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         }
     }
 
+    /** [clip] with any vote or save made since it was loaded. */
+    fun current(clip: Clip) = marks[clip.id]?.let {
+        clip.copy(
+            voteScore = it.voteScore, userVote = it.userVote,
+            isFavorited = it.isFavorited ?: clip.isFavorited, favoriteCount = it.favoriteCount,
+        )
+    } ?: clip
+
+    fun keep(clip: Clip) {
+        marks[clip.id] = clip
+    }
+
+    /** A clip the server has just sent on its own is newer than what was kept. */
+    fun read(clip: Clip) {
+        if (clip.id in marks) keep(clip)
+    }
+
+    /** The tags for a clip's row, asked for once. */
+    suspend fun tagsForRow(clipId: String): List<ClipTag> = rowTags[clipId] ?: try {
+        api.tagsOfClip(clipId).also { rowTags[clipId] = it }
+    } catch (_: ApiError) {
+        emptyList()
+    }
+
     fun changes(part: LibraryPart) = changes[part] ?: 0
 
     fun changed(part: LibraryPart) {
@@ -147,8 +206,10 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     private fun forget() {
         account = null
         prompt = null
+        offersInterests = false
         clipToAdd = null
         unread = 0
+        marks.clear()
         generation++
     }
 }

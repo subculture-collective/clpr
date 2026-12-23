@@ -48,6 +48,7 @@ private struct ProfileContent: View {
                     link("Upvoted", to: .clips(.upvoted, id))
                     link("Downvoted", to: .clips(.downvoted, id))
                 }
+                if isOwn { scores }
                 badges
             }
         }
@@ -166,6 +167,28 @@ private struct ProfileContent: View {
                 }
             }
             .padding(16)
+        }
+    }
+
+    /// How the site scores you. Only shown to you.
+    @ViewBuilder private var scores: some View {
+        if let reputation, let trust = reputation.trustScore, let engagement = reputation.engagementScore {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Reputation").font(Theme.title).foregroundStyle(Theme.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, 8)
+                Text("Trust score: \(trust.formatted())")
+                Text("Engagement: \(engagement.formatted())")
+                if let stats = reputation.stats {
+                    Text("Comments: \(stats.totalComments.formatted())")
+                    Text("Votes: \(stats.totalVotesCast.formatted())")
+                    Text("Submissions: \(stats.totalClipsSubmitted.formatted())")
+                }
+            }
+            .font(Theme.body)
+            .foregroundStyle(Theme.textPrimary)
+            .padding(16)
+            separator
         }
     }
 
