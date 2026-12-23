@@ -80,15 +80,16 @@ struct WebhooksView: View {
         .sheet(item: $shown) { failure in
             NavigationStack {
                 ScrollView {
-                    Text(failure.readablePayload)
-                        .font(Theme.data)
-                        .foregroundStyle(Theme.textPrimary)
-                        .textSelection(.enabled)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(failure.eventType).font(Theme.title)
+                        Text(failure.readablePayload).font(Theme.data).textSelection(.enabled)
+                    }
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .background(Theme.background)
-                .navigationTitle(failure.eventType)
+                .navigationTitle("Payload")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Done") { shown = nil } }
             }
@@ -103,8 +104,8 @@ struct WebhooksView: View {
                 Text(failure.errorMessage).font(Theme.body).foregroundStyle(Theme.textSecondary)
             }
             .accessibilityElement(children: .combine)
+            Button("View payload") { shown = failure }.buttonStyle(.secondary)
             ButtonRow {
-                Button("View payload") { shown = failure }.buttonStyle(.secondary)
                 if failure.replaySuccessful != true {
                     Button("Replay") { confirmReplay(failure) }.buttonStyle(.primary)
                 }
