@@ -65,6 +65,12 @@ abstract class UiTest {
         rule.onNode(matcher and hasClickAction()).performClick()
     }
 
+    /** Taps the button at the end of a form, which the keyboard may have pushed out of sight. */
+    protected fun submit(title: String) {
+        rule.onNode(hasText(title) and hasClickAction()).performScrollTo()
+        tap(hasText(title))
+    }
+
     protected fun openTab(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()
 
     /** Opens the row whose spoken label starts with [title]. */
