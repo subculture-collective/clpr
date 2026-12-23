@@ -246,7 +246,7 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         XCTAssertTrue(result.label.hasSuffix("Transcript: A fixture phrase"), result.label)
         capture("search results")
-        try auditFinding(app)
+        try audit(app)
         result.tap()
         XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()

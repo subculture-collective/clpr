@@ -108,6 +108,7 @@ struct ClipStage<Rail: View, Details: View>: View {
         Text(text)
             .font(Theme.body)
             .foregroundStyle(Theme.warning)
+            .fixedSize(horizontal: false, vertical: true)
             .padding([.horizontal, .top], 16)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
