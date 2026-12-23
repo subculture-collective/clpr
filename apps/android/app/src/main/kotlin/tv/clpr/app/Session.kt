@@ -1,0 +1,118 @@
+package tv.clpr.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+
+/** Who is signed in, and what the app should do about it. Use it on the main thread. */
+class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope()) {
+    /** A request to sign in. [purpose] completes "Sign in to …", and [action] runs once that worked. */
+    class Prompt(val purpose: String? = null, val action: () -> Unit = {})
+
+    /** A short message over the current screen. */
+    class Notice(val text: String, val isProblem: Boolean)
+
+    var account by mutableStateOf(api.credentials.session?.account)
+        private set
+
+    /** Changes when someone signs out, so every screen starts over without their data. */
+    var generation by mutableIntStateOf(0)
+        private set
+    var prompt by mutableStateOf<Prompt?>(null)
+    var notice by mutableStateOf<Notice?>(null)
+    val isSignedIn get() = account != null
+
+    init {
+        scope.launch {
+            api.credentials.endings.collect {
+                if (!isSignedIn) return@collect
+                forget()
+                show("Your session ended. Sign in again to continue.", isProblem = true)
+            }
+        }
+        refreshAccount()
+    }
+
+    /** Brings the saved account up to date. */
+    fun refreshAccount() {
+        if (!isSignedIn) return
+        scope.launch {
+            try {
+                val found = api.account()
+                if (!isSignedIn) return@launch
+                account = found
+                api.credentials.remember(found)
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    /**
+     * Runs [action] now, or after signing in if nobody is. It keeps running when its screen
+     * closes. If it fails, a notice says [failure], like "Couldn't save the clip."
+     */
+    fun perform(purpose: String, failure: String, action: suspend () -> Unit) {
+        val run = {
+            scope.launch {
+                try {
+                    action()
+                } catch (error: ApiError) {
+                    show(error, failure)
+                }
+            }
+            Unit
+        }
+        if (isSignedIn) run() else prompt = Prompt(purpose, run)
+    }
+
+    /** Finishes signing in, then does what the person came for. */
+    suspend fun signIn(tokens: Tokens) {
+        api.credentials.begin(tokens)
+        try {
+            val found = api.account()
+            api.credentials.remember(found)
+            account = found
+        } catch (error: Throwable) {
+            api.credentials.end()
+            throw error
+        }
+        val action = prompt?.action
+        prompt = null
+        action?.invoke()
+    }
+
+    fun signOut() {
+        val token = api.credentials.end()
+        forget()
+        if (token == null) return
+        scope.launch {
+            try {
+                api.endSession(token)
+            } catch (_: ApiError) {
+                // The session still ends by itself when its token expires.
+            }
+        }
+    }
+
+    fun show(text: String, isProblem: Boolean = false) {
+        notice = Notice(text, isProblem)
+    }
+
+    fun show(error: ApiError, failure: String) {
+        if (error is ApiError.SignedOut && !isSignedIn) return
+        show("$failure ${error.advice}", isProblem = true)
+    }
+
+    private fun forget() {
+        account = null
+        prompt = null
+        generation++
+    }
+}
+
+val LocalSession = staticCompositionLocalOf<Session> { error("No session") }

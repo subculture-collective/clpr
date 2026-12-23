@@ -24,13 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,10 +54,7 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
     var error by mutableStateOf<ApiError?>(null)
         private set
 
-    init {
-        load()
-    }
-
+    /** The screen calls this each time it appears, so the comment count is current. */
     fun load() {
         error = null
         viewModelScope.launch {
@@ -77,7 +75,10 @@ class ClipModel(private val id: String, initial: Clip?, private val api: ApiClie
 }
 
 @Composable
-fun ClipScreen(model: ClipModel, onBack: () -> Unit, onOpen: (ClipCollection) -> Unit) = BoxWithConstraints {
+fun ClipScreen(
+    model: ClipModel, onBack: () -> Unit, onOpen: (ClipCollection) -> Unit, onComments: () -> Unit,
+) = BoxWithConstraints {
+    LaunchedEffect(model) { model.load() }
     val clip = model.clip
     val error = model.error
     // On its side a phone is too short for both the bar and Twitch's minimum
@@ -95,7 +96,7 @@ fun ClipScreen(model: ClipModel, onBack: () -> Unit, onOpen: (ClipCollection) ->
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                clip != null -> ClipContent(clip, model.topics, isLandscape, onBack, onOpen)
+                clip != null -> ClipContent(clip, model.topics, isLandscape, onBack, onOpen, onComments)
                 error == null -> Loading("Loading clip", Modifier.align(Alignment.Center))
                 error.isMissing -> Message("Clip unavailable", error.advice)
                 else -> Message(error.title("clips"), error.advice) { RetryButton(model::load) }
@@ -112,7 +113,10 @@ private fun ClipContent(
     isLandscape: Boolean,
     onBack: () -> Unit,
     onOpen: (ClipCollection) -> Unit,
+    onComments: () -> Unit,
 ) {
+    var reports by rememberSaveable { mutableStateOf(false) }
+    if (reports) ReportDialog(ReportTarget(ReportTarget.Kind.Clip, clip.id)) { reports = false }
     var isPlaying by remember { mutableStateOf(false) }
     var playerFailed by remember { mutableStateOf(false) }
     BoxWithConstraints {
@@ -141,7 +145,7 @@ private fun ClipContent(
                         Notice("Turn your phone sideways to play this clip here.")
                     }
                 }
-                if (!isLandscape) ClipDetails(clip, topics, onOpen)
+                if (!isLandscape) ClipDetails(clip, topics, onOpen, onComments) { reports = true }
             }
         }
     }
@@ -162,8 +166,14 @@ private fun Poster(clip: Clip, modifier: Modifier, onPlay: () -> Unit) {
 }
 
 @Composable
-private fun ClipDetails(clip: Clip, topics: List<ClipTopic>, onOpen: (ClipCollection) -> Unit) {
-    val uriHandler = LocalUriHandler.current
+private fun ClipDetails(
+    clip: Clip,
+    topics: List<ClipTopic>,
+    onOpen: (ClipCollection) -> Unit,
+    onComments: () -> Unit,
+    onReport: () -> Unit,
+) {
+    val session = LocalSession.current
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -171,6 +181,7 @@ private fun ClipDetails(clip: Clip, topics: List<ClipTopic>, onOpen: (ClipCollec
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text("${clip.viewsText} · ${clip.ageText}", color = Theme.textTertiary, style = Theme.data)
         Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
+        SecondaryButton(clip.commentCount?.takeIf { it > 0 }?.let { "Comments ($it)" } ?: "Comments", onClick = onComments)
         WebButton("Watch on Twitch", clip.twitchClipUrl)
         Column {
             clip.broadcasterId?.let {
@@ -182,7 +193,10 @@ private fun ClipDetails(clip: Clip, topics: List<ClipTopic>, onOpen: (ClipCollec
             topics.forEach { CollectionLink("Topic", it.collection, onOpen) }
             Text(
                 "Report this clip",
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { uriHandler.openUri(Website.report(clip.id)) }
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button) {
+                        session.perform("report this clip", "Couldn't open the report.") { onReport() }
+                    }
                     .heightIn(min = 48.dp).wrapContentHeight(),
                 Theme.link, style = Theme.body,
             )

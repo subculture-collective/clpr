@@ -15,6 +15,7 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let duration: Double?
     let viewCount: Int
     let voteScore: Int
+    let commentCount: Int?
     let createdAt: Date
     let isNsfw: Bool
     /// A transcript excerpt, on search results only. U+E000 and U+E001 surround each match.

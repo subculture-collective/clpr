@@ -28,6 +28,14 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
         _model = State(initialValue: PagedListModel(fetch: fetch))
     }
 
+    /// Shows a list whose items the screen changes too.
+    init(_ copy: ListCopy, model: PagedListModel<Item, Cursor>, @ViewBuilder row: @escaping (Int, Item) -> Row) {
+        self.copy = copy
+        section = { _ in nil }
+        self.row = row
+        _model = State(initialValue: model)
+    }
+
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -138,7 +146,7 @@ struct RetryButton: View {
 extension APIError {
     /// The page was removed or never existed, so trying again won't help.
     var isMissing: Bool {
-        if case .server(status: 404, _) = self { true } else { false }
+        if case .server(status: 404, _, _) = self { true } else { false }
     }
 
     /// `items` is lowercase and plural.
@@ -146,6 +154,7 @@ extension APIError {
         if isMissing { return "Page unavailable" }
         return switch self {
         case .offline: "You're offline"
+        case .signedOut: "You're signed out"
         case .rateLimited: "Too many requests"
         case .server, .invalidResponse: "\(items.prefix(1).uppercased() + items.dropFirst()) are unavailable"
         }
@@ -155,6 +164,7 @@ extension APIError {
         if isMissing { return "It was removed or is no longer public." }
         return switch self {
         case .offline: "Check your connection and try again."
+        case .signedOut: "Sign in from the You tab and try again."
         case .rateLimited(let seconds?): "Try again in \(seconds) seconds."
         case .rateLimited(nil), .server, .invalidResponse: "Try again in a moment."
         }
