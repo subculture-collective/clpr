@@ -37,12 +37,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +62,7 @@ import androidx.navigation.toRoute
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** The submit screen. [shared] is text another app sent here. */
@@ -149,7 +152,7 @@ private fun SubmitForm(model: SubmitModel, modifier: Modifier, onOpenClip: (Stri
         if (isLink) {
             Field(
                 "Clip link", draft.link, "A Twitch, Kick, TikTok or YouTube clip.", enabled,
-                KeyboardType.Uri,
+                KeyboardType.Uri, button = { PasteButton(enabled) { text -> model.edit { it.copy(link = text) } } },
             ) { value -> model.edit { it.copy(link = value) } }
             Preview(model.check, onOpenClip)
         } else {
@@ -206,12 +209,14 @@ private fun Field(
     enabled: Boolean,
     keyboard: KeyboardType = KeyboardType.Text,
     isError: Boolean = false,
+    button: (@Composable () -> Unit)? = null,
     onDone: (() -> Unit)? = null,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value, onChange, Modifier.fillMaxWidth(), enabled,
         label = { Text(label) },
+        trailingIcon = button,
         supportingText = help?.let { { Text(it) } },
         isError = isError,
         keyboardOptions = KeyboardOptions(
@@ -221,6 +226,23 @@ private fun Field(
         singleLine = onDone != null || keyboard == KeyboardType.Uri,
         shape = RectangleShape,
     )
+}
+
+/** Puts what was copied in the link field. */
+@Composable
+private fun PasteButton(enabled: Boolean, onPaste: (String) -> Unit) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    IconButton(
+        {
+            scope.launch {
+                val copied = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 } ?: return@launch
+                copied.getItemAt(0).coerceToText(context)?.trim()?.ifEmpty { null }?.let { onPaste(it.toString()) }
+            }
+        },
+        enabled = enabled,
+    ) { Icon(painterResource(R.drawable.ic_paste), "Paste link", tint = Theme.link) }
 }
 
 @Composable
@@ -244,7 +266,7 @@ private fun Preview(check: Check, onOpenClip: (String) -> Unit) {
                 listOfNotNull(clip.streamerName.ifBlank { null }, clip.gameName?.ifBlank { null }).joinToString(" · "),
                 color = Theme.textSecondary, style = Theme.body,
             )
-            Text(if (clip.viewCount == 1) "1 view" else "${clip.viewCount} views", color = Theme.textTertiary, style = Theme.data)
+            Text(if (clip.viewCount == 1) "1 view" else "${compact(clip.viewCount)} views", color = Theme.textTertiary, style = Theme.data)
         }
     }
 }

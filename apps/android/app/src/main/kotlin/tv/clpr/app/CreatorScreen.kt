@@ -92,9 +92,9 @@ suspend fun ApiClient.followCreator(id: String, follows: Boolean) {
 
 /** A creator's channel: who they are, whether they're live, and their clips. */
 @Composable
-fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
-    Screen(name, onBack) { modifier ->
-        val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
+fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) {
+    val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
+    Screen(profile.value?.displayName ?: name, onBack) { modifier ->
         // A creator whose status can't be read is shown as not live.
         val live = viewModel(key = "live") { LoadedModel { api.liveStatus(id) } }
         var sort by rememberSaveable { mutableStateOf(CreatorSort.Recent) }
@@ -105,7 +105,7 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
             }
             key(clips) {
                 ClipList(
-                    clips, ListCopy("clips", "No clips yet", "$name has no public clips right now."), onOpen = onOpen,
+                    clips, ListCopy("clips", "No clips yet", "${creator.displayName} has no public clips right now."), onOpen = onOpen,
                     header = {
                         CreatorHeader(creator, live.value, sort, { sort = it }) { follows ->
                             profile.value = profile.value?.following(follows)
@@ -115,6 +115,7 @@ fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, 
             }
         }
     }
+}
 
 @Composable
 private fun CreatorHeader(

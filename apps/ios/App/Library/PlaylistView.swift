@@ -160,7 +160,7 @@ struct PlaylistView: View {
     }
 
     private func facts(_ playlist: PlaylistDetail, _ clips: [Clip]) -> String {
-        let seconds = clips.compactMap(\.duration).reduce(0, +)
+        let seconds = clips.compactMap(\.length).reduce(0, +)
         return [
             clips.count.counted("clip"),
             seconds < 1 ? nil : Duration.seconds(seconds)
