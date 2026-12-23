@@ -330,8 +330,8 @@ extension LiveUITests {
     }
 
     private func openComments(_ app: XCUIApplication) {
-        app.tabBars.buttons["Hot"].tap()
-        if !app.item("Number 1, ").waitForExistence(timeout: 5) { app.tabBars.buttons["Hot"].tap() }
+        app.tabBars.buttons["Clips"].tap()
+        if !app.item("Number 1, ").waitForExistence(timeout: 5) { app.tabBars.buttons["Clips"].tap() }
         tap(app.item("Number 1, "))
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comments")).firstMatch)
     }

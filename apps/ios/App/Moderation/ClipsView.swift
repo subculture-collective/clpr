@@ -33,7 +33,7 @@ struct ModeratedClipsView: View {
             }
         }
         .background(Theme.background)
-        .navigationTitle("Clips")
+        .navigationTitle("Clip moderation")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

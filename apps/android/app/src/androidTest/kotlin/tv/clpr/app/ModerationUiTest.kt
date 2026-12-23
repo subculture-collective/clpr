@@ -253,7 +253,7 @@ class ModerationUiTest : UiTest() {
             back()
             back()
 
-            openTab("Hot")
+            openTab("Clips")
             tap(hasContentDescription("Number 1, ", substring = true), 30_000)
             tap(hasText("Comments", substring = true), 30_000)
             tap(hasContentDescription("Sort, Best"), 30_000)
