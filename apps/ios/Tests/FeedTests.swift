@@ -89,17 +89,14 @@ extension StubbedTests { @Suite struct FeedTests {
         #expect(all.map(\.label) == ["IRL", "irl", "English", "Short (0-30s)"])
     }
 
-    @Test func findsACategoryTheAPICannotLookUp() async throws {
-        let list = try fixture("categories-populated")
+    @Test func saysWhenNoCategoryIsFound() async throws {
         let game = #"""
         {"game": {"id": "00000000-0000-4000-8000-000000000002", "twitch_game_id": "fixture-category",
         "clip_count": 3, "follower_count": 1, "is_following": true}}
         """#
-        let api = client((404, #"{"error": "Game not found"}"#), (200, list), (200, game))
-        #expect(try await api.category(twitchID: "fixture-category")?.isFollowing == true)
-        #expect(sent() == "games/00000000-0000-4000-8000-000000000002")
-        let unknown = client((404, #"{"error": "Game not found"}"#), (200, list))
-        #expect(try await unknown.category(twitchID: "other") == nil)
+        #expect(try await client((200, game)).category(twitchID: "fixture-category")?.isFollowing == true)
+        #expect(sent() == "games/fixture-category")
+        #expect(try await client((404, #"{"error": "Game not found"}"#)).category(twitchID: "other") == nil)
     }
 
     @Test func readsCollections() async throws {

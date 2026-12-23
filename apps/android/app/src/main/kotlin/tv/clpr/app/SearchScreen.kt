@@ -24,10 +24,12 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -212,8 +216,9 @@ private fun Suggestions(suggestions: List<Suggestion>, onChoose: (String) -> Uni
 private fun SearchStart(model: SearchModel) {
     val session = LocalSession.current
     // Both lists are extras, so one that can't load is left out.
-    val recent by produceState(emptyList<String>(), session.isSignedIn) {
-        value = try {
+    var recent by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(session.isSignedIn) {
+        recent = try {
             if (session.isSignedIn) session.api.searchHistory() else emptyList()
         } catch (_: ApiError) {
             emptyList()
@@ -227,6 +232,7 @@ private fun SearchStart(model: SearchModel) {
         }
     }
     var isClearing by rememberSaveable { mutableStateOf(false) }
+    var isClearingRecent by rememberSaveable { mutableStateOf(false) }
     val search = { text: String ->
         model.edit(text)
         model.submit()
@@ -241,11 +247,7 @@ private fun SearchStart(model: SearchModel) {
             )
         }
         if (model.saved.isNotEmpty()) {
-            ListHeading("Saved searches") {
-                TextButton({ isClearing = true }, Modifier.heightIn(min = 48.dp)) {
-                    Text("Clear all", color = Theme.link, style = Theme.title)
-                }
-            }
+            ListHeading("Saved searches") { ClearAll("Clear saved searches") { isClearing = true } }
             model.saved.forEach { saved ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -263,19 +265,15 @@ private fun SearchStart(model: SearchModel) {
         }
         // Words are listed once, in the first list that has them.
         val saved = model.saved.map { it.text }.toSet()
-        val lists = listOf("Recent searches" to recent - saved, "Trending searches" to trending - saved - recent.toSet())
-        lists.forEach { (title, searches) ->
-            if (searches.isNotEmpty()) {
-                ListHeading(title)
-                searches.forEach { text ->
-                    Text(
-                        text,
-                        Modifier.fillMaxWidth().clickable { search(text) }.heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp).wrapContentHeight(),
-                        Theme.link, style = Theme.body,
-                    )
-                }
-            }
+        val searched = recent - saved
+        val others = trending - saved - recent.toSet()
+        if (searched.isNotEmpty()) {
+            ListHeading("Recent searches") { ClearAll("Clear recent searches") { isClearingRecent = true } }
+            Words(searched, search)
+        }
+        if (others.isNotEmpty()) {
+            ListHeading("Trending searches")
+            Words(others, search)
         }
     }
     if (isClearing) {
@@ -284,6 +282,34 @@ private fun SearchStart(model: SearchModel) {
             onConfirm = model::forgetAll, onDismiss = { isClearing = false },
         )
     }
+    if (isClearingRecent) {
+        ConfirmDialog(
+            "Clear recent searches?", "This removes them here and on clpr.tv.", "Clear all",
+            onDismiss = { isClearingRecent = false },
+        ) {
+            session.perform("clear your recent searches", "Couldn't clear your recent searches.") {
+                session.api.text(Method.DELETE, "search/history")
+                recent = emptyList()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClearAll(description: String, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics { contentDescription = description }) {
+        Text("Clear all", Modifier.clearAndSetSemantics {}, Theme.link, style = Theme.title)
+    }
+}
+
+@Composable
+private fun Words(words: List<String>, onSearch: (String) -> Unit) = words.forEach { text ->
+    Text(
+        text,
+        Modifier.fillMaxWidth().clickable { onSearch(text) }.heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp).wrapContentHeight(),
+        Theme.link, style = Theme.body,
+    )
 }
 
 @Composable

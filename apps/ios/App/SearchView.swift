@@ -306,7 +306,6 @@ private struct SearchStart: View {
     @Environment(Session.self) private var session
     @State private var recent: [String] = []
     @State private var trending: [String] = []
-    @State private var asksToClear = false
 
     var body: some View {
         ScrollView {
@@ -325,8 +324,16 @@ private struct SearchStart: View {
                 if !saved.isEmpty { savedSearches }
                 // Words are listed once, in the first list that has them.
                 let kept = Set(saved.map(\.text))
-                words("Recent searches", recent.filter { !kept.contains($0) })
-                words("Trending searches", trending.filter { !kept.contains($0) && !recent.contains($0) })
+                let recent = recent.filter { !kept.contains($0) }
+                if !recent.isEmpty {
+                    ClearableHeading(title: "Recent searches", message: "This removes them here and on clpr.tv.", clear: clearRecent)
+                    words(recent)
+                }
+                let trending = trending.filter { !kept.contains($0) && !recent.contains($0) }
+                if !trending.isEmpty {
+                    ListHeading("Trending searches")
+                    words(trending)
+                }
             }
         }
         // Both lists are extras, so one that can't load is left out.
@@ -336,18 +343,15 @@ private struct SearchStart: View {
         .task { trending = (try? await api.trendingSearches()) ?? [] }
     }
 
-    @ViewBuilder private var savedSearches: some View {
-        HStack(alignment: .lastTextBaseline) {
-            ListHeading("Saved searches")
-            Button { asksToClear = true } label: { Text("Clear all").barControl() }
-                .fixedSize()
-                .padding(.trailing, 16)
-                .confirmationDialog("Clear saved searches?", isPresented: $asksToClear, titleVisibility: .visible) {
-                    Button("Clear all", role: .destructive) { saved = [] }
-                } message: {
-                    Text("This removes every saved search from this device.")
-                }
+    private func clearRecent() {
+        session.perform("clear your recent searches", failure: "Couldn't clear your recent searches.") {
+            try await api.send(.delete, "search/history")
+            recent = []
         }
+    }
+
+    @ViewBuilder private var savedSearches: some View {
+        ClearableHeading(title: "Saved searches", message: "This removes every saved search from this device.") { saved = [] }
         ForEach(saved, id: \.self) { entry in
             HStack(spacing: 0) {
                 // A named search still says what it searches for.
@@ -372,20 +376,40 @@ private struct SearchStart: View {
         }
     }
 
-    @ViewBuilder private func words(_ title: String, _ list: [String]) -> some View {
-        if !list.isEmpty {
-            ListHeading(title)
-            ForEach(list, id: \.self) { text in
-                Button { search(text) } label: {
-                    Text(text)
-                        .font(Theme.body)
-                        .foregroundStyle(Theme.link)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+    private func words(_ list: [String]) -> some View {
+        ForEach(list, id: \.self) { text in
+            Button { search(text) } label: {
+                Text(text)
+                    .font(Theme.body)
+                    .foregroundStyle(Theme.link)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// A list's heading, with a button that empties the list once the person confirms.
+private struct ClearableHeading: View {
+    let title: String
+    let message: String
+    let clear: () -> Void
+    @State private var asksToClear = false
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline) {
+            ListHeading(title)
+            Button { asksToClear = true } label: { Text("Clear all").barControl() }
+                .accessibilityLabel("Clear \(title.lowercased())")
+                .fixedSize()
+                .padding(.trailing, 16)
+                .confirmationDialog("Clear \(title.lowercased())?", isPresented: $asksToClear, titleVisibility: .visible) {
+                    Button("Clear all", role: .destructive, action: clear)
+                } message: {
+                    Text(message)
+                }
         }
     }
 }

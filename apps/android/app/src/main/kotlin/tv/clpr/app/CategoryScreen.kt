@@ -40,21 +40,11 @@ enum class CategorySort(val label: String) { Hot("Hot"), New("Newest"), Top("Top
 val CategorySort.usesTimeframe get() = this == CategorySort.Top || this == CategorySort.Rising
 
 /** Null when the API can't say anything about this category. */
-suspend fun ApiClient.category(twitchId: String): CategoryDetail? {
-    try {
-        return get<CategoryDetailResponse>("games/$twitchId").game
-    } catch (error: ApiError.Server) {
-        if (error.status != 404) throw error
-    }
-    // The API can't look a category up by its Twitch number, so find its own
-    // identifier in the list of busy categories first.
-    var page: Int? = 1
-    while (page != null && page <= 3) {
-        val list = categories(page)
-        list.items.find { it.twitchGameId == twitchId }?.let { return get<CategoryDetailResponse>("games/${it.id}").game }
-        page = list.next
-    }
-    return null
+suspend fun ApiClient.category(twitchId: String): CategoryDetail? = try {
+    get<CategoryDetailResponse>("games/$twitchId").game
+} catch (error: ApiError.Server) {
+    if (error.status != 404) throw error
+    null
 }
 
 suspend fun ApiClient.categoryClips(

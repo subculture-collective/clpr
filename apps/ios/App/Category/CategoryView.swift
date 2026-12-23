@@ -32,18 +32,6 @@ extension APIClient {
             let found: CategoryDetailResponse = try await get("games/\(twitchID)")
             return found.game
         } catch APIError.server(status: 404, _, _) {
-            // The API can't look a category up by its Twitch number, so find its own
-            // identifier in the list of busy categories first.
-            var page = 1
-            while page <= 3 {
-                let list = try await categories(page: page)
-                if let match = list.items.first(where: { $0.twitchGameId == twitchID }) {
-                    let found: CategoryDetailResponse = try await get("games/\(match.id.path)")
-                    return found.game
-                }
-                guard list.next != nil else { break }
-                page += 1
-            }
             return nil
         }
     }

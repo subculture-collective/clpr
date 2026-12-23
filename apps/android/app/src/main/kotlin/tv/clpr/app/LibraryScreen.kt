@@ -111,7 +111,7 @@ fun HistoryScreen(nav: Navigator) {
     val session = LocalSession.current
     var asksToClear by remember { mutableStateOf(false) }
     val model = viewModel {
-        ChoiceListModel(HistoryFilter.All, WatchedClip::id) { filter, _: Int? -> Page(nav.api.history(filter), null) }
+        ChoiceListModel(HistoryFilter.All, WatchedClip::id) { filter, start: Int? -> nav.api.history(filter, start ?: 0) }
     }
     ReloadAfterChanges(LibraryPart.History, model.list::reload)
     Screen(LibraryPart.History.title, nav::back, actions = {
@@ -175,12 +175,13 @@ class WatchedClip(
 }
 
 @Serializable
-private class History(val history: List<WatchedClip>?)
+private class History(val history: List<WatchedClip>?, val hasMore: Boolean = false)
 
 suspend fun ApiClient.savedClips(order: SavedOrder, page: Int): Page<Clip, Int> = get<ListEnvelope<Clip>>(
     "favorites", "sort" to order.name.lowercase(), "page" to "$page", "limit" to "25",
 ).page(page)
 
-/** The latest hundred at most; the API has no pages for them. */
-suspend fun ApiClient.history(filter: HistoryFilter): List<WatchedClip> =
-    get<History>("watch-history", "filter" to filter.value, "limit" to "100").history.orEmpty().filter { it.clip != null }
+suspend fun ApiClient.history(filter: HistoryFilter, start: Int): Page<WatchedClip, Int> {
+    val found = get<History>("watch-history", "filter" to filter.value, "limit" to "50", "offset" to "$start")
+    return Page(found.history.orEmpty().filter { it.clip != null }, if (found.hasMore) start + 50 else null)
+}

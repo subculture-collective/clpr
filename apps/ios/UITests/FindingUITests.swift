@@ -37,6 +37,11 @@ final class FindingUITests: XCTestCase {
         appears(app.buttons["comeback"])
         capture("search start")
         try audit(app)
+        tap(app.buttons["Clear recent searches"])
+        appears(app.staticTexts["This removes them here and on clpr.tv."])
+        app.buttons.matching(identifier: "Clear all").allElementsBoundByIndex.first(where: \.isHittable)?.tap()
+        XCTAssertTrue(app.buttons["comeback"].waitForNonExistence(timeout: 10))
+        appears(app.buttons["speedrun"])
 
         let field = app.searchFields.firstMatch
         tap(field)
@@ -78,7 +83,7 @@ final class FindingUITests: XCTestCase {
         appears(app.buttons["Fixture finds, “Fixture category”"])
         capture("saved searches")
         try audit(app)
-        tap(app.buttons["Clear all"])
+        tap(app.buttons["Clear saved searches"])
         appears(app.staticTexts["This removes every saved search from this device."])
         capture("clear saved searches")
         // The dialog covers the button that opened it.

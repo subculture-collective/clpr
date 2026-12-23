@@ -97,14 +97,13 @@ class FeedTest {
     }
 
     @Test
-    fun findsACategoryTheApiCannotLookUp() = runBlocking {
-        val missing = 404 to """{"error": "Game not found"}"""
+    fun saysWhenNoCategoryIsFound() = runBlocking {
         val game = """{"game": {"id": "found", "twitch_game_id": "fixture-category", "clip_count": 3,
             "follower_count": 1, "is_following": true}}"""
-        val api = StubApi(missing, 200 to fixture("categories-populated"), 200 to game)
+        val api = StubApi(200 to game)
         assertTrue(api.client.category("fixture-category")!!.isFollowing)
-        assertTrue(api.requests.last().encodedPath.startsWith("/api/v1/games/00000000"))
-        assertNull(StubApi(missing, 200 to fixture("categories-populated")).client.category("other"))
+        assertEquals("/api/v1/games/fixture-category", api.requests.single().encodedPath)
+        assertNull(StubApi(404 to """{"error": "Game not found"}""").client.category("other"))
     }
 
     @Test
