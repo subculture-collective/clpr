@@ -176,6 +176,11 @@ func TestProfileListsAndReputationFollowPrivacy(t *testing.T) {
 	}
 
 	setPrivacy("public", false)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_stats (user_id, trust_score, correct_reports, incorrect_reports) VALUES ($1, 70, 3, 1)
+		ON CONFLICT (user_id) DO UPDATE SET trust_score = 70, correct_reports = 3, incorrect_reports = 1`, owner); err != nil {
+		t.Fatalf("set stats: %v", err)
+	}
 	var rep models.UserReputation
 	decode := func(rec *httptest.ResponseRecorder) {
 		t.Helper()
@@ -191,8 +196,14 @@ func TestProfileListsAndReputationFollowPrivacy(t *testing.T) {
 	if rep.KarmaPoints != 0 || rep.Rank != "" || rep.TrustScore != 0 {
 		t.Errorf("stranger sees karma %d rank %q trust %d, want all hidden", rep.KarmaPoints, rep.Rank, rep.TrustScore)
 	}
+	if rep.Stats == nil || rep.Stats.TrustScore != 0 || rep.Stats.CorrectReports != 0 || rep.Stats.IncorrectReports != 0 {
+		t.Errorf("stranger sees stats %+v, want the trust score and report counts hidden", rep.Stats)
+	}
 	decode(get(owner, base+"/reputation"))
 	if rep.KarmaPoints != 4321 || rep.Rank == "" {
 		t.Errorf("owner sees karma %d rank %q, want 4321 and a rank", rep.KarmaPoints, rep.Rank)
+	}
+	if rep.Stats == nil || rep.Stats.TrustScore != 70 || rep.Stats.CorrectReports != 3 {
+		t.Errorf("owner sees stats %+v, want their own", rep.Stats)
 	}
 }

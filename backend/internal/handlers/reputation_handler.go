@@ -59,6 +59,11 @@ func (h *ReputationHandler) GetUserReputation(c *gin.Context) {
 	}
 	if !viewerIsOwnerOrStaff(c, userID) {
 		reputation.TrustScore = 0
+		if reputation.Stats != nil {
+			reputation.Stats.TrustScore = 0
+			reputation.Stats.CorrectReports = 0
+			reputation.Stats.IncorrectReports = 0
+		}
 	}
 
 	c.JSON(http.StatusOK, reputation)

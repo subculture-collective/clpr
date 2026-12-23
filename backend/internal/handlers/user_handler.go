@@ -491,7 +491,8 @@ func viewerIsOwnerOrStaff(c *gin.Context, ownerID uuid.UUID) bool {
 }
 
 // redactPrivateProfileFields clears account details that only the profile
-// owner and staff may see: the email address, trust score and last sign-in.
+// owner and staff may see: the email address, trust score, last sign-in and
+// moderation record.
 func redactPrivateProfileFields(c *gin.Context, profile *models.UserProfile) {
 	if viewerIsOwnerOrStaff(c, profile.ID) {
 		return
@@ -500,6 +501,13 @@ func redactPrivateProfileFields(c *gin.Context, profile *models.UserProfile) {
 	profile.TrustScore = 0
 	profile.TrustScoreUpdatedAt = nil
 	profile.LastLoginAt = nil
+	profile.DMCAStrikesCount = 0
+	profile.DMCASuspendedUntil = nil
+	profile.DMCATerminated = false
+	profile.DMCATerminatedAt = nil
+	profile.CommentSuspendedUntil = nil
+	profile.CommentsRequireReview = false
+	profile.CommentWarningCount = 0
 }
 
 // GetUserProfile retrieves a user's complete profile with stats

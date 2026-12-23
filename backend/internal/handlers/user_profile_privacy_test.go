@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -114,17 +115,16 @@ func TestRedactPrivateProfileFields(t *testing.T) {
 			}
 			profile := &models.UserProfile{User: models.User{
 				ID: owner, Email: &email, TrustScore: 70, TrustScoreUpdatedAt: &now, LastLoginAt: &now,
+				DMCAStrikesCount: 1, DMCASuspendedUntil: &now, DMCATerminated: true, DMCATerminatedAt: &now,
+				CommentSuspendedUntil: &now, CommentsRequireReview: true, CommentWarningCount: 2,
 			}}
-			redactPrivateProfileFields(c, profile)
-			kept := profile.Email != nil && profile.TrustScore == 70 &&
-				profile.TrustScoreUpdatedAt != nil && profile.LastLoginAt != nil
-			cleared := profile.Email == nil && profile.TrustScore == 0 &&
-				profile.TrustScoreUpdatedAt == nil && profile.LastLoginAt == nil
-			if test.wantKept && !kept {
-				t.Fatalf("private fields were cleared for %s", test.name)
+			want := models.User{ID: owner}
+			if test.wantKept {
+				want = profile.User
 			}
-			if !test.wantKept && !cleared {
-				t.Fatalf("private fields leaked to %s: %+v", test.name, profile.User)
+			redactPrivateProfileFields(c, profile)
+			if !reflect.DeepEqual(profile.User, want) {
+				t.Fatalf("%s sees %+v, want %+v", test.name, profile.User, want)
 			}
 		})
 	}
