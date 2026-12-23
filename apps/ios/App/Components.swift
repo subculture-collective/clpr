@@ -195,7 +195,9 @@ struct FormField: View {
     }
 
     var body: some View {
-        let field = TextField(title, text: $text, axis: isLong ? .vertical : .horizontal)
+        let field = TextField(
+            title, text: $text, prompt: Theme.placeholder(title), axis: isLong ? .vertical : .horizontal
+        )
         Group {
             if isLong { field.lineLimit(2...6) } else { field.frame(minHeight: 32) }
         }

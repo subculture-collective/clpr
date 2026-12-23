@@ -45,7 +45,10 @@ struct ReportSheet: View {
                 }
                 .listRowBackground(Theme.surface)
                 Section("Additional details (optional)") {
-                    TextField("What should we know?", text: $details, axis: .vertical)
+                    TextField(
+                        "What should we know?", text: $details, prompt: Theme.placeholder("What should we know?"),
+                        axis: .vertical
+                    )
                         .lineLimit(3...8)
                 }
                 .listRowBackground(Theme.surface)
