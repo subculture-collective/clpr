@@ -103,7 +103,7 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
     ) {
         Text(clip.title, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)
         Text(clip.statsText, color = Theme.textTertiary, style = Theme.data)
-        Text("Clipped by ${clip.creatorName}", color = Theme.textTertiary, style = Theme.data)
+        ClippedBy(clip, nav::open)
         clip.submittedBy?.let {
             Text(
                 "Submitted by ${it.displayName}",
@@ -136,6 +136,24 @@ private fun ClipDetails(clip: Clip, model: ClipModel, nav: Navigator) {
                 Theme.link, style = Theme.body,
             )
         }
+    }
+}
+
+/** Leads to the other clips they made, when Twitch said who they are. */
+@Composable
+private fun ClippedBy(clip: Clip, onOpen: (ClipCollection) -> Unit) {
+    val text = "Clipped by ${clip.creatorName}"
+    val id = clip.creatorId
+    if (id.isNullOrEmpty() || clip.creatorName.isEmpty()) {
+        Text(text, color = Theme.textTertiary, style = Theme.data)
+    } else {
+        Text(
+            text,
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button) { onOpen(ClipCollection(ClipCollection.Kind.ClippedBy, id, clip.creatorName)) }
+                .heightIn(min = 48.dp).wrapContentHeight(),
+            Theme.link, style = Theme.body,
+        )
     }
 }
 

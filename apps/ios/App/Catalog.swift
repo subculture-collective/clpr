@@ -4,6 +4,8 @@ import Foundation
 struct ClipCollection: Hashable {
     enum Source: Hashable {
         case creator(id: String)
+        /// The clips that one person made, whichever channel they show.
+        case clippedBy(id: String)
         case category(id: String)
         case topic(slug: String)
         case playlist(id: UUID)

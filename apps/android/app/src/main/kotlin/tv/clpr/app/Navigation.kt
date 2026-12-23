@@ -49,6 +49,9 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
         val id = entry.toRoute<ClipRoute>().id
         ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav)
     }
+    composable<CountdownRoute> { entry ->
+        CountdownScreen(entry.toRoute(), api, nav::back, { nav.open(ClipRoute(it)) }, nav::open)
+    }
     commentScreens(nav)
     peopleScreens(nav)
     composable<ClipCollection> { entry ->
@@ -58,6 +61,7 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
             ClipCollection.Kind.Category -> CategoryScreen(collection.id, collection.title, api, nav::back, nav::openClip)
             ClipCollection.Kind.Topic ->
                 TopicScreen(collection.id, collection.title, api, nav::back, nav::open, nav::openClip)
+            ClipCollection.Kind.ClippedBy -> ClippedByScreen(collection, api, nav::back, nav::openClip)
         }
     }
     libraryScreens(nav)

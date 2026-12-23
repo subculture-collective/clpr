@@ -76,9 +76,7 @@ struct ClipDetailView: View {
                 Text(clip.statsText)
                     .font(Theme.data)
                     .foregroundStyle(Theme.textTertiary)
-                Text("Clipped by \(clip.creatorName)")
-                    .font(Theme.data)
-                    .foregroundStyle(Theme.textTertiary)
+                clippedBy(clip)
                 if let submitter = clip.submittedBy {
                     NavigationLink(value: UserRoute(username: submitter.username)) {
                         Text("Submitted by \(submitter.displayName)")
@@ -114,6 +112,24 @@ struct ClipDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheet(item: $report) { ReportSheet(target: $0) }
+    }
+
+    /// Leads to the other clips they made, when Twitch said who they are.
+    @ViewBuilder private func clippedBy(_ clip: Clip) -> some View {
+        if let id = clip.creatorId, !id.isEmpty, !clip.creatorName.isEmpty {
+            NavigationLink(value: ClipCollection(title: clip.creatorName, source: .clippedBy(id: id))) {
+                Text("Clipped by \(clip.creatorName)")
+                    .font(Theme.body)
+                    .foregroundStyle(Theme.link)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text("Clipped by \(clip.creatorName)")
+                .font(Theme.data)
+                .foregroundStyle(Theme.textTertiary)
+        }
     }
 
     @ViewBuilder private func collections(_ clip: Clip) -> some View {

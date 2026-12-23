@@ -12,6 +12,40 @@ final class CardUITests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "Line \(line): missing \(element)", file: file, line: line)
     }
 
+    func testOpensTheClipsOfWhoeverMadeOne() throws {
+        let made = #""creator_name": "Fixture creator", "creator_id": "fixture-creator""#
+        let app = try launch([
+            Stub("GET feeds/clips", 200, try feed()),
+            Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, try fixture("clip-detail")
+                .replacingOccurrences(of: #""creator_name": "Fixture creator""#, with: made)),
+            Stub("GET creators/fixture-creator/clips", 200, try fixture("clips-populated")),
+        ])
+        tap(app.item("Number 1, Native contract fixture, "))
+        tap(app.buttons["Clipped by Fixture creator"])
+        appears(app.staticTexts["Clips made by Fixture creator"])
+        appears(app.item("Native contract fixture, "))
+        capture("clipped by")
+        try audit(app)
+    }
+
+    func testPlaysACountdown() throws {
+        let app = try launch([
+            Stub("GET feeds/clips", 200, try feed()),
+            Stub("GET countdowns", 200, try fixture("countdowns-populated")),
+            Stub("GET countdowns/2026-11-16/overall", 200, try fixture("countdown-detail")),
+            Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, try fixture("clip-detail")),
+        ])
+        tap(app.tabBars.buttons["Browse"])
+        tap(app.item("Daily countdowns, "))
+        tap(app.item("Top 10: Overall, "))
+        appears(app.buttons["Play countdown"])
+        capture("countdown")
+        try audit(app)
+        app.buttons["Play countdown"].tap()
+        appears(app.buttons["Open clip page"])
+        appears(app.item("1 of 1 · "))
+    }
+
     func testSortsATopicAndOpensARelatedCategory() throws {
         let app = try launch([
             Stub("GET feeds/clips", 200, try feed()),

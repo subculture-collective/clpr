@@ -68,6 +68,10 @@ class ApiClient(
         val paging = arrayOf("page" to "$page", "limit" to "25")
         val filter = when (collection.kind) {
             ClipCollection.Kind.Topic -> return topicClips(collection.id, CategorySort.Hot, FeedChoice.Timeframe.All, page)
+            ClipCollection.Kind.ClippedBy -> {
+                val found = get<ClipResponse>("creators/${collection.id}/clips", *paging)
+                return Page(found.data, if (found.meta.hasNext) page + 1 else null)
+            }
             ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
             ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")
         }

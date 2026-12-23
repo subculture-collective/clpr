@@ -124,9 +124,6 @@ private data object Browse
 private data class SectionRoute(val section: BrowseSection)
 
 @Serializable
-private data class CountdownRoute(val day: String, val series: String, val title: String)
-
-@Serializable
 data object Help
 
 @Serializable
@@ -200,10 +197,6 @@ private fun Tabs(
                         SectionScreen(entry.toRoute<SectionRoute>().section, api, screens::back, screens::open) {
                             screens.open(CountdownRoute(it.editionDate, it.seriesSlug, it.title))
                         }
-                    }
-                    composable<CountdownRoute> { entry ->
-                        val route = entry.toRoute<CountdownRoute>()
-                        CountdownScreen(route.title, route.day, route.series, api, screens::back) { screens.open(ClipRoute(it)) }
                     }
                     sharedScreens(screens)
                 }

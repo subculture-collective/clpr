@@ -3,11 +3,15 @@ package tv.clpr.app
 import java.text.NumberFormat
 import androidx.annotation.Keep
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.serialization.Serializable
 
 @Keep
 enum class BrowseSection(val group: String, val title: String, val summary: String) {
@@ -98,26 +102,38 @@ fun SectionScreen(
     }
 }
 
+/** One edition's screen. [title] is what to call it until its clips arrive. */
+@Serializable
+data class CountdownRoute(val day: String, val series: String, val title: String)
+
 /** Counts down from the lowest rank to number 1. Ranks have gaps where a clip is gone. */
 @Composable
-fun CountdownScreen(title: String, day: String, series: String, api: ApiClient, onBack: () -> Unit, onOpen: (id: String) -> Unit) =
-    Screen(title, onBack) { modifier ->
-        PagedList(
-            viewModel {
-                PagedListModel({ it.second.clipId }) { _: Int? ->
-                    val edition = api.countdown(day, series)
-                    Page(edition.clips.sortedByDescending(CountdownClip::position).map { edition to it }, null)
-                }
-            },
-            ListCopy("clips", "No clips left", "The clips in this countdown are no longer available."), modifier,
-            heading = { (edition, _) ->
-                if (edition.clips.size == edition.size) edition.day
-                else "${edition.day} · ${edition.clips.size} of ${edition.size} still available"
-            },
-        ) { _, (_, clip) ->
-            LinkRow(clip.title, clip.broadcasterName, clip.position, RowImage(clip.thumbnailUrl)) { onOpen(clip.clipId) }
+fun CountdownScreen(
+    route: CountdownRoute, api: ApiClient, onBack: () -> Unit, onOpen: (id: String) -> Unit,
+    onPlay: (PlaybackRoute) -> Unit,
+) = Screen(route.title, onBack) { modifier ->
+    val model = viewModel {
+        PagedListModel({ it: Pair<CountdownEdition, CountdownClip> -> it.second.clipId }) { _: Int? ->
+            val edition = api.countdown(route.day, route.series)
+            Page(edition.clips.sortedByDescending(CountdownClip::position).map { edition to it }, null)
         }
     }
+    PagedList(
+        model,
+        ListCopy("clips", "No clips left", "The clips in this countdown are no longer available."), modifier,
+        heading = { (edition, _) ->
+            if (edition.clips.size == edition.size) edition.day
+            else "${edition.day} · ${edition.clips.size} of ${edition.size} still available"
+        },
+        header = if (model.items.isNullOrEmpty()) null else ({
+            PrimaryButton("Play countdown", Modifier.padding(16.dp)) {
+                onPlay(PlaybackRoute(route.title, null, 0, "${route.day}/${route.series}"))
+            }
+        }),
+    ) { _, (_, clip) ->
+        LinkRow(clip.title, clip.broadcasterName, clip.position, RowImage(clip.thumbnailUrl)) { onOpen(clip.clipId) }
+    }
+}
 
 fun count(number: Number, noun: String) =
     "${NumberFormat.getInstance().format(number)} $noun${if (number.toLong() == 1L) "" else "s"}"

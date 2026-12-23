@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ClipCollection(val kind: Kind, val id: String, val title: String) {
     @Keep
-    enum class Kind { Creator, Category, Topic }
+    enum class Kind { Creator, Category, Topic, ClippedBy }
 }
 
 @Serializable

@@ -7,6 +7,29 @@ import org.junit.Test
 
 class CardTest {
     @Test
+    fun gathersACountdownsClipsFromTheLowestRankUp() = runBlocking {
+        val ranked = listOf(2 to "a", 7 to "b", 5 to "gone").joinToString {
+            """{"position": ${it.first}, "clip_id": "${it.second}", "title": "Ranked", "broadcaster_name": "Channel"}"""
+        }
+        val detail = fixture("clip-detail")
+        val api = StubApi(
+            listOf(
+                Stub(
+                    "GET countdowns/2026-11-16/overall", 200,
+                    """{"data": {"edition_date": "2026-11-16", "series_slug": "overall", "series_name": "Overall",
+                    "size": 10, "clips": [$ranked]}}""",
+                ),
+                Stub("GET clips/a", 200, detail),
+                Stub("GET clips/b", 200, detail.replace("8000-000000000001", "8000-000000000002")),
+                Stub("GET clips/gone", 404, "{}"),
+            ),
+        )
+        assertEquals(
+            listOf("2", "1"), api.client.countdownClips("2026-11-16", "overall").map { it.id.takeLast(1) },
+        )
+    }
+
+    @Test
     fun ordersATopicAndListsItsCategories() = runBlocking {
         val clips = fixture("topic-clips")
         val api = StubApi(200 to clips, 200 to clips, 200 to """{"games": null, "has_more": false}""")

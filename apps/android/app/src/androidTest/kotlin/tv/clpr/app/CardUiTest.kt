@@ -12,6 +12,48 @@ class CardUiTest : UiTest() {
     private val fixtureClip = hasContentDescription("Native contract fixture, ", substring = true)
 
     @Test
+    fun opensTheClipsOfWhoeverMadeOne() {
+        val made = "\"creator_name\": \"Fixture creator\""
+        launch(
+            listOf(
+                Stub("GET feeds/clips", 200, feed()),
+                Stub(
+                    "GET clips/00000000-0000-4000-8000-000000000001", 200,
+                    fixture("clip-detail").replace(made, "$made, \"creator_id\": \"fixture-creator\""),
+                ),
+                Stub("GET creators/fixture-creator/clips", 200, fixture("clips-populated")),
+            ),
+        )
+        tap(hasContentDescription("Number 1, Native contract fixture, ", substring = true))
+        tap(hasText("Clipped by Fixture creator"))
+        waitFor(hasText("Clips made by Fixture creator"))
+        waitFor(fixtureClip)
+        shot("clipped by")
+        checkAccessibility()
+    }
+
+    @Test
+    fun playsACountdown() {
+        launch(
+            listOf(
+                Stub("GET feeds/clips", 200, feed()),
+                Stub("GET countdowns", 200, fixture("countdowns-populated")),
+                Stub("GET countdowns/2026-11-16/overall", 200, fixture("countdown-detail")),
+                Stub("GET clips/00000000-0000-4000-8000-000000000001", 200, fixture("clip-detail")),
+            ),
+        )
+        openTab("Browse")
+        openRow("Daily countdowns")
+        openRow("Top 10: Overall")
+        waitFor(hasText("Play countdown"))
+        shot("countdown")
+        checkAccessibility()
+        tap(hasText("Play countdown"))
+        waitFor(hasText("1 of 1 · ", substring = true))
+        waitFor(hasText("Open clip page"))
+    }
+
+    @Test
     fun sortsATopicAndOpensARelatedCategory() {
         launch(
             listOf(
