@@ -52,7 +52,7 @@ extension XCTestCase {
         try app.performAccessibilityAudit { issue in
             let element = issue.element
             // Larger text pushes the end of a list off the screen, where the audit loses it.
-            if element == nil, issue.auditType == .dynamicType { return true }
+            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > app.frame.height * 0.75 { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true

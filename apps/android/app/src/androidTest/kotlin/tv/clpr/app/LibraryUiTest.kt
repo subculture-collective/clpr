@@ -132,7 +132,7 @@ class LibraryUiTest : UiTest() {
         rule.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Public fixture playlist")
         shot("new playlist")
         checkAccessibility()
-        tap(hasText("Create"))
+        submit("Create")
 
         waitFor(row)
         tap(hasContentDescription("Like playlist"))
@@ -192,7 +192,7 @@ class LibraryUiTest : UiTest() {
         tap(hasContentDescription("New playlist"))
         waitFor(hasSetTextAction() and hasText("Title"))
         rule.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Made by a test")
-        tap(hasText("Create"))
+        submit("Create")
         waitFor(hasText("Added to Made by a test."))
         back()
 
