@@ -27,28 +27,31 @@ struct EditProfileView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    // Two lines tall, so the field is big enough to tap.
-                    TextField("Display name", text: $displayName, axis: .vertical).lineLimit(2...3)
-                } header: {
-                    Text("Display name")
-                } footer: {
-                    Text("This is how your name appears. Your picture comes from Twitch.")
+                Group {
+                    Section {
+                        // Two lines tall, so the field is big enough to tap.
+                        TextField("Display name", text: $displayName, axis: .vertical).lineLimit(2...3)
+                    } header: {
+                        Text("Display name")
+                    } footer: {
+                        Text("This is how your name appears. Your picture comes from Twitch.")
+                    }
+                    Section {
+                        TextField("Tell us about yourself", text: $bio, axis: .vertical).lineLimit(4...10)
+                    } header: {
+                        Text("Bio")
+                    } footer: {
+                        Text("\(bio.count)/\(Self.bioLimit) characters")
+                    }
+                    Section("Social links") {
+                        field("Website", \.website, prompt: "https://example.com")
+                        field("Twitch", \.twitch, prompt: "Username")
+                        field("YouTube", \.youtube, prompt: "Handle or address")
+                        field("X", \.twitter, prompt: "Username")
+                        field("Discord", \.discord, prompt: "Username")
+                    }
                 }
-                Section {
-                    TextField("Tell us about yourself", text: $bio, axis: .vertical).lineLimit(4...10)
-                } header: {
-                    Text("Bio")
-                } footer: {
-                    Text("\(bio.count)/\(Self.bioLimit) characters")
-                }
-                Section("Social links") {
-                    field("Website", \.website, prompt: "https://example.com")
-                    field("Twitch", \.twitch, prompt: "Username")
-                    field("YouTube", \.youtube, prompt: "Handle or address")
-                    field("X", \.twitter, prompt: "Username")
-                    field("Discord", \.discord, prompt: "Username")
-                }
+                .listRowBackground(Theme.surface)
                 Section {
                     if let problem { Text(problem).foregroundStyle(Theme.warning) }
                     Button { Task { await save() } } label: {
