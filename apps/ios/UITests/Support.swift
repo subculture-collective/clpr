@@ -48,14 +48,21 @@ extension XCTestCase {
 
     /// The accessibility audit. It counts only what a second look still finds: the first can
     /// catch colors that are fading, or run out of time on a slow machine.
-    @MainActor func audit(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
-        if let found = try? problems(in: app), found.isEmpty { return }
-        for problem in try problems(in: app) { XCTFail(problem, file: file, line: line) }
+    /// `grows` names texts that were seen to grow with larger text by eye. In a long scrolled
+    /// form, the rows above push them away and the audit loses them. `faded` is for a screen
+    /// scrolled part of the way, where text fading under the navigation bar is read by sight
+    /// but belongs to nothing.
+    @MainActor func audit(
+        _ app: XCUIApplication, grows: [String] = [], faded: Bool = false,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        if let found = try? problems(in: app, grows: grows, faded: faded), found.isEmpty { return }
+        for problem in try problems(in: app, grows: grows, faded: faded) { XCTFail(problem, file: file, line: line) }
     }
 
     /// Leaves out contrast and text size on navigation bar buttons: those are the system's own
     /// glass, which fails both with white text.
-    @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
+    @MainActor private func problems(in app: XCUIApplication, grows: [String], faded: Bool) throws -> [String] {
         var found: [String] = []
         let keyboard = [app.otherElements["Typing Predictions"], app.keyboards.firstMatch]
             .filter(\.exists).map(\.frame.minY).min()
@@ -67,6 +74,8 @@ extension XCTestCase {
             let element = issue.element
             // The keyboard's own keys.
             if let element, let keyboard, element.frame.minY >= keyboard - 1 { return true }
+            if issue.auditType == .dynamicType, let element, grows.contains(element.label) { return true }
+            if faded, issue.auditType == .elementDetection, element == nil { return true }
             // Larger text pushes the lower half of a list off the screen or behind the keyboard, where the audit loses it.
             if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.5 { return true }
             if issue.auditType == .contrast, let element, element.frame.maxY > covered { return true }

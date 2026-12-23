@@ -109,7 +109,7 @@ private struct AddModeratorSheet: View {
                 }
             ) {
                 Section {
-                    TextField("Search by username", text: $text)
+                    FormField("Search by username", text: $text, limit: 50)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     ForEach(found) { person in

@@ -252,24 +252,27 @@ struct ReviewQueueView: View {
     private func bulkBar(_ chosen: Set<UUID>, of items: [FlaggedItem]) -> some View {
         let all = Set(items.map(\.id))
         let ids = items.map(\.id).filter(chosen.contains)
-        return ButtonRow {
+        // Three buttons in one row are too narrow for their words.
+        return VStack(spacing: 8) {
             Button(chosen == all ? "Clear all" : "Select all") { self.chosen = chosen == all ? [] : all }
                 .buttonStyle(.secondary)
-            Button("Approve \(ids.count)") { decide(ids, "approve", "approved") }
-                .buttonStyle(.primary)
-                .disabled(ids.isEmpty)
-            Button("Reject \(ids.count)") {
-                confirmation = Confirmation(
-                    title: "Reject \(ids.count) item\(ids.count == 1 ? "" : "s")?",
-                    message: "Rejecting removes the selected clips and comments from clpr.",
-                    button: "Reject and remove", failure: "Couldn't reject them."
-                ) { [session] in
-                    let result = try await session.api.decide(queueItems: ids, "reject")
-                    session.show(result.message("rejected and removed"))
+            ButtonRow {
+                Button("Approve \(ids.count)") { decide(ids, "approve", "approved") }
+                    .buttonStyle(.primary)
+                    .disabled(ids.isEmpty)
+                Button("Reject \(ids.count)") {
+                    confirmation = Confirmation(
+                        title: "Reject \(ids.count) item\(ids.count == 1 ? "" : "s")?",
+                        message: "Rejecting removes the selected clips and comments from clpr.",
+                        button: "Reject and remove", failure: "Couldn't reject them."
+                    ) { [session] in
+                        let result = try await session.api.decide(queueItems: ids, "reject")
+                        session.show(result.message("rejected and removed"))
+                    }
                 }
+                .buttonStyle(.secondary)
+                .disabled(ids.isEmpty)
             }
-            .buttonStyle(.secondary)
-            .disabled(ids.isEmpty)
         }
         .padding(16)
         .background(Theme.surface)

@@ -215,7 +215,7 @@ final class ModerationUITests: XCTestCase {
         app.swipeUp()
         app.swipeUp()
         capture("analytics rankings")
-        try audit(app)
+        try audit(app, faded: true)
         back(app)
 
         tap(reveal(app, row(app, "Curated collections")))
@@ -351,7 +351,7 @@ final class ModerationUITests: XCTestCase {
         try audit(app)
         app.swipeUp()
         capture("script filters")
-        try audit(app)
+        try audit(app, grows: ["Leave out mature clips", "Top 10K creators only"])
         app.navigationBars["Edit script"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Edit script"].waitForNonExistence(timeout: 10))
         app.buttons["More"].tap()
@@ -376,10 +376,10 @@ final class ModerationUITests: XCTestCase {
         capture("webhook failures")
         try audit(app)
         app.buttons["View payload"].tap()
-        XCTAssertTrue(app.navigationBars["clip.submitted"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Payload"].waitForExistence(timeout: 10))
         capture("payload")
         try audit(app)
-        app.navigationBars["clip.submitted"].buttons["Done"].tap()
+        app.navigationBars["Payload"].buttons["Done"].tap()
         app.buttons["Replay"].tap()
         tap(app.alerts.buttons["Replay"])
         see(app, "Delivered.")
@@ -387,7 +387,7 @@ final class ModerationUITests: XCTestCase {
         tap(app.alerts.buttons["Delete"])
         see(app, "Deleted.")
         back(app)
-        XCTAssertTrue(reveal(app, row(app, "API reference")).exists)
+        XCTAssertTrue(reveal(app, app.item("API reference")).exists)
     }
 
     private var curatedClip: String {
@@ -616,10 +616,13 @@ extension LiveUITests {
         return app
     }
 
+    /// Searches for a seeded clip, as the feed's order differs between accounts and visits.
     private func openComments(_ app: XCUIApplication) {
-        app.tabBars.buttons["Clips"].tap()
-        if !app.item("Number 1, ").waitForExistence(timeout: 5) { app.tabBars.buttons["Clips"].tap() }
-        tap(app.item("Number 1, "))
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("Sample from YouTube\n")
+        tap(app.item("Sample from YouTube, Blender"))
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comments")).firstMatch)
     }
 
