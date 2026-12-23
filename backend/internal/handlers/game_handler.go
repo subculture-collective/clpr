@@ -57,7 +57,8 @@ func (h *GameHandler) GetGame(c *gin.Context) {
 		game, err = h.gameRepo.GetWithStats(c.Request.Context(), gameID, userID)
 	} else {
 		// Assume it's a Twitch game ID
-		basicGame, err := h.gameRepo.GetByTwitchGameID(c.Request.Context(), gameIDStr)
+		var basicGame *models.Game
+		basicGame, err = h.gameRepo.GetByTwitchGameID(c.Request.Context(), gameIDStr)
 		if err == nil && basicGame != nil {
 			game, err = h.gameRepo.GetWithStats(c.Request.Context(), basicGame.ID, userID)
 		}

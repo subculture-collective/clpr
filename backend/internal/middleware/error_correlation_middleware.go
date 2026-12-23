@@ -18,6 +18,11 @@ func (w *errorCorrelationWriter) WriteHeader(statusCode int) {
 	w.ResponseWriter.WriteHeader(statusCode)
 }
 
+// Unwrap lets http.ResponseController reach the connection's deadlines.
+func (w *errorCorrelationWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func defaultHTTPErrorCode(statusCode int) string {
 	switch statusCode {
 	case http.StatusBadRequest:

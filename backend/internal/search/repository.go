@@ -665,6 +665,15 @@ func (r *Repository) GetUserSearchHistory(ctx context.Context, userID uuid.UUID,
 	return history, nil
 }
 
+// ClearUserSearchHistory deletes a user's searches, or only those for one query when it isn't empty.
+func (r *Repository) ClearUserSearchHistory(ctx context.Context, userID uuid.UUID, query string) error {
+	_, err := r.db.Exec(ctx, `DELETE FROM search_queries WHERE user_id = $1 AND ($2 = '' OR query = $2)`, userID, query)
+	if err != nil {
+		return fmt.Errorf("failed to clear search history: %w", err)
+	}
+	return nil
+}
+
 // GetSearchAnalyticsSummary returns overall search analytics
 func (r *Repository) GetSearchAnalyticsSummary(ctx context.Context, days int) (*models.SearchAnalyticsSummary, error) {
 	if days <= 0 {

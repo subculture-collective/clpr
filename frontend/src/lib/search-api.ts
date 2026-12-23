@@ -100,6 +100,10 @@ export const searchApi = {
         return response.data.search_history || [];
     },
 
+    async clearSearchHistory(): Promise<void> {
+        await apiClient.delete('/search/history');
+    },
+
     // Get failed searches (admin only)
     async getFailedSearches(
         days: number = 7,

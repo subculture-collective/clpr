@@ -2,10 +2,32 @@ import { useState, useEffect } from 'react';
 import { Container, Card, Button, Badge, Spinner, Alert, Modal } from '../../components';
 import { Film, MessageSquare, User as UserIcon, FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { listReports, updateReport } from '../../lib/report-api';
 import { getErrorMessage } from '../../lib/error-utils';
 import type { Report, UpdateReportRequest } from '../../types/report';
+
+function ReportedItem({ report }: { report: Report }) {
+  const { subject, reportable_type: type } = report;
+  if (!subject) {
+    return <p className="text-sm text-muted-foreground mb-3">This {type} no longer exists.</p>;
+  }
+  const link = 'text-link hover:underline break-words';
+  const hash = type === 'comment' ? `#comment-${report.reportable_id}` : '';
+  return (
+    <div className="text-sm mb-3">
+      {subject.comment && (
+        <blockquote className="mb-1 border-l-2 border-border pl-3 whitespace-pre-wrap break-words">{subject.comment}</blockquote>
+      )}
+      <p className="text-muted-foreground">
+        {subject.username && <Link to={`/user/${subject.username}`} className={link}>{subject.username}</Link>}
+        {subject.username && subject.clip_id && ' on '}
+        {subject.clip_id && <Link to={`/clip/${subject.clip_id}${hash}`} className={link}>{subject.clip_title}</Link>}
+        {subject.is_removed && ' (removed)'}
+      </p>
+    </div>
+  );
+}
 
 export function AdminReportsPage() {
   const { isAuthenticated, isAdmin } = useAuth();
@@ -213,11 +235,14 @@ export function AdminReportsPage() {
                         <Badge variant="default">{getReasonLabel(report.reason)}</Badge>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        Reported {new Date(report.created_at).toLocaleString()}
+                        Reported {report.reporter_username && `by ${report.reporter_username} `}
+                        {new Date(report.created_at).toLocaleString()}
                       </p>
                     </div>
                   </div>
                 </div>
+
+                <ReportedItem report={report} />
 
                 {report.description && (
                   <p className="text-sm mb-3 p-3 bg-background-tertiary rounded">

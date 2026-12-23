@@ -65,6 +65,9 @@ func TestSubmissionModerateAtomically_ClaimsClipImportedAfterSubmission(t *testi
 	repo := NewSubmissionRepository(pool)
 
 	sub := createSubmission(twitchID)
+	if found, err := repo.GetByTwitchClipID(ctx, twitchID); err != nil || found == nil || found.ID != sub.ID {
+		t.Fatalf("submission by Twitch clip ID = %v, %v, want %s", found, err, sub.ID)
+	}
 	syncedID := insertClip(twitchID, nil)
 	approved, err := repo.ModerateAtomically(ctx, []uuid.UUID{sub.ID}, reviewer, true, nil, prepared(sub))
 	if err != nil {

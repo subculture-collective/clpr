@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,8 +27,8 @@ func (s *watchHistoryRepositoryStub) IsWatchHistoryEnabled(context.Context, uuid
 func (s *watchHistoryRepositoryStub) RecordWatchProgress(context.Context, uuid.UUID, uuid.UUID, int, int, string) error {
 	return s.err
 }
-func (s *watchHistoryRepositoryStub) GetWatchHistory(context.Context, uuid.UUID, string, int) ([]models.WatchHistoryEntry, error) {
-	return s.history, s.err
+func (s *watchHistoryRepositoryStub) GetWatchHistory(_ context.Context, _ uuid.UUID, _ string, limit, _ int) ([]models.WatchHistoryEntry, error) {
+	return s.history[:min(limit, len(s.history))], s.err
 }
 func (s *watchHistoryRepositoryStub) GetResumePosition(context.Context, uuid.UUID, uuid.UUID) (int, bool, error) {
 	return 0, false, s.err
@@ -254,6 +255,24 @@ func TestWatchHistoryLiveResponseContracts(t *testing.T) {
 		}
 		if response.Total != 1 || len(response.History) != 1 || response.History[0].ClipID != clipID {
 			t.Fatalf("unexpected history response: %+v", response)
+		}
+	})
+
+	t.Run("says whether there is another page", func(t *testing.T) {
+		two := NewWatchHistoryHandler(&watchHistoryRepositoryStub{enabled: true, history: make([]models.WatchHistoryEntry, 2)})
+		for limit, want := range map[int]bool{1: true, 2: false} {
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/watch-history?limit=%d&offset=50", limit), nil)
+			ctx.Set("user_id", userID)
+			two.GetWatchHistory(ctx)
+			var response models.WatchHistoryResponse
+			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.HasMore != want || len(response.History) != limit {
+				t.Fatalf("limit %d: %+v", limit, response)
+			}
 		}
 	})
 

@@ -11,6 +11,18 @@ export interface Report {
   reviewed_by?: string;
   reviewed_at?: string;
   created_at: string;
+  reporter_username?: string;
+  /** What was reported, as it is now. Missing once it no longer exists. */
+  subject?: ReportSubject;
+}
+
+export interface ReportSubject {
+  user_id?: string;
+  username?: string;
+  clip_id?: string;
+  clip_title?: string;
+  comment?: string;
+  is_removed: boolean;
 }
 
 export interface ReportWithDetails extends Report {

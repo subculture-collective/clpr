@@ -52,6 +52,29 @@ describe('AdminReportsPage', () => {
         ).toBeInTheDocument();
     });
 
+    it('shows what was reported', async () => {
+        mockListReports.mockResolvedValue({
+            data: [
+                {
+                    ...report('r1', 'comment'),
+                    reporter_username: 'reporter',
+                    subject: { user_id: 'u1', username: 'author', clip_id: 'c1', clip_title: 'The clip', comment: 'Buy this', is_removed: true },
+                },
+                report('r2', 'clip'),
+            ],
+            meta: { page: 1, limit: 20, total: 2, total_pages: 1 },
+        });
+
+        render(<AdminReportsPage />);
+
+        expect(await screen.findByText('Buy this')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'author' })).toHaveAttribute('href', '/user/author');
+        expect(screen.getByRole('link', { name: 'The clip' })).toHaveAttribute('href', '/clip/c1#comment-comment-1');
+        expect(screen.getByText(/\(removed\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Reported by reporter/)).toBeInTheDocument();
+        expect(screen.getByText('This clip no longer exists.')).toBeInTheDocument();
+    });
+
     it('offers only the actions the API accepts for each report type', async () => {
         mockListReports.mockResolvedValue({
             data: [report('r1', 'clip'), report('r2', 'comment'), report('r3', 'user')],

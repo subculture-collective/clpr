@@ -68,6 +68,14 @@ describe('video playback boundary', () => {
         expect(screen.queryByRole('button')).toBeNull();
     });
 
+    it('links to another site instead of asking Twitch for its clip', () => {
+        render(<VideoPlayer {...props} startOnClick twitchClipId='external:youtube:1' embedUrl='https://www.youtube.com/embed/abc' />);
+        expect(screen.getByText('This clip only plays on YouTube.')).toBeVisible();
+        expect(screen.getByRole('link', { name: /watch on youtube/i })).toHaveAttribute('href', 'https://www.youtube.com/embed/abc');
+        expect(screen.queryByTitle('Clip video')).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
+    });
+
     it('coordinates playback, calls current callbacks, and releases its registration on unmount', async () => {
         const listeners: Record<string, () => void> = {};
         const pause = vi.fn();

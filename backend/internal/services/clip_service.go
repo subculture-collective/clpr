@@ -91,8 +91,20 @@ type ClipWithUserData struct {
 	SubmittedBy   *models.ClipSubmitterInfo `json:"submitted_by,omitempty"`
 }
 
-// buildWatchProgressInfo creates a WatchProgressInfo from resume position data
-func (s *ClipService) buildWatchProgressInfo(progressSeconds int, completed bool, duration *float64) *models.WatchProgressInfo {
+// MarshalJSON sends the reactions too; the one from Clip would leave them out.
+func (c ClipWithUserData) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		models.ClipWire
+		UserVote      *int16                    `json:"user_vote,omitempty"`
+		IsFavorited   bool                      `json:"is_favorited"`
+		UpvoteCount   int                       `json:"upvote_count"`
+		DownvoteCount int                       `json:"downvote_count"`
+		SubmittedBy   *models.ClipSubmitterInfo `json:"submitted_by,omitempty"`
+	}{c.Clip.Wire(), c.UserVote, c.IsFavorited, c.UpvoteCount, c.DownvoteCount, c.SubmittedBy})
+}
+
+// watchProgress creates a WatchProgressInfo from resume position data
+func watchProgress(progressSeconds int, completed bool, duration *float64) *models.WatchProgressInfo {
 	if progressSeconds <= 0 {
 		return nil
 	}
@@ -159,7 +171,7 @@ func (s *ClipService) GetClip(ctx context.Context, clipID uuid.UUID, userID *uui
 		// Get watch progress
 		progressSeconds, completed, err := s.watchHistoryRepo.GetResumePosition(ctx, *userID, clipID)
 		if err == nil {
-			clipWithData.Clip.WatchProgress = s.buildWatchProgressInfo(progressSeconds, completed, clip.Duration)
+			clipWithData.Clip.WatchProgress = watchProgress(progressSeconds, completed, clip.Duration)
 		}
 	}
 
@@ -215,7 +227,7 @@ func (s *ClipService) GetClipByTwitchID(ctx context.Context, twitchClipID string
 		// Get watch progress
 		progressSeconds, completed, err := s.watchHistoryRepo.GetResumePosition(ctx, *userID, clip.ID)
 		if err == nil {
-			clipWithData.Clip.WatchProgress = s.buildWatchProgressInfo(progressSeconds, completed, clip.Duration)
+			clipWithData.Clip.WatchProgress = watchProgress(progressSeconds, completed, clip.Duration)
 		}
 	}
 
@@ -306,16 +318,6 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 		}
 	}
 
-	// Batch fetch watch progress for all clips if user is authenticated
-	var watchProgressMap map[uuid.UUID]*models.ResumePositionResponse
-	if userID != nil && len(clips) > 0 {
-		clipIDs := make([]uuid.UUID, len(clips))
-		for i, clip := range clips {
-			clipIDs[i] = clip.ID
-		}
-		watchProgressMap, _ = s.watchHistoryRepo.GetResumePositions(ctx, *userID, clipIDs)
-	}
-
 	// Reactions are optional. Keep the page available if enrichment fails.
 	reactions, _ := s.clipRepo.ListReactions(ctx, clips, userID)
 	// Enrich with user data
@@ -337,16 +339,7 @@ func (s *ClipService) ListClips(ctx context.Context, filters repository.ClipFilt
 		clipsWithData[i].DownvoteCount = reaction.Downvotes
 		clipsWithData[i].UserVote = reaction.UserVote
 		clipsWithData[i].IsFavorited = reaction.IsFavorited
-		if userID != nil {
-			// Add watch progress if available
-			if watchProgress, ok := watchProgressMap[clip.ID]; ok && watchProgress.HasProgress {
-				clipsWithData[i].Clip.WatchProgress = s.buildWatchProgressInfo(
-					watchProgress.ProgressSeconds,
-					watchProgress.Completed,
-					clip.Duration,
-				)
-			}
-		}
+		clipsWithData[i].Clip.WatchProgress = watchProgress(reaction.Progress, reaction.Finished, clip.Duration)
 	}
 
 	return clipsWithData, total, nil

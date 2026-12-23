@@ -78,7 +78,7 @@ func (r *DiscoveryListRepository) ListDiscoveryLists(ctx context.Context, featur
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(
@@ -317,7 +317,8 @@ func (r *DiscoveryListRepository) GetListClips(ctx context.Context, listID uuid.
 			c.view_count, c.created_at, c.imported_at, c.vote_score, c.comment_count,
 			c.favorite_count, c.is_featured, c.is_nsfw, c.is_removed, c.removed_reason, c.is_hidden,
 			c.submitted_by_user_id, c.submitted_at,
-			COALESCE(v.vote_type, 0) as user_vote
+			v.vote_type as user_vote,
+			EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $2 AND f.clip_id = c.id) as is_favorited
 		FROM playlist_items pi
 		INNER JOIN clips c ON pi.clip_id = c.id
 		LEFT JOIN votes v ON c.id = v.clip_id AND v.user_id = $2
@@ -335,7 +336,7 @@ func (r *DiscoveryListRepository) GetListClips(ctx context.Context, listID uuid.
 	var clips []models.ClipWithSubmitter
 	for rows.Next() {
 		var clip models.ClipWithSubmitter
-		var userVote int
+		var isFavorited bool
 		err := rows.Scan(
 			&clip.ID, &clip.TwitchClipID, &clip.TwitchClipURL, &clip.EmbedURL,
 			&clip.Title, &clip.CreatorName, &clip.CreatorID, &clip.BroadcasterName,
@@ -344,10 +345,13 @@ func (r *DiscoveryListRepository) GetListClips(ctx context.Context, listID uuid.
 			&clip.ImportedAt, &clip.VoteScore, &clip.CommentCount, &clip.FavoriteCount,
 			&clip.IsFeatured, &clip.IsNSFW, &clip.IsRemoved, &clip.RemovedReason, &clip.IsHidden,
 			&clip.SubmittedByUserID, &clip.SubmittedAt,
-			&userVote,
+			&clip.UserVote, &isFavorited,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan clip: %w", err)
+		}
+		if userID != nil {
+			clip.IsFavorited = &isFavorited
 		}
 		clips = append(clips, clip)
 	}
@@ -566,7 +570,7 @@ func (r *DiscoveryListRepository) GetUserFollowedLists(ctx context.Context, user
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(
@@ -879,8 +883,14 @@ func (r *DiscoveryListRepository) ReorderClips(ctx context.Context, listID uuid.
 		}
 		return fmt.Errorf("failed to lock discovery list: %w", err)
 	}
+	// Lists leave removed clips out, so a caller cannot name them.
 	var memberCount int
-	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM playlist_items WHERE playlist_id = $1", listID).Scan(&memberCount); err != nil {
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM playlist_items pi
+		INNER JOIN clips c ON pi.clip_id = c.id
+		WHERE pi.playlist_id = $1 AND c.is_removed = false
+	`, listID).Scan(&memberCount); err != nil {
 		return fmt.Errorf("failed to count list membership: %w", err)
 	}
 	if memberCount != len(clipIDs) {
@@ -948,7 +958,7 @@ func (r *DiscoveryListRepository) ListAllDiscoveryLists(ctx context.Context, lim
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(

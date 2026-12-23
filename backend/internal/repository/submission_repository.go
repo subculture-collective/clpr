@@ -482,6 +482,7 @@ func (r *SubmissionRepository) GetByTwitchClipID(ctx context.Context, twitchClip
 		&submission.StorageVisibility,
 		&submission.CreatorName,
 		&submission.CreatorID,
+		&submission.CreatorAccountID,
 		&submission.BroadcasterName,
 		&submission.BroadcasterID,
 		&submission.BroadcasterNameOverride,

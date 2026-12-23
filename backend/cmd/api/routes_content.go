@@ -39,6 +39,7 @@ func registerContentRoutes(v1 *gin.RouterGroup, h *Handlers, svcs *Services, inf
 		// Search analytics endpoints
 		search.GET("/trending", middleware.RateLimitMiddleware(infra.Redis, 30, time.Minute), h.Search.GetTrendingSearches) // Popular searches (public)
 		search.GET("/history", middleware.AuthMiddleware(svcs.Auth), h.Search.GetSearchHistory)                             // User search history (authenticated)
+		search.DELETE("/history", middleware.AuthMiddleware(svcs.Auth), h.Search.ClearSearchHistory)
 
 		// Admin-only analytics endpoints
 		searchAdmin := search.Group("")

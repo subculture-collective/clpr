@@ -49,7 +49,7 @@ func (r *WatchHistoryRepository) RecordWatchProgress(ctx context.Context, userID
 }
 
 // GetWatchHistory retrieves watch history for a user with optional filters
-func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uuid.UUID, filterType string, limit int) ([]models.WatchHistoryEntry, error) {
+func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uuid.UUID, filterType string, limit, offset int) ([]models.WatchHistoryEntry, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -76,11 +76,11 @@ func (r *WatchHistoryRepository) GetWatchHistory(ctx context.Context, userID uui
 		FROM watch_history wh
 		LEFT JOIN clips c ON wh.clip_id = c.id
 		WHERE wh.user_id = $1 %s
-		ORDER BY wh.watched_at DESC
-		LIMIT $2
+		ORDER BY wh.watched_at DESC, wh.id
+		LIMIT $2 OFFSET $3
 	`, whereClause)
 
-	rows, err := r.pool.Query(ctx, query, userID, limit)
+	rows, err := r.pool.Query(ctx, query, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -149,48 +149,6 @@ func (r *WatchHistoryRepository) ClearWatchHistory(ctx context.Context, userID u
 	query := `DELETE FROM watch_history WHERE user_id = $1`
 	_, err := r.pool.Exec(ctx, query, userID)
 	return err
-}
-
-// GetResumePositions gets the resume positions for multiple clips in batch
-func (r *WatchHistoryRepository) GetResumePositions(ctx context.Context, userID uuid.UUID, clipIDs []uuid.UUID) (map[uuid.UUID]*models.ResumePositionResponse, error) {
-	if len(clipIDs) == 0 {
-		return make(map[uuid.UUID]*models.ResumePositionResponse), nil
-	}
-
-	query := `
-		SELECT clip_id, progress_seconds, completed
-		FROM watch_history
-		WHERE user_id = $1 AND clip_id = ANY($2)
-	`
-
-	rows, err := r.pool.Query(ctx, query, userID, clipIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	result := make(map[uuid.UUID]*models.ResumePositionResponse)
-	for rows.Next() {
-		var clipID uuid.UUID
-		var progressSeconds int
-		var completed bool
-
-		if err := rows.Scan(&clipID, &progressSeconds, &completed); err != nil {
-			return nil, err
-		}
-
-		result[clipID] = &models.ResumePositionResponse{
-			HasProgress:     true,
-			ProgressSeconds: progressSeconds,
-			Completed:       completed,
-		}
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return result, nil
 }
 
 // IsWatchHistoryEnabled checks if watch history tracking is enabled for a user

@@ -189,6 +189,10 @@ type Clip struct {
 	LastMirrorSyncAt *time.Time `json:"last_mirror_sync_at,omitempty" db:"last_mirror_sync_at"`
 	// Watch progress (populated from watch history, not in database)
 	WatchProgress *WatchProgressInfo `json:"watch_progress,omitempty" db:"-"`
+	// The viewer's own vote and save, on lists of plain clips. Left out for a
+	// signed-out viewer.
+	UserVote    *int16 `json:"user_vote,omitempty" db:"-"`
+	IsFavorited *bool  `json:"is_favorited,omitempty" db:"-"`
 	// Transcript is the clip's stored transcript, read only to index it for
 	// search (#87); it is never sent to clients.
 	Transcript *string `json:"-" db:"-"`
@@ -197,16 +201,18 @@ type Clip struct {
 	TranscriptSnippet *string `json:"transcript_snippet,omitempty" db:"-"`
 }
 
-func clipWireValue(clip Clip) struct {
+// ClipWire is what the API sends for a clip. A type that embeds Clip inherits
+// its MarshalJSON, which leaves out the type's own fields, so such a type needs
+// a MarshalJSON of its own that embeds ClipWire instead.
+type ClipWire struct {
 	clipAlias
 	TwitchCategoryID   *string `json:"twitch_category_id,omitempty"`
 	TwitchCategoryName *string `json:"twitch_category_name,omitempty"`
-} {
-	return struct {
-		clipAlias
-		TwitchCategoryID   *string `json:"twitch_category_id,omitempty"`
-		TwitchCategoryName *string `json:"twitch_category_name,omitempty"`
-	}{clipAlias: clipAlias(clip), TwitchCategoryID: clip.GameID, TwitchCategoryName: clip.GameName}
+}
+
+// Wire returns the clip as the API sends it.
+func (c Clip) Wire() ClipWire {
+	return ClipWire{clipAlias: clipAlias(c), TwitchCategoryID: c.GameID, TwitchCategoryName: c.GameName}
 }
 
 type clipAlias Clip
@@ -214,7 +220,7 @@ type clipAlias Clip
 // MarshalJSON exposes creator-first Twitch category aliases while retaining
 // the legacy game_* fields during the compatibility window.
 func (c Clip) MarshalJSON() ([]byte, error) {
-	return json.Marshal(clipWireValue(c))
+	return json.Marshal(c.Wire())
 }
 
 // ClipEnrichment records the model's tags and evidence. Keeping this separate
@@ -378,6 +384,21 @@ type Report struct {
 	ReviewedBy     *uuid.UUID `json:"reviewed_by,omitempty" db:"reviewed_by"`
 	ReviewedAt     *time.Time `json:"reviewed_at,omitempty" db:"reviewed_at"`
 	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
+
+	// Read with the report for staff; empty on a report that was just made.
+	ReporterUsername *string        `json:"reporter_username,omitempty"`
+	Subject          *ReportSubject `json:"subject,omitempty"`
+}
+
+// ReportSubject is what was reported, as it is now. A report whose clip,
+// comment or person no longer exists has none.
+type ReportSubject struct {
+	UserID    *uuid.UUID `json:"user_id,omitempty"` // who wrote the comment, or the person reported
+	Username  *string    `json:"username,omitempty"`
+	ClipID    *uuid.UUID `json:"clip_id,omitempty"` // the clip reported, or the one commented on
+	ClipTitle *string    `json:"clip_title,omitempty"`
+	Comment   *string    `json:"comment,omitempty"`
+	IsRemoved bool       `json:"is_removed"`
 }
 
 // ClipWithHotScore represents a clip with calculated hot score
@@ -387,13 +408,10 @@ type ClipWithHotScore struct {
 }
 
 func (c ClipWithHotScore) MarshalJSON() ([]byte, error) {
-	wire := clipWireValue(c.Clip)
 	return json.Marshal(struct {
-		clipAlias
-		TwitchCategoryID   *string `json:"twitch_category_id,omitempty"`
-		TwitchCategoryName *string `json:"twitch_category_name,omitempty"`
-		HotScore           float64 `json:"hot_score"`
-	}{wire.clipAlias, wire.TwitchCategoryID, wire.TwitchCategoryName, c.HotScore})
+		ClipWire
+		HotScore float64 `json:"hot_score"`
+	}{c.Clip.Wire(), c.HotScore})
 }
 
 // ClipSubmitterInfo represents basic info about the user who submitted a clip
@@ -411,13 +429,10 @@ type ClipWithSubmitter struct {
 }
 
 func (c ClipWithSubmitter) MarshalJSON() ([]byte, error) {
-	wire := clipWireValue(c.Clip)
 	return json.Marshal(struct {
-		clipAlias
-		TwitchCategoryID   *string            `json:"twitch_category_id,omitempty"`
-		TwitchCategoryName *string            `json:"twitch_category_name,omitempty"`
-		SubmittedBy        *ClipSubmitterInfo `json:"submitted_by,omitempty"`
-	}{wire.clipAlias, wire.TwitchCategoryID, wire.TwitchCategoryName, c.SubmittedBy})
+		ClipWire
+		SubmittedBy *ClipSubmitterInfo `json:"submitted_by,omitempty"`
+	}{c.Clip.Wire(), c.SubmittedBy})
 }
 
 // SearchRequest represents a search query request
@@ -766,7 +781,8 @@ type ModerationAuditLog struct {
 // ModerationAuditLogWithUser includes moderator information
 type ModerationAuditLogWithUser struct {
 	ModerationAuditLog
-	Moderator *User `json:"moderator,omitempty"`
+	Moderator      *User   `json:"moderator,omitempty"`
+	TargetUsername *string `json:"target_username,omitempty"` // when the entry is about a person
 }
 
 // RejectionReason constants for common rejection reasons
@@ -806,6 +822,11 @@ type UserBadge struct {
 	BadgeID   string     `json:"badge_id" db:"badge_id"`
 	AwardedAt time.Time  `json:"awarded_at" db:"awarded_at"`
 	AwardedBy *uuid.UUID `json:"awarded_by,omitempty" db:"awarded_by"`
+	// From the badge's definition.
+	Name        string `json:"name" db:"-"`
+	Description string `json:"description" db:"-"`
+	Icon        string `json:"icon" db:"-"`
+	Category    string `json:"category" db:"-"`
 }
 
 // KarmaHistory represents a karma change event
@@ -1119,14 +1140,11 @@ type CreatorTopClip struct {
 }
 
 func (c CreatorTopClip) MarshalJSON() ([]byte, error) {
-	wire := clipWireValue(c.Clip)
 	return json.Marshal(struct {
-		clipAlias
-		TwitchCategoryID   *string `json:"twitch_category_id,omitempty"`
-		TwitchCategoryName *string `json:"twitch_category_name,omitempty"`
-		Views              int64   `json:"views"`
-		EngagementRate     float64 `json:"engagement_rate"`
-	}{wire.clipAlias, wire.TwitchCategoryID, wire.TwitchCategoryName, c.Views, c.EngagementRate})
+		ClipWire
+		Views          int64   `json:"views"`
+		EngagementRate float64 `json:"engagement_rate"`
+	}{c.Clip.Wire(), c.Views, c.EngagementRate})
 }
 
 // TrendDataPoint represents a data point in a time series
@@ -3230,13 +3248,10 @@ type PlaylistClipRef struct {
 }
 
 func (c PlaylistClipRef) MarshalJSON() ([]byte, error) {
-	wire := clipWireValue(c.Clip)
 	return json.Marshal(struct {
-		clipAlias
-		TwitchCategoryID   *string `json:"twitch_category_id,omitempty"`
-		TwitchCategoryName *string `json:"twitch_category_name,omitempty"`
-		OrderIndex         int     `json:"order"`
-	}{wire.clipAlias, wire.TwitchCategoryID, wire.TwitchCategoryName, c.OrderIndex})
+		ClipWire
+		OrderIndex int `json:"order"`
+	}{c.Clip.Wire(), c.OrderIndex})
 }
 
 // CreatePlaylistRequest represents the request to create a playlist
@@ -3472,6 +3487,7 @@ type RecordWatchProgressRequest struct {
 type WatchHistoryResponse struct {
 	History []WatchHistoryEntry `json:"history"`
 	Total   int                 `json:"total"`
+	HasMore bool                `json:"has_more"`
 }
 
 // ResumePositionResponse represents the response for resume position

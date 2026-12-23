@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
+	"git.subcult.tv/subculture-collective/clpr/internal/services"
 	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 	"github.com/gin-gonic/gin"
 )
@@ -171,6 +172,11 @@ func (h *CategoryHandler) ListCategoryClips(c *gin.Context) {
 		return
 	}
 
+	viewer, ok := optionalFeedUserID(c)
+	if !ok {
+		return
+	}
+
 	offset := (page - 1) * limit
 
 	// Get category
@@ -188,7 +194,7 @@ func (h *CategoryHandler) ListCategoryClips(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"clips":    clips,
+		"clips":    services.WithReactions(c.Request.Context(), h.clipRepo, clips, viewer),
 		"total":    total,
 		"page":     page,
 		"limit":    limit,

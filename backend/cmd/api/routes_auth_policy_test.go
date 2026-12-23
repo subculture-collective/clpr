@@ -119,3 +119,42 @@ func TestClipTagRemovalRequiresStaffRole(t *testing.T) {
 		})
 	}
 }
+
+// The admin group also lets moderators in, so routes for administrators need
+// their own check.
+func TestAdministratorRoutesRefuseModerators(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	routes := []struct{ method, path string }{
+		{http.MethodGet, "/contact"},
+		{http.MethodPut, "/contact/" + uuid.NewString() + "/status"},
+		{http.MethodPost, "/broadcasters/refresh-rankings"},
+		{http.MethodGet, "/webhooks/dlq"},
+		{http.MethodPost, "/webhooks/dlq/" + uuid.NewString() + "/replay"},
+		{http.MethodDelete, "/webhooks/dlq/" + uuid.NewString()},
+		{http.MethodGet, "/analytics/overview"},
+		{http.MethodGet, "/tags"},
+	}
+	for _, role := range []string{models.RoleModerator, models.RoleAdmin} {
+		router := newRouter()
+		router.Use(middleware.JSONRecoveryMiddleware())
+		router.Use(func(c *gin.Context) {
+			// The two-step check reads the role from the user, and has no
+			// service here, so only the role checks see this one.
+			user := &models.User{ID: uuid.New(), Role: models.RoleUser}
+			c.Set("user", user)
+			c.Set("user_id", user.ID)
+			c.Set("user_role", role)
+			c.Next()
+		})
+		registerAdminRoutes(router.Group("/api/v1"), zeroHandlers(), &Services{}, &Infrastructure{Config: &config.Config{}})
+		for _, route := range routes {
+			t.Run(role+" "+route.method+" "+route.path, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, httptest.NewRequest(route.method, "/api/v1/admin"+route.path, nil))
+				if refused := rec.Code == http.StatusForbidden; refused != (role == models.RoleModerator) {
+					t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
+				}
+			})
+		}
+	}
+}

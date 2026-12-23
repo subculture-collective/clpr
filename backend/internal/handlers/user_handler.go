@@ -307,6 +307,7 @@ func (h *UserHandler) getUserVotedClips(c *gin.Context, voteType int16) {
 			return
 		}
 	}
+	services.AddReactions(c.Request.Context(), h.clipRepo, clips, discoveryOptionalUserID(c))
 
 	// Transform to response format
 	type ClipResponse struct {
@@ -335,11 +336,11 @@ func (h *UserHandler) getUserVotedClips(c *gin.Context, voteType int16) {
 		IsRemoved       bool     `json:"is_removed"`
 		RemovedReason   *string  `json:"removed_reason"`
 		UserVote        *int16   `json:"user_vote"`
+		IsFavorited     *bool    `json:"is_favorited,omitempty"`
 	}
 
 	responses := make([]ClipResponse, len(clips))
 	for i, clip := range clips {
-		userVote := voteType
 		responses[i] = ClipResponse{
 			ID:              clip.ID.String(),
 			TwitchClipID:    clip.TwitchClipID,
@@ -365,7 +366,8 @@ func (h *UserHandler) getUserVotedClips(c *gin.Context, voteType int16) {
 			IsNSFW:          clip.IsNSFW,
 			IsRemoved:       clip.IsRemoved,
 			RemovedReason:   clip.RemovedReason,
-			UserVote:        &userVote,
+			UserVote:        clip.UserVote,
+			IsFavorited:     clip.IsFavorited,
 		}
 	}
 
@@ -489,7 +491,8 @@ func viewerIsOwnerOrStaff(c *gin.Context, ownerID uuid.UUID) bool {
 }
 
 // redactPrivateProfileFields clears account details that only the profile
-// owner and staff may see: the email address, trust score and last sign-in.
+// owner and staff may see: the email address, trust score, last sign-in and
+// moderation record.
 func redactPrivateProfileFields(c *gin.Context, profile *models.UserProfile) {
 	if viewerIsOwnerOrStaff(c, profile.ID) {
 		return
@@ -498,6 +501,13 @@ func redactPrivateProfileFields(c *gin.Context, profile *models.UserProfile) {
 	profile.TrustScore = 0
 	profile.TrustScoreUpdatedAt = nil
 	profile.LastLoginAt = nil
+	profile.DMCAStrikesCount = 0
+	profile.DMCASuspendedUntil = nil
+	profile.DMCATerminated = false
+	profile.DMCATerminatedAt = nil
+	profile.CommentSuspendedUntil = nil
+	profile.CommentsRequireReview = false
+	profile.CommentWarningCount = 0
 }
 
 // GetUserProfile retrieves a user's complete profile with stats
@@ -542,7 +552,7 @@ func (h *UserHandler) GetUserProfile(c *gin.Context) {
 // GET /api/v1/users/:id/clips
 func (h *UserHandler) GetUserClips(c *gin.Context) {
 	userIDStr := c.Param("id")
-	_, err := uuid.Parse(userIDStr)
+	userID, err := uuid.Parse(userIDStr)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user ID"})
 		return
@@ -559,18 +569,10 @@ func (h *UserHandler) GetUserClips(c *gin.Context) {
 	}
 	offset := (page - 1) * limit
 
-	// Get current user to check permissions
-	var currentUserID *uuid.UUID
-	if userIDInterface, exists := c.Get("user_id"); exists {
-		if uid, ok := userIDInterface.(uuid.UUID); ok {
-			currentUserID = &uid
-		}
-	}
-
 	// Build filters with submitted_by_user_id
 	filters := repository.ClipFilters{
 		SubmittedByUserID: &userIDStr,
-		ShowHidden:        currentUserID != nil, // Show hidden clips if authenticated
+		ShowHidden:        viewerIsOwnerOrStaff(c, userID),
 	}
 
 	clips, total, err := h.clipRepo.ListWithFilters(c.Request.Context(), filters, limit, offset)
@@ -578,6 +580,7 @@ func (h *UserHandler) GetUserClips(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to retrieve clips"})
 		return
 	}
+	services.AddReactions(c.Request.Context(), h.clipRepo, clips, discoveryOptionalUserID(c))
 
 	totalPages := (total + limit - 1) / limit
 	c.JSON(http.StatusOK, gin.H{

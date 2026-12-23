@@ -33,7 +33,7 @@ func (s *ReputationService) GetUserReputation(ctx context.Context, userID uuid.U
 	}
 
 	// Get badges
-	badges, err := s.reputationRepo.GetUserBadges(ctx, userID)
+	badges, err := s.GetUserBadges(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get badges: %w", err)
 	}
@@ -89,9 +89,28 @@ func (s *ReputationService) GetKarmaBreakdown(ctx context.Context, userID uuid.U
 	return s.reputationRepo.GetKarmaBreakdown(ctx, userID)
 }
 
-// GetUserBadges retrieves all badges for a user
+// GetUserBadges retrieves all badges for a user, with their names and descriptions
 func (s *ReputationService) GetUserBadges(ctx context.Context, userID uuid.UUID) ([]models.UserBadge, error) {
-	return s.reputationRepo.GetUserBadges(ctx, userID)
+	badges, err := s.reputationRepo.GetUserBadges(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return describeBadges(badges), nil
+}
+
+// describeBadges fills in each badge from its definition and drops those without one.
+func describeBadges(badges []models.UserBadge) []models.UserBadge {
+	described := make([]models.UserBadge, 0, len(badges))
+	for _, badge := range badges {
+		definition, err := GetBadgeDefinition(badge.BadgeID)
+		if err != nil {
+			continue
+		}
+		badge.Name, badge.Description = definition.Name, definition.Description
+		badge.Icon, badge.Category = definition.Icon, definition.Category
+		described = append(described, badge)
+	}
+	return described
 }
 
 // AwardBadge awards a badge to a user

@@ -12,6 +12,8 @@ export function WatchHistoryPage() {
   const [history, setHistory] = useState<WatchHistoryEntry[]>([]);
   const [filter, setFilter] = useState<FilterType>('all');
   const [isLoading, setIsLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
@@ -38,6 +40,7 @@ export function WatchHistoryPage() {
 
         const data = await response.json();
         setHistory(data.history || []);
+        setHasMore(data.has_more === true);
       } catch (error) {
         showToast('Error loading watch history', 'error');
         console.error('Error fetching watch history:', error);
@@ -49,11 +52,30 @@ export function WatchHistoryPage() {
     fetchHistory();
   }, [filter, isAuthenticated, showToast]);
 
+  const handleLoadMore = async () => {
+    setIsLoadingMore(true);
+    try {
+      const { data } = await apiClient.get('/watch-history', { params: { filter, offset: history.length } });
+      setHistory((shown) => {
+        // A clip watched since the last page moves every later one down.
+        const ids = new Set(shown.map((entry) => entry.id));
+        return [...shown, ...(data.history || []).filter((entry: WatchHistoryEntry) => !ids.has(entry.id))];
+      });
+      setHasMore(data.has_more === true);
+    } catch (error) {
+      showToast('Error loading watch history', 'error');
+      console.error('Error fetching watch history:', error);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
   const handleClearHistory = async () => {
     try {
       await apiClient.delete('/watch-history');
 
       setHistory([]);
+      setHasMore(false);
       setShowClearConfirm(false);
       showToast('Watch history cleared successfully', 'success');
 
@@ -170,6 +192,11 @@ export function WatchHistoryPage() {
           {history.map((entry) => (
             <WatchHistoryCard key={entry.id} entry={entry} formatTime={formatTime} formatDate={formatDate} />
           ))}
+          {hasMore && (
+            <Button variant="outline" className="justify-self-center" onClick={handleLoadMore} disabled={isLoadingMore}>
+              {isLoadingMore ? 'Loading…' : 'Load more'}
+            </Button>
+          )}
         </div>
       )}
 

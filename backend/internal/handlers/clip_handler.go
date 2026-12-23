@@ -16,6 +16,7 @@ import (
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/repository"
 	"git.subcult.tv/subculture-collective/clpr/internal/services"
+	"git.subcult.tv/subculture-collective/clpr/pkg/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -32,6 +33,10 @@ type clipSyncService interface {
 	GetLastSyncTime(context.Context) (*time.Time, error)
 	FetchClipByURL(context.Context, string) (*models.Clip, error)
 }
+
+// manualSyncTimeout bounds a sync that staff start by hand. It reads up to 50
+// games from Twitch, which takes longer than the server's write timeout.
+const manualSyncTimeout = 10 * time.Minute
 
 // NewClipSyncHandler creates a new ClipSyncHandler
 func NewClipSyncHandler(syncService clipSyncService) *ClipSyncHandler {
@@ -86,6 +91,13 @@ func (h *ClipSyncHandler) TriggerSync(c *gin.Context) {
 		}
 	}
 
+	// The sync finishes even if the client or a proxy stops waiting for it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), manualSyncTimeout)
+	defer cancel()
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(manualSyncTimeout + 10*time.Second)); err != nil {
+		utils.Warn("Clip sync keeps the server's write timeout", map[string]interface{}{"error": err.Error()})
+	}
+
 	// Execute sync based on strategy
 	var stats *services.SyncStats
 	var err error
@@ -98,7 +110,7 @@ func (h *ClipSyncHandler) TriggerSync(c *gin.Context) {
 			})
 			return
 		}
-		stats, _, err = h.syncService.SyncClipsByGame(c.Request.Context(), req.GameID, req.Hours, req.Limit, &services.SyncClipsByGameOptions{LanguageFilter: req.Language})
+		stats, _, err = h.syncService.SyncClipsByGame(ctx, req.GameID, req.Hours, req.Limit, &services.SyncClipsByGameOptions{LanguageFilter: req.Language})
 	case "broadcaster":
 		if req.BroadcasterID == "" {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -106,10 +118,10 @@ func (h *ClipSyncHandler) TriggerSync(c *gin.Context) {
 			})
 			return
 		}
-		stats, err = h.syncService.SyncClipsByBroadcaster(c.Request.Context(), req.BroadcasterID, req.Hours, req.Limit, &services.SyncClipsByBroadcasterOptions{LanguageFilter: req.Language})
+		stats, err = h.syncService.SyncClipsByBroadcaster(ctx, req.BroadcasterID, req.Hours, req.Limit, &services.SyncClipsByBroadcasterOptions{LanguageFilter: req.Language})
 	case "trending":
 		respectRotation := req.RespectRotation
-		stats, err = h.syncService.SyncTrendingClips(c.Request.Context(), req.Hours, &services.TrendingSyncOptions{
+		stats, err = h.syncService.SyncTrendingClips(ctx, req.Hours, &services.TrendingSyncOptions{
 			ForceResetPagination: !respectRotation,
 			LanguageFilter:       req.Language,
 		})

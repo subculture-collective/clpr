@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"github.com/gin-gonic/gin"
@@ -14,7 +15,7 @@ import (
 type watchHistoryRepository interface {
 	IsWatchHistoryEnabled(context.Context, uuid.UUID) (bool, error)
 	RecordWatchProgress(context.Context, uuid.UUID, uuid.UUID, int, int, string) error
-	GetWatchHistory(context.Context, uuid.UUID, string, int) ([]models.WatchHistoryEntry, error)
+	GetWatchHistory(ctx context.Context, userID uuid.UUID, filter string, limit, offset int) ([]models.WatchHistoryEntry, error)
 	GetResumePosition(context.Context, uuid.UUID, uuid.UUID) (int, bool, error)
 	ClearWatchHistory(context.Context, uuid.UUID) error
 }
@@ -125,7 +126,17 @@ func (h *WatchHistoryHandler) GetWatchHistory(c *gin.Context) {
 		}
 	}
 
-	history, err := h.repo.GetWatchHistory(c.Request.Context(), userUUID, filterType, limit)
+	offset := 0
+	if value := c.Query("offset"); value != "" {
+		var err error
+		if offset, err = strconv.Atoi(value); err != nil || offset < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid offset parameter"})
+			return
+		}
+	}
+
+	// One more than asked for tells whether there is another page.
+	history, err := h.repo.GetWatchHistory(c.Request.Context(), userUUID, filterType, limit+1, offset)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch watch history"})
 		return
@@ -135,9 +146,15 @@ func (h *WatchHistoryHandler) GetWatchHistory(c *gin.Context) {
 		history = []models.WatchHistoryEntry{}
 	}
 
+	hasMore := len(history) > limit
+	if hasMore {
+		history = history[:limit]
+	}
+
 	c.JSON(http.StatusOK, models.WatchHistoryResponse{
 		History: history,
 		Total:   len(history),
+		HasMore: hasMore,
 	})
 }
 

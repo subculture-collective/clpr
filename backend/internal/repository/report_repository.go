@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/utils"
@@ -19,6 +20,50 @@ type ReportRepository struct {
 // NewReportRepository creates a new report repository
 func NewReportRepository(db *pgxpool.Pool) *ReportRepository {
 	return &ReportRepository{db: db}
+}
+
+// A report read for staff comes with who made it and what it is about.
+const reportSelect = `
+		SELECT r.id, r.reporter_id, r.reportable_type, r.reportable_id,
+			r.reason, r.description, r.status, r.reviewed_by, r.reviewed_at, r.created_at,
+			reporter.username,
+			person.id, person.username, clip.id, clip.title, comment.content,
+			COALESCE(comment.is_removed, clip.is_removed, false)
+		FROM reports r
+		LEFT JOIN users reporter ON reporter.id = r.reporter_id
+		LEFT JOIN comments comment ON r.reportable_type = 'comment' AND comment.id = r.reportable_id
+		LEFT JOIN clips clip ON clip.id = CASE r.reportable_type
+			WHEN 'clip' THEN r.reportable_id WHEN 'comment' THEN comment.clip_id END
+		LEFT JOIN users person ON person.id = CASE r.reportable_type
+			WHEN 'user' THEN r.reportable_id WHEN 'comment' THEN comment.user_id END
+`
+
+func scanReport(row pgx.Row) (models.Report, error) {
+	var report models.Report
+	var subject models.ReportSubject
+	err := row.Scan(
+		&report.ID,
+		&report.ReporterID,
+		&report.ReportableType,
+		&report.ReportableID,
+		&report.Reason,
+		&report.Description,
+		&report.Status,
+		&report.ReviewedBy,
+		&report.ReviewedAt,
+		&report.CreatedAt,
+		&report.ReporterUsername,
+		&subject.UserID,
+		&subject.Username,
+		&subject.ClipID,
+		&subject.ClipTitle,
+		&subject.Comment,
+		&subject.IsRemoved,
+	)
+	if subject.UserID != nil || subject.ClipID != nil {
+		report.Subject = &subject
+	}
+	return report, err
 }
 
 // CreateReport creates a new report
@@ -46,27 +91,7 @@ func (r *ReportRepository) CreateReport(ctx context.Context, report *models.Repo
 
 // GetReportByID retrieves a report by ID
 func (r *ReportRepository) GetReportByID(ctx context.Context, reportID uuid.UUID) (*models.Report, error) {
-	query := `
-		SELECT id, reporter_id, reportable_type, reportable_id,
-			reason, description, status, reviewed_by, reviewed_at, created_at
-		FROM reports
-		WHERE id = $1
-	`
-
-	var report models.Report
-	err := r.db.QueryRow(ctx, query, reportID).Scan(
-		&report.ID,
-		&report.ReporterID,
-		&report.ReportableType,
-		&report.ReportableID,
-		&report.Reason,
-		&report.Description,
-		&report.Status,
-		&report.ReviewedBy,
-		&report.ReviewedAt,
-		&report.CreatedAt,
-	)
-
+	report, err := scanReport(r.db.QueryRow(ctx, reportSelect+` WHERE r.id = $1`, reportID))
 	if err != nil {
 		return nil, err
 	}
@@ -82,19 +107,19 @@ func (r *ReportRepository) ListReports(ctx context.Context, status, reportableTy
 	argIndex := 1
 
 	if status != "" {
-		whereClause += fmt.Sprintf(" AND status = %s", utils.SQLPlaceholder(argIndex))
+		whereClause += fmt.Sprintf(" AND r.status = %s", utils.SQLPlaceholder(argIndex))
 		args = append(args, status)
 		argIndex++
 	}
 
 	if reportableType != "" {
-		whereClause += fmt.Sprintf(" AND reportable_type = %s", utils.SQLPlaceholder(argIndex))
+		whereClause += fmt.Sprintf(" AND r.reportable_type = %s", utils.SQLPlaceholder(argIndex))
 		args = append(args, reportableType)
 		argIndex++
 	}
 
 	// Count total
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM reports %s", whereClause)
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM reports r %s", whereClause)
 	var total int
 	err := r.db.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
@@ -103,12 +128,9 @@ func (r *ReportRepository) ListReports(ctx context.Context, status, reportableTy
 
 	// Get paginated results
 	offset := (page - 1) * limit
-	query := fmt.Sprintf(`
-		SELECT id, reporter_id, reportable_type, reportable_id,
-			reason, description, status, reviewed_by, reviewed_at, created_at
-		FROM reports
+	query := reportSelect + fmt.Sprintf(`
 		%s
-		ORDER BY created_at DESC
+		ORDER BY r.created_at DESC
 		LIMIT %s OFFSET %s
 	`, whereClause, utils.SQLPlaceholder(argIndex), utils.SQLPlaceholder(argIndex+1))
 
@@ -122,19 +144,7 @@ func (r *ReportRepository) ListReports(ctx context.Context, status, reportableTy
 
 	var reports []models.Report
 	for rows.Next() {
-		var report models.Report
-		err := rows.Scan(
-			&report.ID,
-			&report.ReporterID,
-			&report.ReportableType,
-			&report.ReportableID,
-			&report.Reason,
-			&report.Description,
-			&report.Status,
-			&report.ReviewedBy,
-			&report.ReviewedAt,
-			&report.CreatedAt,
-		)
+		report, err := scanReport(rows)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -188,15 +198,10 @@ func (r *ReportRepository) GetReportCountByUser(ctx context.Context, userID uuid
 
 // GetReportsByReportable retrieves all reports for a specific reportable item
 func (r *ReportRepository) GetReportsByReportable(ctx context.Context, reportableID uuid.UUID, reportableType string) ([]models.Report, error) {
-	query := `
-		SELECT id, reporter_id, reportable_type, reportable_id,
-			reason, description, status, reviewed_by, reviewed_at, created_at
-		FROM reports
-		WHERE reportable_id = $1 AND reportable_type = $2
-		ORDER BY created_at DESC
-	`
-
-	rows, err := r.db.Query(ctx, query, reportableID, reportableType)
+	rows, err := r.db.Query(ctx, reportSelect+`
+		WHERE r.reportable_id = $1 AND r.reportable_type = $2
+		ORDER BY r.created_at DESC
+	`, reportableID, reportableType)
 	if err != nil {
 		return nil, err
 	}
@@ -204,19 +209,7 @@ func (r *ReportRepository) GetReportsByReportable(ctx context.Context, reportabl
 
 	var reports []models.Report
 	for rows.Next() {
-		var report models.Report
-		err := rows.Scan(
-			&report.ID,
-			&report.ReporterID,
-			&report.ReportableType,
-			&report.ReportableID,
-			&report.Reason,
-			&report.Description,
-			&report.Status,
-			&report.ReviewedBy,
-			&report.ReviewedAt,
-			&report.CreatedAt,
-		)
+		report, err := scanReport(rows)
 		if err != nil {
 			return nil, err
 		}

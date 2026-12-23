@@ -3452,21 +3452,40 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "search_history",
+                    "limit"
+                  ],
                   "properties": {
-                    "history": {
-                      "type": "array",
+                    "search_history": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "object",
+                        "required": [
+                          "query",
+                          "result_count",
+                          "created_at"
+                        ],
                         "properties": {
                           "query": {
                             "type": "string"
                           },
-                          "timestamp": {
+                          "result_count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "created_at": {
                             "type": "string",
                             "format": "date-time"
                           }
                         }
                       }
+                    },
+                    "limit": {
+                      "type": "integer"
                     }
                   }
                 }
@@ -3475,6 +3494,38 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Clear search history",
+        "description": "Permanently deletes the user's searches, or only those for one query. Cookie-authenticated requests must also send the CSRF token.",
+        "operationId": "clearSearchHistory",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Deletes only the searches for exactly this text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Search history cleared"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           }
         }
       }
@@ -5635,7 +5686,7 @@
           "Users"
         ],
         "summary": "Get user clips",
-        "description": "Returns clips submitted by user (optional auth for hidden clips)",
+        "description": "Returns clips submitted by the user. Hidden clips are listed for that user, moderators and administrators only.",
         "operationId": "getUserClips",
         "security": [],
         "parameters": [
@@ -7019,6 +7070,16 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many of the newest entries to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           }
         ],
@@ -15990,7 +16051,7 @@
           "Categories"
         ],
         "summary": "List category clips",
-        "description": "Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips.",
+        "description": "Uses one exact category-membership query to return visible clips with strict filters and database-backed pagination; empty categories do not fall back to unrelated clips. A signed-in caller also gets their own vote and save on each clip.",
         "operationId": "getApiV1CategoriesSlugClips",
         "security": [],
         "parameters": [
@@ -23965,7 +24026,8 @@
         "type": "object",
         "required": [
           "history",
-          "total"
+          "total",
+          "has_more"
         ],
         "properties": {
           "history": {
@@ -23976,7 +24038,11 @@
           },
           "total": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many entries this page has."
+          },
+          "has_more": {
+            "type": "boolean"
           }
         }
       },
@@ -24626,6 +24692,18 @@
           "imported_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "user_vote": {
+            "type": "integer",
+            "enum": [
+              1,
+              -1
+            ],
+            "description": "The signed-in viewer's own vote. Left out when there is none."
+          },
+          "is_favorited": {
+            "type": "boolean",
+            "description": "Whether the signed-in viewer saved this clip. Lists that don't know it leave it out."
           }
         }
       },
@@ -25141,6 +25219,44 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reporter_username": {
+            "type": "string",
+            "description": "Only in the staff views."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ReportSubject"
+          }
+        }
+      },
+      "ReportSubject": {
+        "type": "object",
+        "description": "What was reported, as it is now. Only in the staff views, and missing once the clip, comment or person no longer exists.",
+        "required": [
+          "is_removed"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who wrote the comment, or the person reported."
+          },
+          "username": {
+            "type": "string"
+          },
+          "clip_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The clip reported, or the one commented on."
+          },
+          "clip_title": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "is_removed": {
+            "type": "boolean"
           }
         }
       },
@@ -29148,7 +29264,7 @@
             "type": "array",
             "maxItems": 100,
             "items": {
-              "$ref": "#/components/schemas/Clip"
+              "$ref": "#/components/schemas/CreatorClip"
             }
           },
           "pagination": {
