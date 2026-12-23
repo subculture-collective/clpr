@@ -34,7 +34,7 @@ final class AccountUITests: XCTestCase {
         try audit(app)
         code.tap()
         code.typeText("\n")
-        XCTAssertTrue(app.item("Fixture viewer, @viewer, 12 karma").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.item("Fixture viewer, @viewer, 12 uppies").waitForExistence(timeout: 10))
         capture("signed in")
         try audit(app)
 

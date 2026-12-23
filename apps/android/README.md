@@ -7,14 +7,16 @@ people can:
 - search clips, creators, categories and tags, or what was said in a clip
 - browse countdowns, playlists, collections, creators, categories, topics, tags and
   leaderboards
-- read the comments on a clip
+- read the comments on a clip and the profiles of the people who wrote them
 
 With an account, they can also:
 
-- follow creators, categories and collections, and see a feed of what they follow
+- follow people, creators, categories and collections, and see a feed of what they
+  follow
 - vote, comment, save clips, keep a queue and see what they watched
 - build playlists, or have them made by rules
-- report clips, comments and the people who wrote them, and block people
+- edit their profile and read their notifications (there are no push notifications yet)
+- report clips, comments and accounts, and block people
 
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.

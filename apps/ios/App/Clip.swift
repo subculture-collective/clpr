@@ -23,6 +23,13 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     /// 1 or -1 when the person signed in has voted.
     var userVote: Int?
     var isFavorited: Bool?
+    /// Who added it to clpr, on a clip's own page only.
+    var submittedBy: Submitter?
+
+    struct Submitter: Decodable, Sendable, Hashable {
+        let username: String
+        let displayName: String
+    }
 }
 
 typealias ClipPage = Page<Clip, Int>

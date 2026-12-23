@@ -30,6 +30,7 @@ object Website {
     fun clip(id: String) = "https://clpr.tv/clip/$id"
     fun playlist(id: String) = "https://clpr.tv/playlists/$id"
     fun comment(id: String, clipId: String) = "https://clpr.tv/clip/$clipId#comment-$id"
+    fun user(username: String) = "https://clpr.tv/user/$username"
 }
 
 @Composable
@@ -43,7 +44,7 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         Heading("Contact us")
         Paragraph(
             "Send us a question, an idea or a problem. To report a clip, open it and tap Report this clip. " +
-                "To report or block someone, use the menu on their comment.",
+                "To report or block someone, use the menu on their profile or comment.",
         )
         SecondaryButton("Write to us") { isWriting = true }
         Heading("About clpr", Modifier.padding(top = 12.dp))
@@ -62,8 +63,8 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         )
         Paragraph(
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +
-                "your account, like follows, votes, comments, reports, blocked users, playlists, saved clips and the clips you " +
-                "watch. The app keeps your sign-in encrypted on this device, outside backups.",
+                "your account, like follows, votes, comments, reports, blocked users, profile details, playlists, saved " +
+                "clips and the clips you watch. The app keeps your sign-in encrypted on this device, outside backups.",
         )
         Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
         Paragraph(

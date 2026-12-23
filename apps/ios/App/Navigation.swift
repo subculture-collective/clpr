@@ -13,5 +13,8 @@ extension View {
             .navigationDestination(for: BrowseView.Section.self) { BrowseSectionView(section: $0, api: api) }
             .navigationDestination(for: DiscoveryList.self) { CollectionView(list: $0, api: api) }
             .navigationDestination(for: TagGroup.self) { TagGroupView(group: $0, api: api) }
+            .navigationDestination(for: UserRoute.self) { ProfileView(username: $0.username) }
+            .navigationDestination(for: ClipRoute.self) { ClipDetailView(id: $0.id, clip: nil, api: api) }
+            .navigationDestination(for: PeopleRoute.self) { PeopleScreen(route: $0, api: api) }
     }
 }
