@@ -7,7 +7,8 @@ import XCTest
         let app = try launch([Stub(try feed())])
         XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 20))
         // Signed out, saved clips leads to the library, which says why to sign in.
-        for (action, title) in [("Search", "Search"), ("Saved clips", "Library"), ("Submit a clip", "Submit a clip")] {
+        // Search comes second so that the submit sheet doesn't cover another sign-in button.
+        for (action, title) in [("Saved clips", "Library"), ("Search", "Search"), ("Submit a clip", "Submit a clip")] {
             XCUIDevice.shared.press(.home)
             let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             XCTAssertTrue(home.icons["clpr"].firstMatch.waitForExistence(timeout: 20))
