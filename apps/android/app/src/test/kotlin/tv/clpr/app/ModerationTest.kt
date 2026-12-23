@@ -2,6 +2,8 @@ package tv.clpr.app
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,8 +109,30 @@ class ModerationTest {
             "created_at": "2026-12-01T12:00:00Z", "is_nsfw": false}"""
         val api = StubApi(200 to """{"clips": [$clip], "has_more": true}""", 200 to """{"clips": null, "has_more": false}""")
         assertEquals(1, api.client.curatedClips("a").size)
-        assertEquals("2", api.requests[1].queryParameter("page"))
+        assertEquals("100", api.requests[1].queryParameter("offset"))
         assertEquals("100", api.requests[1].queryParameter("limit"))
+    }
+
+    @Test
+    fun readsSubmissionsFromAnywhere() = runBlocking {
+        fun submission(id: String, url: String, source: String) = """{"id": "$id", "twitch_clip_id": "$id",
+            "twitch_clip_url": "$url", "is_nsfw": false, "view_count": 0, "created_at": "2026-12-01T12:00:00Z", $source}"""
+        val body = listOf(
+            submission("a", "https://clips.twitch.tv/a", """"source_type": "twitch", "source_platform": "twitch""""),
+            submission("b", "https://youtu.be/b", """"source_type": "external", "source_platform": "youtube""""),
+            submission("c", "", """"source_type": "upload", "source_platform": """""),
+        ).joinToString()
+        val api = StubApi(200 to """{"data": [$body], "meta": {"page": 1, "total": 3, "total_pages": 1}}""")
+        val clips = api.client.pendingSubmissions(1).page().items.map { it.clip }
+        assertEquals(listOf("Twitch", "YouTube", null), clips.map { it.origin })
+        assertEquals(listOf(Clip.Player.Twitch, Clip.Player.None, Clip.Player.None), clips.map { it.player })
+    }
+
+    /** The review queue answers 415 to a type with a charset. */
+    @Test
+    fun sendsJsonWithoutACharset() {
+        val request = StubApi().client.request(Method.POST, "admin/moderation/a/reject", buildJsonObject { put("reason", "é") })
+        assertEquals("application/json", request.body?.contentType().toString())
     }
 
     @Test

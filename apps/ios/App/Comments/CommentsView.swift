@@ -417,13 +417,14 @@ struct CommentsView: View {
 
     private func submit() {
         let content = text.trimmed
-        let current = draft
+        let sent = draft
+        let target = parent
         let failure = isEditing ? "Couldn't save your changes." : "Couldn't post your comment."
         session.perform("comment", failure: failure) {
             isPosting = true
             defer { isPosting = false }
             do {
-                switch current {
+                switch sent {
                 case .new: try await model.post(content, replyingTo: nil)
                 case .reply(let parent): try await model.post(content, replyingTo: parent.id)
                 case .edit(let comment):
@@ -437,7 +438,9 @@ struct CommentsView: View {
                 // The server says why, like a suspension or the end of the edit window.
                 return session.show("\(failure) \(message.prefix(1).uppercased())\(message.dropFirst()).", isProblem: true)
             }
-            if case .edit = current {} else { model.keep("", replyingTo: parent) }
+            if case .edit = sent {} else { model.keep("", replyingTo: target) }
+            // Someone who has moved on to another comment keeps what they are writing.
+            guard draft == sent else { return }
             draft = .new
             restore()
             isWriting = false

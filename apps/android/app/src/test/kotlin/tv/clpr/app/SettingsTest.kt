@@ -38,4 +38,11 @@ class SettingsTest {
             api.sent,
         )
     }
+
+    @Test
+    fun offersWhatIsAlreadyChosen() {
+        val tags = (1..30).map { ClipTag("Tag $it", "tag-$it", null, null, id = "$it") }
+        val offered = tagsToChoose(tags, listOf("2", "29", "gone")).map { it.id }
+        assertEquals((1..24).map { "$it" } + "29", offered)
+    }
 }

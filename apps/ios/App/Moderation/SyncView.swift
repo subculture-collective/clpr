@@ -92,8 +92,8 @@ struct SyncView: View {
     }
 
     private func sync() {
-        isSyncing = true
         session.perform("moderate", failure: "The sync didn't finish.") {
+            isSyncing = true
             defer { isSyncing = false }
             result = try await api.syncClips()
             version += 1

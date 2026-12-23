@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -88,7 +89,13 @@ class MainActivity : ComponentActivity() {
         private var session: Session? = null
 
         /** One session for as long as the app runs, whatever happens to its window. */
-        fun session(context: Context) = session ?: Session(ApiClient.live(context)).also { session = it }
+        fun session(context: Context) =
+            session ?: Session(ApiClient.live(context), onSignOut = { forgetDrafts(context) }).also { session = it }
+
+        /** Comments and submissions that weren't sent aren't for the next person to read or send. */
+        private fun forgetDrafts(context: Context) = listOf("drafts", "submission").forEach {
+            context.getSharedPreferences(it, Context.MODE_PRIVATE).edit { clear() }
+        }
     }
 }
 

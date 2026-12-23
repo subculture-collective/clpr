@@ -49,6 +49,14 @@ extension StubbedTests { @Suite struct SettingsTests {
         #expect(APIError.rateLimited(retryAfter: nil).twoStepProblem.hasPrefix("Too many tries."))
     }
 
+    @Test func offersWhatIsAlreadyChosen() throws {
+        let tags = try (1...30).map {
+            try JSONDecoder.clpr.decode(ClipTag.self, from: Data(#"{"id": "\#(UUID().path)", "name": "Tag \#($0)", "slug": "tag-\#($0)"}"#.utf8))
+        }
+        let offered = tags.toChoose(chosen: [tags[1].id.path, tags[28].id.path, UUID().path])
+        #expect(offered.map(\.slug) == (1...24).map { "tag-\($0)" } + ["tag-29"])
+    }
+
     private func client(_ responses: [StubURLProtocol.Response]) -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         StubURLProtocol.install(responses, in: configuration)

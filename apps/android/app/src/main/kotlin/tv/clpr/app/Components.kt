@@ -245,6 +245,8 @@ fun <T : Any> Loaded(
 ) {
     val value = model.value
     val error = model.error
+    val session = LocalSession.current
+    LaunchedEffect(error) { if (value != null && error != null) session.show(error, "Couldn't refresh.") }
     Box(modifier.fillMaxSize().background(Theme.background)) {
         when {
             value != null -> PullToRefreshBox(model.isRefreshing, { model.reload() }, Modifier.fillMaxSize()) { content(value) }

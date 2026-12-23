@@ -27,6 +27,7 @@ import kotlinx.serialization.json.put
 data class PendingSubmission(
     val id: String,
     val twitchClipId: String,
+    /** The clip's page where it came from. Empty for a video that was uploaded to clpr. */
     val twitchClipUrl: String,
     val title: String? = null,
     val customTitle: String? = null,
@@ -42,6 +43,8 @@ data class PendingSubmission(
     val viewCount: Int,
     val createdAt: Instant,
     val user: Submitter? = null,
+    val sourceType: String? = null,
+    val sourcePlatform: String? = null,
 ) {
     @Serializable
     data class Submitter(
@@ -58,6 +61,7 @@ data class PendingSubmission(
             creatorName = creatorName.orEmpty(), broadcasterName = broadcasterNameOverride ?: broadcasterName.orEmpty(),
             broadcasterId = null, gameName = gameName, gameId = null, thumbnailUrl = thumbnailUrl,
             duration = duration, viewCount = viewCount, createdAt = createdAt, isNsfw = isNsfw, transcriptSnippet = null,
+            sourceType = sourceType, sourcePlatform = sourcePlatform,
         )
 }
 
@@ -123,9 +127,9 @@ fun PendingSubmissionScreen(submission: PendingSubmission, onBack: () -> Unit) {
                 submission.creatorName?.let { FactRow("Clipped by", it) }
                 submission.gameName?.let { FactRow("Twitch category", it) }
                 submission.tags?.takeIf { it.isNotEmpty() }?.let { FactRow("Tags", it.joinToString()) }
-                FactRow("Twitch views", "${submission.viewCount}")
+                if (clip.origin == "Twitch") FactRow("Twitch views", "${submission.viewCount}")
                 FactRow("Submitted", dateAndTime(submission.createdAt))
-                WebButton("View on Twitch", submission.twitchClipUrl)
+                clip.origin?.let { WebButton("View on $it", submission.twitchClipUrl) }
             }
         }
     }

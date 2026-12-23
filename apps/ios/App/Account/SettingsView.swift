@@ -80,11 +80,14 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     Divide()
-                    NavigationLink(value: CreatorRoute.countdowns) {
-                        LinkRow(title: "Your clips in countdowns", detail: "Leave them out, or see where they placed.")
+                    // The API finds someone's clips by their Twitch account.
+                    if session.account?.creatorID != nil {
+                        NavigationLink(value: CreatorRoute.countdowns) {
+                            LinkRow(title: "Your clips in countdowns", detail: "Leave them out, or see where they placed.")
+                        }
+                        .buttonStyle(.plain)
+                        Divide()
                     }
-                    .buttonStyle(.plain)
-                    Divide()
                     signOutEverywhere
                     Divide()
                     NavigationLink(value: DeleteAccountRoute()) {
@@ -139,7 +142,8 @@ struct SettingsView: View {
             do {
                 try await api.save(settings)
             } catch {
-                saved.wrappedValue = before
+                // A later change has been sent with everything it shows.
+                if saved.wrappedValue == settings { saved.wrappedValue = before }
                 throw error
             }
         }

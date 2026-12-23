@@ -82,7 +82,22 @@ extension StubbedTests { @Suite @MainActor struct ModerationTests {
         ])
         #expect(try await api.curatedClips(of: id).count == 1)
         #expect(StubURLProtocol.requests.count == 2)
-        #expect(StubURLProtocol.lastURL?.query() == "limit=100&page=2")
+        #expect(StubURLProtocol.lastURL?.query() == "limit=100&offset=100")
+    }
+
+    @Test func readsSubmissionsFromAnywhere() async throws {
+        func submission(_ url: String, _ type: String, _ platform: String) -> String {
+            #"{"id": "\#(UUID().path)", "twitch_clip_id": "a", "twitch_clip_url": "\#(url)", "is_nsfw": false, "view_count": 0, "created_at": "2026-12-01T12:00:00Z", "source_type": "\#(type)", "source_platform": "\#(platform)"}"#
+        }
+        let body = [
+            submission("https://clips.twitch.tv/a", "twitch", "twitch"),
+            submission("https://youtu.be/b", "external", "youtube"), submission("", "upload", ""),
+        ].joined(separator: ", ")
+        let api = client([.init(status: 200, body: #"{"data": [\#(body)], "meta": {"page": 1, "total": 3, "total_pages": 1}}"#)])
+        let clips = try await api.pendingSubmissions(page: 1).page.items.map(\.clip)
+        #expect(clips.map(\.origin) == ["Twitch", "YouTube", nil])
+        #expect(clips.map(\.player) == [.twitch("a"), .elsewhere, .elsewhere])
+        #expect(clips.map { $0.twitchClipUrl == nil } == [false, false, true])
     }
 
     @Test func namesASlugAndReadsAFailedWebhook() throws {

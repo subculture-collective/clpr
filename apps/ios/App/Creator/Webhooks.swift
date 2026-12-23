@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct Webhook: Decodable, Identifiable, Hashable, Sendable {
     let id: UUID
@@ -423,7 +424,11 @@ private struct SecretSheet: View {
                         .textSelection(.enabled)
                         .privacySensitive()
                     Button(isCopied ? "Copied" : "Copy secret") {
-                        UIPasteboard.general.string = secret
+                        // Long enough to paste it on another device, then it leaves the clipboard.
+                        UIPasteboard.general.setItems(
+                            [[UTType.plainText.identifier: secret]],
+                            options: [.expirationDate: Date.now.addingTimeInterval(600)]
+                        )
                         isCopied = true
                     }
                     .buttonStyle(.primary)

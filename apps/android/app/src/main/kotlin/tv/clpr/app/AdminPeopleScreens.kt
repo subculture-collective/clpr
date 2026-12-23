@@ -61,7 +61,6 @@ data class AdminUser(
         get() = when (role) {
             "user" -> "moderator" to "Promote to moderator"
             "moderator" -> "user" to "Demote to user"
-            "admin" -> "moderator" to "Demote to moderator"
             else -> null
         }
 }
@@ -224,8 +223,13 @@ private fun Person(model: LoadedModel<AdminUser>, nav: Navigator) =
                     }
                 }
                 Facts(user)
-                if (user.id == session.account?.id) {
-                    Text("You can't change your own account here.", color = Theme.textSecondary, style = Theme.body)
+                val refusal = when {
+                    user.id == session.account?.id -> "You can't change your own account here."
+                    user.role == "admin" -> "Nobody can change an administrator's account here."
+                    else -> null
+                }
+                if (refusal != null) {
+                    Text(refusal, color = Theme.textSecondary, style = Theme.body)
                 } else {
                     SecondaryButton("Change karma") { form = PersonForm.Karma }
                     user.roleChange?.let { (role, title) ->
@@ -321,11 +325,10 @@ private fun PersonDialog(user: AdminUser, form: PersonForm, onDismiss: () -> Uni
             else "$name's comments wait for a moderator before others see them."
     }
     val isComplete = when (form) {
-        PersonForm.Karma -> text.toIntOrNull()?.let { it in 0..999_999 } == true
-        PersonForm.Ban -> reason.length >= 3
+        PersonForm.Karma -> text.toIntOrNull()?.let { it in -1_000_000..1_000_000 } == true
+        PersonForm.Ban, PersonForm.Review -> reason.length >= 3
         PersonForm.Suspend -> reason.length >= 10 && (kind != "temporary" || hours.toIntOrNull() in 1..8760)
         PersonForm.Lift -> reason.length >= 10
-        PersonForm.Review -> reason.isNotEmpty()
     }
     val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
 
@@ -352,12 +355,12 @@ private fun PersonDialog(user: AdminUser, form: PersonForm, onDismiss: () -> Uni
             if (kind == "temporary") FormField("Hours", hours, { hours = it }, limit = 4, keyboard = numbers)
         }
         if (form == PersonForm.Karma) {
-            FormField("Karma", text, { text = it }, limit = 6, keyboard = numbers)
+            FormField("Karma", text, { text = it }, limit = 8, keyboard = numbers)
         } else {
             val needsTen = form == PersonForm.Lift || form == PersonForm.Suspend
             FormField(
                 if (needsTen) "Reason (10 characters or more)" else "Reason", text, { text = it },
-                limit = 1000, isLong = true,
+                limit = if (form == PersonForm.Lift) 500 else 1000, isLong = true,
             )
         }
         Text(note, color = Theme.textSecondary, style = Theme.body)
