@@ -57,10 +57,12 @@ extension XCTestCase {
     /// glass, which fails both with white text.
     @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
         var found: [String] = []
+        let keyboard = app.keyboards.firstMatch
+        let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.height
         try app.performAccessibilityAudit { issue in
             let element = issue.element
-            // Larger text pushes the end of a list off the screen, where the audit loses it.
-            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > app.frame.height * 0.75 { return true }
+            // Larger text pushes the end of a list off the screen or behind the keyboard, where the audit loses it.
+            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.75 { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true
