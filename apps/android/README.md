@@ -3,7 +3,7 @@
 Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
 ranked clip feed from the public API, searches clips by text or by what was said
 in them, browses creators, topics, Twitch categories and countdowns, and plays
-clips in Twitch's own player, all without an account.
+clips in Twitch's own player. None of that needs an account.
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 
@@ -23,9 +23,32 @@ on Linux). To also check the feed against the live API, run
 `task mobile:android:ui -- -Pandroid.testInstrumentationRunnerArguments.live=1`.
 
 `API_BASE_URL` in `app/build.gradle.kts` sets the API address; the default is
-production, and the app only sends GET requests. Tests read the shared responses
-in [`docs/openapi/mobile`](../../docs/openapi/mobile/index.md), which the iOS app
-is tested with too.
+production. Tests read the shared responses in
+[`docs/openapi/mobile`](../../docs/openapi/mobile/index.md), which the iOS app is
+tested with too.
+
+Don't try features that need an account against production. `scripts/mobile-backend.sh up`
+starts a disposable API with made-up accounts and real public clips. Point a debug
+build at it, and the sign-in screen offers Use a test account:
+
+```bash
+./gradlew installDebug -PclprApi=http://10.0.2.2:18188/api/v1
+```
+
+`task mobile:android:ui -- -PclprApi=http://10.0.2.2:18188/api/v1 -Pandroid.testInstrumentationRunnerArguments.live=local`
+runs the tests that use it.
+
+## Accounts
+
+`Session` says who is signed in. Wrap anything that needs an account in
+`session.perform`: it asks people to sign in first and then carries on.
+`ApiClient` adds the access token and refreshes it; `KeystoreStore` keeps the
+tokens encrypted on this device and out of backups. [Sign-in for the native
+apps](../../docs/product/native-sign-in.md) describes the exchange.
+
+Twitch's page opens in the phone's browser and returns to
+`https://clpr.tv/app/signed-in`. Android only allows that for the release
+certificate, so sign in with Twitch works in release builds, not debug ones.
 
 ## Playback
 
@@ -39,8 +62,8 @@ Watch on Twitch button.
 ## Links
 
 Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,
-open in the app. `Links.kt` and the intent filter in the manifest hold the same
-list; every other page stays in the browser. Android trusts the app with these
+open in the app, and so does the address that sign-in returns to. `Links.kt`,
+`TwitchSignIn` and the intent filter in the manifest hold the same list; every other page stays in the browser. Android trusts the app with these
 links because
 [`assetlinks.json`](../../frontend/public/.well-known/assetlinks.json) on clpr.tv
 names its release certificate. A debug build has another certificate, so allow it

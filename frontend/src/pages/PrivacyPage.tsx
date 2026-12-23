@@ -146,11 +146,12 @@ export function PrivacyPage() {
           <CardBody>
             <h2 className="text-2xl font-semibold mb-4">The clpr Mobile Apps</h2>
             <p className="text-muted-foreground mb-4">
-              The current clpr apps have no accounts, analytics or advertising. When you use them:
+              The clpr apps for iPhone and Android have no analytics or advertising, and you can watch clips without an account. When you use them:
             </p>
             <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
               <li>Our servers receive your IP address and basic device information with each request, as they do from a browser.</li>
-              <li>We store the words you search for so we can improve search. They are not linked to you.</li>
+              <li>We store the words you search for so we can improve search. They are linked to your account while you're signed in.</li>
+              <li>If you sign in, we receive your Twitch name, picture and email address, and store what you do with your account, as this policy describes for the website. The app keeps your sign-in on your device.</li>
               <li>Clip pictures load from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.</li>
               <li>Reporting a clip or contacting support opens this website, and the parts of this policy about the website apply there.</li>
             </ul>

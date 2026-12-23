@@ -14,8 +14,10 @@ last_reviewed: 2026-12-21
 This is how both apps sign in, decided in
 [#1440](https://github.com/subculture-collective/clpr/issues/1440). The project
 owner approved it on December 21, 2026. The server side is
-[#1445](https://github.com/subculture-collective/clpr/issues/1445); neither app
-uses it yet.
+[#1445](https://github.com/subculture-collective/clpr/issues/1445). Both apps
+use it since December 23, 2026. The iPhone app can only return from the browser
+once SUBCULT has a paid Apple membership; until then development builds show
+Twitch's page inside the app.
 
 ## Decision
 

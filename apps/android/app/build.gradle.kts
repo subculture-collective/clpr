@@ -36,6 +36,10 @@ android {
             keyPassword = signing.getProperty("keyPassword")
         }
     }
+    // -PclprApi=http://10.0.2.2:18188/api/v1 uses the disposable backend from scripts/mobile-backend.sh.
+    providers.gradleProperty("clprApi").orNull?.let { url ->
+        buildTypes.named("debug") { buildConfigField("String", "API_BASE_URL", "\"$url\"") }
+    }
     buildTypes.named("release") {
         isMinifyEnabled = true
         isShrinkResources = true
@@ -82,6 +86,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    implementation(libs.browser)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.navigation.compose)

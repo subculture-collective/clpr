@@ -138,7 +138,7 @@ struct RetryButton: View {
 extension APIError {
     /// The page was removed or never existed, so trying again won't help.
     var isMissing: Bool {
-        if case .server(status: 404, _) = self { true } else { false }
+        if case .server(status: 404, _, _) = self { true } else { false }
     }
 
     /// `items` is lowercase and plural.
@@ -146,6 +146,7 @@ extension APIError {
         if isMissing { return "Page unavailable" }
         return switch self {
         case .offline: "You're offline"
+        case .signedOut: "You're signed out"
         case .rateLimited: "Too many requests"
         case .server, .invalidResponse: "\(items.prefix(1).uppercased() + items.dropFirst()) are unavailable"
         }
@@ -155,6 +156,7 @@ extension APIError {
         if isMissing { return "It was removed or is no longer public." }
         return switch self {
         case .offline: "Check your connection and try again."
+        case .signedOut: "Sign in from the You tab and try again."
         case .rateLimited(let seconds?): "Try again in \(seconds) seconds."
         case .rateLimited(nil), .server, .invalidResponse: "Try again in a moment."
         }

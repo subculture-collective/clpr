@@ -6,25 +6,58 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 
-/** Answers requests in order from (status, body) pairs; the last one repeats. Status 0 means no connection. */
-class StubApi(vararg responses: Pair<Int, String>) {
+/** One answer. A [route], like "POST clips/1/vote", answers only that request. */
+class Stub(val route: String?, val status: Int, val body: String)
+
+/**
+ * Answers requests from [stubs]: first those for the request's route, otherwise those
+ * without one. Both are used in order, and the last one that fits repeats. Status 0 means
+ * no connection.
+ */
+class StubApi(stubs: List<Stub>, account: Account? = null) {
+    constructor(vararg responses: Pair<Int, String>) : this(responses.map { (status, body) -> Stub(null, status, body) })
+
     val requests = CopyOnWriteArrayList<HttpUrl>()
-    private val queue = ArrayDeque(responses.toList())
+
+    /** Every request as "METHOD path", with its body when it has one. */
+    val sent = CopyOnWriteArrayList<String>()
+    val tokens = CopyOnWriteArrayList<String?>()
+    private val left = stubs.toMutableList()
 
     val client = ApiClient(
         OkHttpClient.Builder().addInterceptor { chain ->
-            requests += chain.request().url
-            val (status, body) = synchronized(queue) { if (queue.size > 1) queue.removeFirst() else queue.first() }
-            if (status == 0) throw IOException("no connection")
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(status).message("").body(body.toResponseBody()).build()
+            val request = chain.request()
+            val route = "${request.method} ${request.url.encodedPath.removePrefix("/api/v1/")}"
+            requests += request.url
+            sent += listOf(route, request.text()).filter(String::isNotEmpty).joinToString(" ")
+            tokens += request.header("Authorization")
+            val stub = synchronized(left) {
+                val wanted = route.takeIf { left.any { stub -> stub.route == route } }
+                val fitting = left.filter { it.route == wanted }
+                fitting.firstOrNull()?.also { if (fitting.size > 1) left -= it }
+            } ?: Stub(route, 404, """{"error": "No stub for $route"}""")
+            if (stub.status == 0) throw IOException("no connection")
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(stub.status).message("").body(stub.body.toResponseBody()).build()
         }.build(),
         "https://clpr.test/api/v1".toHttpUrl(),
+        Credentials(MemoryStore(account?.let { SavedSession("access", "refresh", Long.MAX_VALUE, it) })),
     )
+
+    private fun Request.text() = body?.let { Buffer().apply(it::writeTo).readUtf8() }.orEmpty()
 }
+
+val viewer = Account(
+    "00000000-0000-4000-8000-000000000009", "viewer", "Fixture viewer", null, null, 12, "user", "member",
+)
+const val VIEWER_JSON =
+    """{"id": "00000000-0000-4000-8000-000000000009", "username": "viewer", "display_name": "Fixture viewer",
+    "karma_points": 12, "role": "user", "account_type": "member"}"""
 
 /** Reads a shared response from docs/openapi/mobile. */
 fun fixture(name: String): String =

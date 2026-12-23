@@ -2,14 +2,29 @@ import Foundation
 
 enum APIError: Error, Equatable {
     case offline
+    /// The request needs an account, or the session ended.
+    case signedOut
     case rateLimited(retryAfter: Int?)
-    case server(status: Int, message: String?)
+    /// `code` is the API's own name for the problem, like "MFA_CHALLENGE_EXPIRED".
+    case server(status: Int, message: String?, code: String? = nil)
     case invalidResponse
 }
 
+enum HTTPMethod: String {
+    case get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE"
+}
+
+/// Requests for each feature live in extensions beside its screens.
 struct APIClient: Sendable {
     let baseURL: URL
     let session: URLSession
+    let credentials: Credentials
+
+    init(baseURL: URL, session: URLSession, store: any SessionStore = MemoryStore()) {
+        self.baseURL = baseURL
+        self.session = session
+        credentials = Credentials(store: store)
+    }
 
     static func live() -> APIClient {
         guard let text = Bundle.main.object(forInfoDictionaryKey: "CLPRAPIBaseURL") as? String,
@@ -19,10 +34,14 @@ struct APIClient: Sendable {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 20
         configuration.httpCookieStorage = nil
+        // Responses can hold someone's private lists, so none are written to disk.
+        configuration.urlCache = nil
         #if DEBUG
-        StubURLProtocol.installIfRequested(in: configuration)
+        if let stubbed = StubURLProtocol.installIfRequested(in: configuration) {
+            return APIClient(baseURL: url, session: URLSession(configuration: configuration), store: stubbed)
+        }
         #endif
-        return APIClient(baseURL: url, session: URLSession(configuration: configuration))
+        return APIClient(baseURL: url, session: URLSession(configuration: configuration), store: KeychainStore())
     }
 
     /// Hot clips, or the clips in `collection`.
@@ -34,7 +53,7 @@ struct APIClient: Sendable {
             return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
         case .playlist(let id):
             let found: PlaylistClips = try await get(
-                "playlists/\(id.uuidString.lowercased())", query: ["page": String(page), "limit": "25"]
+                "playlists/\(id.path)", query: ["page": String(page), "limit": "25"]
             )
             return ClipPage(items: found.data.clips ?? [], next: found.meta.hasNext ? page + 1 : nil)
         case .creator(let id):
@@ -60,7 +79,7 @@ struct APIClient: Sendable {
     }
 
     func topics(ofClip id: UUID) async throws -> [ClipTopic] {
-        let found: ClipTopicResponse = try await get("clips/\(id.uuidString.lowercased())/topics")
+        let found: ClipTopicResponse = try await get("clips/\(id.path)/topics")
         return found.topics
     }
 
@@ -95,16 +114,78 @@ struct APIClient: Sendable {
     }
 
     func clip(id: UUID) async throws -> Clip {
-        let detail: ClipDetail = try await get("clips/\(id.uuidString.lowercased())")
+        let detail: ClipDetail = try await get("clips/\(id.path)")
         return detail.data
     }
 
-    private func get<Response: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> Response {
-        let url = baseURL.appending(path: path).appending(queryItems: query.sorted { $0.key < $1.key }.map(URLQueryItem.init))
+    // MARK: Sending requests
+
+    func get<Response: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> Response {
+        try decode(await data(.get, path, query: query, body: nil))
+    }
+
+    /// Sends `body` as JSON with snake_case keys and reads the answer.
+    func send<Response: Decodable>(
+        _ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: (any Encodable & Sendable)? = nil
+    ) async throws -> Response {
+        try decode(await data(method, path, query: query, body: body))
+    }
+
+    /// Sends a request whose answer doesn't matter beyond having worked.
+    func send(
+        _ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: (any Encodable & Sendable)? = nil
+    ) async throws {
+        _ = try await data(method, path, query: query, body: body)
+    }
+
+    /// Sends a request without the account, for the steps of signing in and out.
+    func sendAnonymously<Response: Decodable>(_ path: String, body: any Encodable & Sendable) async throws -> Response {
+        try decode(await load(request(.post, path, query: [:], body: body)))
+    }
+
+    func data(
+        _ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: (any Encodable & Sendable)? = nil
+    ) async throws -> Data {
+        let request = try request(method, path, query: query, body: body)
+        guard let token = try await credentials.accessToken(refresh: refresh) else {
+            do {
+                return try await load(request)
+            } catch APIError.server(status: 401, _, _) {
+                throw APIError.signedOut
+            }
+        }
+        do {
+            return try await load(request, token: token)
+        } catch APIError.server(status: 401, _, _) {
+            let fresh = try await credentials.renew(replacing: token, refresh: refresh)
+            return try await load(request, token: fresh)
+        }
+    }
+
+    private func refresh(_ token: String) async throws -> TokenResponse {
+        try await sendAnonymously("auth/refresh", body: ["refresh_token": token])
+    }
+
+    private func request(
+        _ method: HTTPMethod, _ path: String, query: [String: String], body: (any Encodable & Sendable)?
+    ) throws -> URLRequest {
+        let items = query.sorted { $0.key < $1.key }.map(URLQueryItem.init)
+        var request = URLRequest(url: baseURL.appending(path: path).appending(queryItems: items))
+        request.httpMethod = method.rawValue
+        if let body {
+            request.httpBody = try JSONEncoder.clpr.encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private func load(_ request: URLRequest, token: String? = nil) async throws -> Data {
+        var request = request
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(from: url)
+            (data, response) = try await session.data(for: request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch is URLError {
@@ -114,8 +195,12 @@ struct APIClient: Sendable {
         guard (200..<300).contains(status) else {
             let body = try? JSONDecoder.clpr.decode(ErrorBody.self, from: data)
             if status == 429 { throw APIError.rateLimited(retryAfter: body?.retryAfter) }
-            throw APIError.server(status: status, message: body?.message)
+            throw APIError.server(status: status, message: body?.message, code: body?.code)
         }
+        return data
+    }
+
+    private func decode<Response: Decodable>(_ data: Data) throws -> Response {
         do {
             return try JSONDecoder.clpr.decode(Response.self, from: data)
         } catch {
@@ -124,21 +209,55 @@ struct APIClient: Sendable {
     }
 }
 
-/// The API returns `{"error": "message"}` or `{"error": {"code": ..., "message": ...}}`.
+/// Most answers wrap what was asked for in `data`.
+struct Envelope<Value: Decodable>: Decodable { let data: Value }
+
+/// One page of a list. The API sends null for some empty lists.
+struct ListEnvelope<Item: Decodable & Sendable>: Decodable {
+    let data: [Item]?
+    let meta: ClipResponse.Meta?
+
+    func page(_ number: Int) -> Page<Item, Int> {
+        Page(items: data ?? [], next: meta?.hasNext == true ? number + 1 : nil)
+    }
+}
+
+extension JSONEncoder {
+    static var clpr: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
+}
+
+extension UUID {
+    /// The API writes identifiers in lowercase.
+    var path: String { uuidString.lowercased() }
+}
+
+/// The API returns `{"error": "message", "code": ...}` or `{"error": {"code": ..., "message": ...}}`.
 struct ErrorBody: Decodable {
     let message: String
+    let code: String?
     let retryAfter: Int?
 
-    private enum CodingKeys: String, CodingKey { case error, retryAfter }
-    private struct Detail: Decodable { let message: String }
+    private enum CodingKeys: String, CodingKey { case error, code, retryAfter }
+    private struct Detail: Decodable {
+        let message: String
+        let code: String?
+    }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         retryAfter = try container.decodeIfPresent(Int.self, forKey: .retryAfter)
         if let text = try? container.decode(String.self, forKey: .error) {
             message = text
+            code = try? container.decodeIfPresent(String.self, forKey: .code)
         } else {
-            message = try container.decode(Detail.self, forKey: .error).message
+            let detail = try container.decode(Detail.self, forKey: .error)
+            message = detail.message
+            code = detail.code
         }
     }
 }
