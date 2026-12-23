@@ -76,6 +76,53 @@ final class LiveUITests: XCTestCase {
         capture("live collections")
     }
 
+    /// Reads the disposable backend. The saved search is removed again; the API keeps no way
+    /// to clear its history.
+    func testFindsAndBrowses() {
+        let app = signIn()
+        XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
+        tap(app.tabBars.buttons["Search"])
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("just")
+        let suggestion = app.buttons["Just Chatting, Tag"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 30))
+        capture("live suggestions")
+        suggestion.tap()
+        XCTAssertTrue(app.staticTexts["Categories"].waitForExistence(timeout: 30))
+        sleep(2)
+        capture("live search")
+        if app.buttons["Save search"].exists { app.buttons["Save search"].tap() }
+        tap(app.buttons["Clear text"])
+        let remove = app.buttons["Remove saved search Just Chatting"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Trending searches"].waitForExistence(timeout: 30))
+        capture("live search start")
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+
+        tap(app.tabBars.buttons["Browse"])
+        tap(app.item("Tags, "))
+        XCTAssertTrue(app.staticTexts["Tag groups"].waitForExistence(timeout: 30))
+        capture("live tags")
+        let group = app.item("Content, ")
+        for _ in 0..<8 where !group.isHittable { app.swipeUp() }
+        tap(group)
+        XCTAssertTrue(app.item("Funny, ").waitForExistence(timeout: 30))
+        capture("live tag group")
+        for _ in 0..<2 { tap(app.navigationBars.buttons.firstMatch) }
+        tap(app.item("Leaderboards, "))
+        XCTAssertTrue(app.item("Number 1, ").waitForExistence(timeout: 30))
+        capture("live leaderboard")
+        app.buttons["Creators"].tap()
+        XCTAssertTrue(app.staticTexts["No rankings yet"].waitForExistence(timeout: 30))
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.item("Playlists, "))
+        XCTAssertTrue(app.staticTexts["Public playlists"].waitForExistence(timeout: 30))
+        sleep(2)
+        capture("live playlists")
+    }
+
     /// Follows or unfollows on the page behind `link`, checks that the server kept it, and puts it back.
     private func togglesFollow(behind link: XCUIElement, in app: XCUIApplication, _ name: String) {
         for _ in 0..<4 where !link.isHittable { app.swipeUp() }

@@ -22,9 +22,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.serialization.Serializable
 
 @Serializable
-class ClipTag(val name: String, val slug: String, val lane: String?, val displayName: String?) {
+class ClipTag(
+    val name: String,
+    val slug: String,
+    val lane: String?,
+    val displayName: String?,
+    val usageCount: Int? = null,
+    /** In the tag tree: how many tags are under this one. */
+    val childCount: Int? = null,
+    val children: List<ClipTag>? = null,
+) {
     /** The name without the prefix some are stored with, like "Language: ". */
-    val label get() = displayName?.takeIf { it.isNotEmpty() } ?: name.replace(storedPrefix, "")
+    val label get() = displayName?.takeIf { it.isNotEmpty() } ?: name.withoutTagPrefix()
 
     /** Length and language tags describe a clip but aren't shown as its tags. */
     val isChip: Boolean
@@ -41,12 +50,14 @@ class ClipTag(val name: String, val slug: String, val lane: String?, val display
 private val storedPrefix =
     Regex("^((taxonomy|content|game|language|lang|duration|community|streamer):\\s*)+", RegexOption.IGNORE_CASE)
 
+fun String.withoutTagPrefix() = replace(storedPrefix, "")
+
 /** One tag for each name a person would read, keeping the first. */
 fun List<ClipTag>.uniqueByLabel() = distinctBy { it.label.lowercase().filter(Char::isLetterOrDigit) }
 
 /** The API sends null for some empty lists. */
 @Serializable
-private class TagResponse(val tags: List<ClipTag>?)
+class TagResponse(val tags: List<ClipTag>?)
 
 suspend fun ApiClient.popularTags(): List<ClipTag> =
     get<TagResponse>("tags", "sort" to "popularity", "limit" to "100").tags.orEmpty()

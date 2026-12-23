@@ -36,13 +36,4 @@ class ClipResponse(val data: List<Clip>, val meta: PageMeta)
 class ClipDetailResponse(val data: Clip)
 
 @Serializable
-class SearchResponse(val results: Results, val meta: Meta) {
-    @Serializable
-    class Results(val clips: List<Clip>)
-
-    @Serializable
-    class Meta(val totalPages: Int)
-}
-
-@Serializable
 class PageMeta(val hasNext: Boolean)

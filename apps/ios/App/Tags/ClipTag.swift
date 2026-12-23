@@ -6,17 +6,27 @@ struct ClipTag: Decodable, Identifiable, Hashable, Sendable {
     let slug: String
     let lane: String?
     let displayName: String?
+    var usageCount: Int?
+    /// In the tag tree: how many tags are under this one, and which.
+    var childCount: Int?
+    var children: [ClipTag]?
 
-    /// The name without the prefix some are stored with, like "Language: ".
     var label: String {
         if let displayName, !displayName.isEmpty { return displayName }
-        return name.replacing(/^((taxonomy|content|game|language|lang|duration|community|streamer):\s*)+/.ignoresCase(), with: "")
+        return name.withoutTagPrefix
     }
 
     /// Length and language tags describe a clip but aren't shown as its tags.
     var isChip: Bool {
         let lane = lane ?? (slug.hasPrefix("duration/") ? "duration" : slug.hasPrefix("lang/") ? "language" : "community")
         return lane != "duration" && lane != "language"
+    }
+}
+
+extension String {
+    /// Some tags are stored with a prefix, like "Language: ".
+    var withoutTagPrefix: String {
+        replacing(/^((taxonomy|content|game|language|lang|duration|community|streamer):\s*)+/.ignoresCase(), with: "")
     }
 }
 
@@ -29,7 +39,7 @@ extension [ClipTag] {
 }
 
 /// The API sends null for some empty lists.
-private struct TagResponse: Decodable { let tags: [ClipTag]? }
+struct TagResponse: Decodable { let tags: [ClipTag]? }
 
 extension APIClient {
     func popularTags() async throws -> [ClipTag] {

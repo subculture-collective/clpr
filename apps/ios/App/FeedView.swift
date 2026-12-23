@@ -42,16 +42,25 @@ struct FeedView: View {
             }
             .buttonStyle(.plain)
         }
-        if !choice.filterNames.isEmpty { activeFilters }
+        if !choice.filterNames.isEmpty {
+            ActiveFilters(names: choice.filterNames, remove: { choice.remove($0) }, clear: { choice.clearFilters() })
+        }
         ClipPages(api: api, choice: choice)
     }
+}
 
-    private var activeFilters: some View {
+/// The filters that are on, each with a way to take it off.
+struct ActiveFilters: View {
+    let names: [String]
+    let remove: (String) -> Void
+    let clear: () -> Void
+
+    var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(choice.filterNames, id: \.self) { name in
+                ForEach(names, id: \.self) { name in
                     Button {
-                        choice.remove(name)
+                        remove(name)
                     } label: {
                         HStack(spacing: 6) {
                             Text(name)
@@ -67,9 +76,7 @@ struct FeedView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove filter: \(name)")
                 }
-                Button {
-                    choice.clearFilters()
-                } label: {
+                Button(action: clear) {
                     Text("Clear all").barControl()
                 }
                 .buttonStyle(.plain)

@@ -34,11 +34,11 @@ abstract class UiTest {
     @get:Rule
     val rule = createComposeRule()
 
-    /** The first tab remembers its choice, which one test must not pass to the next. */
+    /** The first tab's choice and saved searches stay on the device; one test must not pass them to the next. */
     @Before
-    fun forgetTheFeedChoice() {
-        InstrumentationRegistry.getInstrumentation().targetContext
-            .getSharedPreferences("feed", Context.MODE_PRIVATE).edit().clear().commit()
+    fun forgetWhatTheDeviceKept() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf("feed", "search").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
     }
 
     /** Contrast is only checked with screenshots, which are off by default. */

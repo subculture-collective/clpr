@@ -42,7 +42,7 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         Paragraph("There are no analytics or ads in this app, and you can watch without an account.")
         Paragraph(
             "clpr.tv receives your IP address and device type with each request. It stores the words you search for, " +
-                "linked to your account while you're signed in.",
+                "linked to your account while you're signed in. Saved searches stay on this device.",
         )
         Paragraph(
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +

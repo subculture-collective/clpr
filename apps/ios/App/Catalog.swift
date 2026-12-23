@@ -53,16 +53,44 @@ struct Creator: Decodable, Sendable {
 
 /// One place in the creator index. A creator can appear under several headings.
 struct CreatorListing: Identifiable, Sendable {
-    enum Rail: String, CaseIterable {
+    enum Rail: String {
         case trending = "Moving now"
         case rising = "On the rise"
         case new = "Fresh faces"
     }
 
-    let rail: Rail
+    let heading: String
     let creator: Creator
+    /// The audience and stream title, for someone who is live.
+    var liveDetail: String?
 
-    var id: String { "\(rail)/\(creator.broadcasterId)" }
+    var id: String { "\(heading)/\(creator.broadcasterId)" }
+}
+
+struct LiveCreator: Decodable, Sendable {
+    let broadcasterId: String
+    let userName: String?
+    let userLogin: String?
+    let streamTitle: String?
+    let viewerCount: Int
+
+    var listing: CreatorListing {
+        let creator = Creator(
+            broadcasterId: broadcasterId, broadcasterName: userName ?? userLogin ?? broadcasterId,
+            totalClips: 0, latestClipThumbnail: nil, twitchCategoryName: nil
+        )
+        let title = streamTitle.flatMap { $0.isEmpty ? nil : $0 }
+        let detail = [viewerCount.counted("viewer"), title].compactMap(\.self).joined(separator: " · ")
+        return CreatorListing(heading: "Live right now", creator: creator, liveDetail: detail)
+    }
+}
+
+/// A playlist under its heading in Browse.
+struct PlaylistListing: Identifiable, Sendable {
+    let heading: String
+    let playlist: Playlist
+
+    var id: UUID { playlist.id }
 }
 
 /// One day's ranking of clips. It says nothing about a video: the API doesn't

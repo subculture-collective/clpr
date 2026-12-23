@@ -34,14 +34,6 @@ struct ClipResponse: Decodable {
     let meta: Meta
 }
 
-struct ClipSearchResponse: Decodable {
-    struct Results: Decodable { let clips: [Clip] }
-    struct Meta: Decodable { let totalPages: Int }
-
-    let results: Results
-    let meta: Meta
-}
-
 struct ClipDetail: Decodable {
     let data: Clip
 }
