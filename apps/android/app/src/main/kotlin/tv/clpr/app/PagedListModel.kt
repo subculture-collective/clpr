@@ -54,6 +54,18 @@ class PagedListModel<Item, Cursor : Any>(
         }
     }
 
+    /** Starts over, for a new order or filter. */
+    fun restart() {
+        items = null
+        next = null
+        reload()
+    }
+
+    /** Changes what is shown after something the person did. */
+    fun update(change: (List<Item>) -> List<Item>) {
+        items = items?.let(change)
+    }
+
     fun loadNextPage() {
         // A refresh replaces the list, so it wins over the page after the old one.
         if (job?.isActive == true) return

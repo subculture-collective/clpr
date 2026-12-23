@@ -18,6 +18,7 @@ data class Clip(
     val thumbnailUrl: String?,
     val duration: Double?,
     val viewCount: Int,
+    val commentCount: Int? = null,
     val createdAt: Instant,
     val isNsfw: Boolean,
     /** On search results only; see [excerpt]. */

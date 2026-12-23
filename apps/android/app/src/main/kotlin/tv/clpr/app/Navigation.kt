@@ -35,8 +35,9 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
-        ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav::back, nav::open)
+        ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav::back, nav::open) { nav.open(CommentsRoute(id)) }
     }
+    commentScreens(nav)
     composable<ClipCollection> { entry ->
         val collection = entry.toRoute<ClipCollection>()
         val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
