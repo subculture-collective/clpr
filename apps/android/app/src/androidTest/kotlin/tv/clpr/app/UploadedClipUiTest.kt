@@ -37,6 +37,8 @@ class UploadedClipUiTest : UiTest() {
         checkAccessibility()
     }
 
-    private fun clip(fields: String) = fixture("clip-detail").replace(""""source_type": "twitch",""", "$fields,")
-        .replace("""    "source_platform": "twitch",\n""", "")
+    private fun clip(fields: String): String {
+        val twitch = "\"source_type\": \"twitch\",\n    \"source_platform\": \"twitch\""
+        return fixture("clip-detail").also { check(twitch in it) }.replace(twitch, fields)
+    }
 }

@@ -1,5 +1,6 @@
 package tv.clpr.app
 
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R.id as PlayerIds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -71,6 +73,10 @@ fun UploadedPlayer(clip: Clip, onFailure: () -> Unit, onEnd: () -> Unit, modifie
                 setShowSubtitleButton(true)
                 setShowPreviousButton(false)
                 setShowNextButton(false)
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                // The player gives these two a name only once the video has loaded.
+                findViewById<View>(PlayerIds.exo_rew_with_amount)?.contentDescription = "Go back"
+                findViewById<View>(PlayerIds.exo_ffwd_with_amount)?.contentDescription = "Go forward"
             }
         },
         modifier, onRelease = { it.player = null },
