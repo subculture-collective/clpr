@@ -10,8 +10,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -129,6 +133,50 @@ class CreatorUiTest : UiTest() {
         shot("audience")
         checkAccessibility()
         assertEquals(10, api.requests.count { it.encodedPath.contains("/analytics/") })
+    }
+
+    /** GLmood1 made one clip on the disposable API; it ends as it began. */
+    @Test
+    fun managesAClipLive() {
+        val session = launchLive("mobile-admin")
+        val clip = runBlocking { session.api.clipsMadeBy("32451131", 1) }.items.single()
+        try {
+            openTab("Search")
+            waitFor(hasText("Find a clip"))
+            rule.onNode(hasSetTextAction()).performTextInput(clip.title)
+            tap(row(clip.title), 30_000)
+            val channel = hasContentDescription("Creator, GLmood1")
+            waitFor(channel, 30_000)
+            rule.onNode(channel).performScrollTo().performClick()
+            tap(hasText("Manage"), 30_000)
+            waitFor(row(clip.title), 30_000)
+            shot("live dashboard")
+
+            tap(hasContentDescription("More for ${clip.title}"))
+            tap(hasText("Rename"))
+            val title = hasSetTextAction() and hasText("Title")
+            waitFor(title)
+            rule.onNode(title).performTextReplacement("${clip.title} check")
+            tap(hasText("Save"))
+            waitFor(row("${clip.title} check"), 30_000)
+
+            tap(hasContentDescription("More for ${clip.title} check"))
+            tap(hasText("Hide clip"))
+            waitFor(hasText("Clip hidden."), 30_000)
+            shot("live hidden clip")
+            tap(hasContentDescription("More for ${clip.title} check"))
+            tap(hasText("Show clip"))
+            waitFor(hasText("Clip is public again."), 30_000)
+
+            tap(hasText("Analytics"))
+            waitFor(hasText("Top clips"), 30_000)
+            shot("live analytics")
+        } finally {
+            runBlocking {
+                session.api.rename(clip.id, clip.title)
+                session.api.setHidden(clip.id, false)
+            }
+        }
     }
 
     private fun openDashboard() {

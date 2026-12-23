@@ -29,7 +29,7 @@ extension StubbedTests { @Suite @MainActor struct CreatorTests {
         let api = client([
             .init(status: 200, body: String(decoding: list, as: UTF8.self)), .init(status: 200, body: "{}"),
         ])
-        let page = try await api.creatorClips("42", page: 2)
+        let page = try await api.clips(madeBy: "42", page: 2)
         #expect(page.items.map(\.isHidden) == [true])
         #expect(page.next == 3)
         #expect(StubURLProtocol.lastURL?.path == "/api/v1/creators/42/clips")

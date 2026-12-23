@@ -31,7 +31,7 @@ fun DashboardScreen(creatorId: String, nav: Navigator) {
         }
         return
     }
-    val model = viewModel { PagedListModel(Clip::id) { page: Int? -> nav.api.creatorClips(creatorId, page ?: 1) } }
+    val model = viewModel { PagedListModel(Clip::id) { page: Int? -> nav.api.clipsMadeBy(creatorId, page ?: 1) } }
     var part by rememberSaveable { mutableStateOf(DashboardPart.Clips) }
 
     Screen("Creator dashboard", nav::back, actions = {
@@ -119,7 +119,7 @@ fun ApiError.clipChangeRefusal(isShowing: Boolean = false): String? = when {
     else -> null
 }
 
-suspend fun ApiClient.creatorClips(creatorId: String, page: Int): Page<Clip, Int> =
+suspend fun ApiClient.clipsMadeBy(creatorId: String, page: Int): Page<Clip, Int> =
     get<ListEnvelope<Clip>>("creators/$creatorId/clips", "page" to "$page", "limit" to "25").page(page)
 
 suspend fun ApiClient.rename(clip: String, title: String) {

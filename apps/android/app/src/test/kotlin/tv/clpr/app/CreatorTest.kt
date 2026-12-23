@@ -30,7 +30,7 @@ class CreatorTest {
     fun managesClips() = runBlocking {
         val hidden = JsonObject(clip + ("is_hidden" to JsonPrimitive(true)))
         val api = StubApi(200 to """{"data": [$hidden], "meta": {"has_next": true}}""", 200 to "{}")
-        val page = api.client.creatorClips("42", 2)
+        val page = api.client.clipsMadeBy("42", 2)
         assertEquals(listOf(true), page.items.map { it.isHidden })
         assertEquals(3, page.next)
         api.client.rename(CLIP, "New title")

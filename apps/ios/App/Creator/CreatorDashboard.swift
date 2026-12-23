@@ -24,7 +24,7 @@ struct CreatorDashboardView: View {
     init(creatorID: String, api: APIClient) {
         self.creatorID = creatorID
         self.api = api
-        _model = State(initialValue: PagedListModel { try await api.creatorClips(creatorID, page: $0 ?? 1) })
+        _model = State(initialValue: PagedListModel { try await api.clips(madeBy: creatorID, page: $0 ?? 1) })
     }
 
     var body: some View {
@@ -178,7 +178,7 @@ extension APIError {
 }
 
 extension APIClient {
-    func creatorClips(_ creatorID: String, page: Int) async throws -> ClipPage {
+    func clips(madeBy creatorID: String, page: Int) async throws -> ClipPage {
         let found: ListEnvelope<Clip> = try await get(
             "creators/\(creatorID)/clips", query: ["page": String(page), "limit": "25"]
         )
