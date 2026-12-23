@@ -49,13 +49,15 @@ struct APIClient: Sendable {
         var query = ["sort": "hot", "page": String(page), "limit": "25"]
         switch collection {
         case .topic(let slug):
-            let found: TopicClips = try await get("categories/\(slug)/clips", query: query)
-            return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
+            return try await clips(inTopic: slug, sort: .hot, timeframe: .all, page: page)
         case .playlist(let id):
             let found: PlaylistClips = try await get(
                 "playlists/\(id.path)", query: ["page": String(page), "limit": "25"]
             )
             return ClipPage(items: found.data.clips ?? [], next: found.meta.hasNext ? page + 1 : nil)
+        case .clippedBy(let id):
+            let found: ClipResponse = try await get("creators/\(id)/clips", query: ["page": String(page), "limit": "25"])
+            return ClipPage(items: found.data, next: found.meta.hasNext ? page + 1 : nil)
         case .creator(let id):
             query["broadcaster_id"] = id
             query["sort"] = "new"
@@ -123,6 +125,26 @@ struct APIClient: Sendable {
     func countdown(day: String, series: String) async throws -> CountdownEdition {
         let found: CountdownDetail = try await get("countdowns/\(day)/\(series)")
         return found.data
+    }
+
+    /// The countdown's clips in the order they're counted down. A countdown names them without
+    /// enough to play one, so each is asked for. Removed ones are left out.
+    func countdownClips(_ edition: CountdownEdition) async throws -> [Clip] {
+        let ranked = try await countdown(edition).clips.sorted { $0.position > $1.position }
+        return try await withThrowingTaskGroup(of: (Int, Clip?).self) { group in
+            for (place, entry) in ranked.enumerated() {
+                group.addTask {
+                    do {
+                        return (place, try await clip(id: entry.clipId))
+                    } catch let error as APIError where error.isMissing {
+                        return (place, nil)
+                    }
+                }
+            }
+            var found: [(Int, Clip?)] = []
+            for try await result in group { found.append(result) }
+            return found.sorted { $0.0 < $1.0 }.compactMap(\.1)
+        }
     }
 
     func clip(id: UUID) async throws -> Clip {

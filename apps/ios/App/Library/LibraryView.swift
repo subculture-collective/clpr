@@ -119,7 +119,11 @@ struct HistoryView: View {
         ) { _, entry in
             if let clip = entry.clip {
                 NavigationLink(value: clip) {
-                    LinkRow(title: clip.title, detail: "\(clip.broadcasterName) · \(entry.progress)", image: .some(clip.picture))
+                    LinkRow(
+                        title: clip.title, detail: entry.detail, image: .some(clip.picture),
+                        watched: entry.completed ? 100 : entry.progressPercent,
+                        prompt: entry.completed ? nil : "Resume"
+                    )
                 }
                 .contextMenu { ClipMenu(clip: clip) }
             }
@@ -166,10 +170,27 @@ struct WatchedClip: Decodable, Identifiable, Sendable {
     let id: UUID
     let clip: Clip?
     let progressPercent: Double
+    var progressSeconds: Int?
+    var durationSeconds: Int?
     let completed: Bool
     let watchedAt: Date
 
-    var progress: String { completed ? "Finished" : "\(Int(progressPercent)) percent watched" }
+    var progress: String {
+        if completed { return "Finished" }
+        let percent = "\(Int(progressPercent)) percent watched"
+        guard let progressSeconds, let durationSeconds, durationSeconds > 0 else { return percent }
+        func clock(_ seconds: Int) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
+        return "\(clock(progressSeconds)) of \(clock(durationSeconds)) · \(percent)"
+    }
+
+    /// Who and what it showed, how far the person got and when.
+    var detail: String {
+        [
+            [clip?.broadcasterName, clip?.gameName].compactMap(\.self).joined(separator: " · "),
+            progress,
+            "Watched \(watchedAt.formatted(date: .omitted, time: .shortened))",
+        ].joined(separator: "\n")
+    }
 
     /// "Today", "Yesterday" or a date.
     var day: String {

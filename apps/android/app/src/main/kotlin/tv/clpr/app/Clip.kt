@@ -11,6 +11,8 @@ data class Clip(
     val twitchClipUrl: String,
     val title: String,
     val creatorName: String,
+    /** Twitch's identifier of whoever made the clip. */
+    val creatorId: String? = null,
     val broadcasterName: String,
     val broadcasterId: String?,
     val gameName: String?,

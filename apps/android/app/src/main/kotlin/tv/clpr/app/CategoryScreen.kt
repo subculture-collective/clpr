@@ -37,7 +37,7 @@ private class CategoryDetailResponse(val game: CategoryDetail)
 @Keep
 enum class CategorySort(val label: String) { Hot("Hot"), New("Newest"), Top("Top rated"), Rising("Rising") }
 
-private val CategorySort.usesTimeframe get() = this == CategorySort.Top || this == CategorySort.Rising
+val CategorySort.usesTimeframe get() = this == CategorySort.Top || this == CategorySort.Rising
 
 /** Null when the API can't say anything about this category. */
 suspend fun ApiClient.category(twitchId: String): CategoryDetail? {
@@ -120,16 +120,25 @@ fun CategoryScreen(twitchId: String, name: String, api: ApiClient, onBack: () ->
                             )
                         }
                         FollowButton(name, model.isFollowing, model::show) { api.followCategory(twitchId, it) }
-                        SortMenu(
-                            if (sort.usesTimeframe) "${sort.label} · ${timeframe.label}" else sort.label,
-                            listOfNotNull(
-                                CategorySort.entries.map { MenuChoice(it.label, it == sort) { sort = it } },
-                                FeedChoice.Timeframe.entries.map { MenuChoice(it.label, it == timeframe) { timeframe = it } }
-                                    .takeIf { sort.usesTimeframe },
-                            ),
-                        )
+                        ClipSortMenu(sort, timeframe, { sort = it }, { timeframe = it })
                     }
                 },
             )
         }
     }
+
+/** How to order a page's clips, and over what time where the order is about one. */
+@Composable
+fun ClipSortMenu(
+    sort: CategorySort,
+    timeframe: FeedChoice.Timeframe,
+    onSort: (CategorySort) -> Unit,
+    onTimeframe: (FeedChoice.Timeframe) -> Unit,
+) = SortMenu(
+    if (sort.usesTimeframe) "${sort.label} · ${timeframe.label}" else sort.label,
+    listOfNotNull(
+        CategorySort.entries.map { MenuChoice(it.label, it == sort) { onSort(it) } },
+        FeedChoice.Timeframe.entries.map { MenuChoice(it.label, it == timeframe) { onTimeframe(it) } }
+            .takeIf { sort.usesTimeframe },
+    ),
+)

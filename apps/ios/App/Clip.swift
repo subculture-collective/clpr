@@ -7,6 +7,8 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let twitchClipUrl: URL?
     let title: String
     let creatorName: String
+    /// Twitch's identifier of whoever made the clip.
+    var creatorId: String?
     let broadcasterName: String
     let broadcasterId: String?
     let gameName: String?

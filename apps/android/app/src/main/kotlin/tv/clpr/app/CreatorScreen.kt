@@ -165,3 +165,19 @@ private fun LiveRow(live: LiveStatus, channel: String?) {
         if (playing.isNotEmpty()) Text(playing, color = Theme.textSecondary, style = Theme.body)
     }
 }
+
+/** The clips that one person made. */
+@Composable
+fun ClippedByScreen(collection: ClipCollection, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
+    Screen(collection.title, onBack) { modifier ->
+        ClipList(
+            viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } },
+            ListCopy("clips", "No clips here", "No clips from this creator yet."), modifier, onOpen,
+            header = {
+                Text(
+                    "Clips made by ${collection.title}", Modifier.padding(16.dp).semantics { heading() },
+                    Theme.textPrimary, style = Theme.title,
+                )
+            },
+        )
+    }
