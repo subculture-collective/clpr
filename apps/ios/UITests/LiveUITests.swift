@@ -209,7 +209,7 @@ final class LiveUITests: XCTestCase {
         tap(app.tabBars.buttons["Search"])
         let field = app.searchFields.firstMatch
         tap(field)
-        field.typeText("Going to the Top")
+        field.typeText("Going to the Top\n")
         tap(app.item("Going to the Top"))
         let channel = app.item("Creator, KNIGHTPANTHER16")
         XCTAssertTrue(channel.waitForExistence(timeout: 30))
@@ -252,7 +252,7 @@ final class LiveUITests: XCTestCase {
         let url = app.textFields["Webhook URL"]
         tap(url)
         url.typeText("https://example.com/clpr-ios-check")
-        let event = app.switches["clip.approved"]
+        let event = app.switches["clip approved"]
         for _ in 0..<6 where !event.isHittable { app.swipeUp() }
         event.switches.firstMatch.tap()
         app.buttons["Create"].tap()

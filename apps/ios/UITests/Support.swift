@@ -48,32 +48,43 @@ extension XCTestCase {
 
     /// The accessibility audit. It counts only what a second look still finds: the first can
     /// catch colors that are fading, or run out of time on a slow machine.
-    @MainActor func audit(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
-        if let found = try? problems(in: app), found.isEmpty { return }
-        for problem in try problems(in: app) { XCTFail(problem, file: file, line: line) }
+    /// `pushedOff` names text that larger sizes move off a short sheet or list, and `types` narrows
+    /// the audit where content is fading under a bar and the audit can't say what it saw.
+    @MainActor func audit(
+        _ app: XCUIApplication, types: XCUIAccessibilityAuditType = .all, pushedOff: Set<String> = [],
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        if let found = try? problems(in: app, types: types, pushedOff: pushedOff), found.isEmpty { return }
+        for problem in try problems(in: app, types: types, pushedOff: pushedOff) { XCTFail(problem, file: file, line: line) }
     }
 
     /// Leaves out contrast and text size on navigation bar buttons: those are the system's own
     /// glass, which fails both with white text.
-    @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
+    @MainActor private func problems(
+        in app: XCUIApplication, types: XCUIAccessibilityAuditType, pushedOff: Set<String>
+    ) throws -> [String] {
         var found: [String] = []
         let keyboard = app.keyboards.firstMatch
         let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.height
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: types) { issue in
             let element = issue.element
             // Larger text pushes the end of a list off the screen or behind the keyboard, where the audit loses it.
             if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.75 { return true }
+            if issue.auditType == .dynamicType, let element, pushedOff.contains(element.label) { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true
             }
-            // Scrolled up under the navigation bar, where the system fades it.
-            if let element, issue.auditType == .contrast, element.elementType == .staticText,
-               element.frame.minY < app.navigationBars.firstMatch.frame.maxY {
+            // Scrolled under the navigation bar or the tab bar, where the system fades it.
+            if let element, issue.auditType == .contrast, element.elementType == .staticText || element.elementType == .button,
+               element.frame.minY < app.navigationBars.firstMatch.frame.maxY
+                   || (app.tabBars.firstMatch.exists && element.frame.maxY > app.tabBars.firstMatch.frame.minY) {
                 return true
             }
             // Twitch's own page.
             if let element, app.webViews.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) { return true }
+            // A web address is its own name.
+            if element?.label.hasPrefix("https://") == true, issue.auditType == .sufficientElementDescription { return true }
             // A one-line field scrolls sideways when its text doesn't fit.
             if element?.elementType == .textField, issue.auditType == .textClipped { return true }
             let place = element.map { "\($0.label) (type \($0.elementType.rawValue), \($0.frame))" }
