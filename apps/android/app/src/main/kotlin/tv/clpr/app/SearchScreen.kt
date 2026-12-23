@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -323,12 +322,11 @@ private fun ResultList(
     controls: @Composable () -> Unit,
 ) {
     val api = LocalSession.current.api
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val type = request.shown
     val kind = if (type == SearchType.All) "results" else type.label.lowercase()
     val advice = if (request.filterNames.isNotEmpty()) "Change or clear the filters." else request.scope.emptyAdvice
-    // Creator pages are for streamers. Anyone else has a profile on the website.
+    // Creator pages are for streamers. Anyone else has a profile.
     val openPerson = { person: SearchPerson ->
         scope.launch {
             val id = person.twitchId
@@ -339,7 +337,7 @@ private fun ResultList(
                 !error.isMissing
             }
             if (streams) onOpen(ClipCollection(ClipCollection.Kind.Creator, id.orEmpty(), person.displayName))
-            else uriHandler.openUri(profileUrl(person.username))
+            else onOpen(UserRoute(person.username))
         }
     }
     PagedList(

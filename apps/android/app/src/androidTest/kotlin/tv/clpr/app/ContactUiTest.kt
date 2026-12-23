@@ -15,7 +15,7 @@ class ContactUiTest : UiTest() {
     fun sendsAMessage() {
         val api = launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("POST contact", 201, "{}"),
             ),

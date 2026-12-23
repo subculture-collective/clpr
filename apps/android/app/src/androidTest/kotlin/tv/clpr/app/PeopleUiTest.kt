@@ -31,8 +31,8 @@ class PeopleUiTest : UiTest() {
         "message": "$message", "link": "$link", "is_read": false, "created_at": "2026-11-16T12:00:00Z",
         "source_display_name": "Friend"}"""
 
-    private fun feed() = listOf(
-        Stub(null, 200, fixture("clips-populated")),
+    private fun basics() = listOf(
+        Stub(null, 200, feed()),
         Stub("GET auth/me", 200, VIEWER_JSON),
     )
 
@@ -54,7 +54,7 @@ class PeopleUiTest : UiTest() {
             "\"title\":", "\"submitted_by\": {\"username\": \"friend\", \"display_name\": \"Friend\"}, \"title\":",
         )
         val api = launch(
-            feed() + listOf(
+            basics() + listOf(
                 Stub("GET clips/$CLIP", 200, detail),
                 Stub("GET clips/$CLIP/topics", 200, fixture("clip-topics")),
                 Stub("GET users/me/blocked", 200, """{"data": null, "pagination": {"total": 0}}"""),
@@ -110,7 +110,7 @@ class PeopleUiTest : UiTest() {
     @Test
     fun opensAndEditsYourOwnProfile() {
         val api = launch(
-            feed() + listOf(
+            basics() + listOf(
                 Stub("GET users/by-username/viewer", 200, profile(viewer.id, "viewer", "Fixture viewer", "Old words.")),
                 Stub("GET users/by-username/viewer", 200, profile(viewer.id, "viewer", "Fixture viewer", "New words.")),
                 Stub("GET users/${viewer.id}/reputation", 200, reputation),
@@ -167,7 +167,7 @@ class PeopleUiTest : UiTest() {
     @Test
     fun readsNotificationsAndChangesPreferences() {
         val api = launch(
-            feed() + listOf(
+            basics() + listOf(
                 Stub("GET notifications/count", 200, """{"unread_count": 2}"""),
                 Stub(
                     "GET notifications", 200,

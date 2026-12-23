@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.serialization.Serializable
@@ -77,7 +76,6 @@ suspend fun ApiClient.ranking(board: Board, page: Int): Page<Ranked, Int> {
 @Composable
 fun Leaderboards(api: ApiClient, modifier: Modifier, onOpen: (Any) -> Unit) {
     var board by rememberSaveable { mutableStateOf(Board.Karma) }
-    val uriHandler = LocalUriHandler.current
     Column(modifier) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
             Board.entries.forEach {
@@ -93,7 +91,7 @@ fun Leaderboards(api: ApiClient, modifier: Modifier, onOpen: (Any) -> Unit) {
                 LinkRow(entry.name, entry.detail, entry.rank) {
                     val id = entry.broadcasterId
                     if (id != null) onOpen(ClipCollection(ClipCollection.Kind.Creator, id, entry.name))
-                    else uriHandler.openUri(profileUrl(entry.username.orEmpty()))
+                    else onOpen(UserRoute(entry.username.orEmpty()))
                 }
             }
         }

@@ -43,7 +43,7 @@ class SubmitUiTest : UiTest() {
     fun submitsAClipAndListsIt() {
         val api = launch(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub("GET submissions/check/Fixture", 200, """{"exists": false, "can_be_claimed": false}"""),
                 Stub("GET submissions/metadata", 200, PREVIEW),
@@ -88,7 +88,7 @@ class SubmitUiTest : UiTest() {
     fun opensASharedLinkAndSaysWhyItWasRefused() {
         val api = StubApi(
             listOf(
-                Stub(null, 200, fixture("clips-populated")),
+                Stub(null, 200, feed()),
                 Stub("GET auth/me", 200, VIEWER_JSON),
                 Stub(
                     "POST submissions", 400,

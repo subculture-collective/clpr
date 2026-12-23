@@ -16,11 +16,11 @@ class PeopleTest {
     fun opensWhatANotificationIsAbout() {
         val clip = "00000000-0000-4000-8000-000000000001"
         val cases = mapOf(
-            "/clip/$clip" to InboxItem.Destination.Clip(clip),
-            "/clips/$clip#comment-2" to InboxItem.Destination.Clip(clip),
-            "/user/friend" to InboxItem.Destination.User("friend"),
-            "/profile" to InboxItem.Destination.User("viewer"),
-            "/submissions" to InboxItem.Destination.Web("https://clpr.tv/submissions"),
+            "/clip/$clip" to InboxItem.Destination.Screen(ClipRoute(clip)),
+            "/clips/$clip#comment-2" to InboxItem.Destination.Screen(ClipRoute(clip)),
+            "/user/friend" to InboxItem.Destination.Screen(UserRoute("friend")),
+            "/profile" to InboxItem.Destination.Screen(UserRoute("viewer")),
+            "/submissions" to InboxItem.Destination.Screen(SubmissionsRoute),
             "https://example.com/a" to InboxItem.Destination.Web("https://example.com/a"),
             "//example.com/a" to null,
             "javascript:alert(1)" to null,

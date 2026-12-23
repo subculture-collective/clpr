@@ -288,6 +288,7 @@ fun NavController.isShowing(route: Any): Boolean {
     val current = currentBackStackEntry ?: return false
     return when (route) {
         is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route
+        is UserRoute -> current.destination.hasRoute<UserRoute>() && current.toRoute<UserRoute>() == route
         is PlaylistRoute -> current.destination.hasRoute<PlaylistRoute>() && current.toRoute<PlaylistRoute>().id == route.id
         is ClipCollection -> current.destination.hasRoute<ClipCollection>() &&
             current.toRoute<ClipCollection>().let { it.kind == route.kind && it.id == route.id }

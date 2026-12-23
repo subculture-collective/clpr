@@ -37,6 +37,7 @@ struct NotificationsView: View {
             switch destination {
             case .clip(let id): ClipDetailView(id: id, clip: nil, api: session.api)
             case .user(let username): ProfileView(username: username)
+            case .submissions: SubmissionsView(api: session.api)
             // Pages of the website open in the browser.
             case .web: EmptyView()
             }

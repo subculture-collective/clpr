@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SearchView: View {
     let api: APIClient
-    @Environment(\.openURL) private var openURL
     @State private var path = NavigationPath()
     /// What is typed, and how the next search is narrowed.
     @State private var request = SearchRequest()
@@ -215,13 +214,13 @@ struct SearchView: View {
         }
     }
 
-    /// Creator pages are for streamers. Anyone else has a profile on the website.
+    /// Creator pages are for streamers. Anyone else has a profile.
     private func open(_ person: SearchPerson) {
         Task {
             if let id = person.twitchId, await streams(id) {
                 path.append(ClipCollection(title: person.displayName, source: .creator(id: id)))
             } else {
-                openURL(person.profileURL)
+                path.append(UserRoute(username: person.username))
             }
         }
     }
