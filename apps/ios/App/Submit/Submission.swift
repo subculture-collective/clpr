@@ -274,6 +274,12 @@ extension APIClient {
 }
 
 extension String {
+    /// The address in text that may say more than the address, or all of it if it has none.
+    var firstLink: String {
+        split(whereSeparator: \.isWhitespace).first { $0.contains("://") }.map(String.init)
+            ?? trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Nil instead of a string with nothing to read in it.
     var nonBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)

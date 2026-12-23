@@ -79,8 +79,8 @@ until it is sent or cleared.
 
 `SubmitScreen` sends a clip's address or a video from the photo picker, and
 `SubmissionsScreen` lists your submissions. A link shared from another app as text
-(`ACTION_SEND`) opens in the same form, where you check it before sending. The
-unfinished link draft stays on the device.
+(`ACTION_SEND`) opens in the same form, where you check it before sending; a page
+of clpr.tv opens as a link would. The unfinished link draft stays on the device.
 
 ## Settings
 

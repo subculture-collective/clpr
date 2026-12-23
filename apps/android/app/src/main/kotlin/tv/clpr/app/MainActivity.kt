@@ -237,20 +237,20 @@ private fun Tabs(
             session.clipToAdd = null
             screens.open(AddToPlaylistRoute(clip.id))
         }
+        fun open(route: Any) = when {
+            route is Tab -> nav.switchTo(route)
+            // Its first screen says why to sign in.
+            route is LibraryRoute && !session.isSignedIn -> nav.switchTo(Tab.Library)
+            !nav.isShowing(route) -> nav.navigate(route)
+            else -> Unit
+        }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
-            when {
-                route == null -> context.openInBrowser(link)
-                route is Tab -> nav.switchTo(route)
-                // Its first screen says why to sign in.
-                route is LibraryRoute && !session.isSignedIn -> nav.switchTo(Tab.Library)
-                !nav.isShowing(route) -> nav.navigate(route)
-            }
+            if (route == null) context.openInBrowser(link) else open(route)
             onLinkOpened()
         }
         LaunchedEffect(shared) {
-            if (shared == null) return@LaunchedEffect
-            nav.navigate(SubmitRoute(shared))
+            open(routeFor(SubmitModel.address(shared ?: return@LaunchedEffect)) ?: SubmitRoute(shared))
             onSharedOpened()
         }
         if (showsTabs) {

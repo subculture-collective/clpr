@@ -255,6 +255,13 @@ class AppTest : UiTest() {
     }
 
     @Test
+    fun opensAPageSharedAsText() {
+        val shared = "Look https://clpr.tv/playlists/00000000-0000-4000-8000-000000000002"
+        rule.setContent { ClprApp(remember { Session(StubApi(0 to "").client) }, shared = shared) }
+        waitFor(hasText("Playlist") and isHeading())
+    }
+
+    @Test
     fun opensWhatTheIconOffers() {
         val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
         val links = resources.getXml(R.xml.shortcuts).use { xml ->

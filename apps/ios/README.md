@@ -74,8 +74,13 @@ until it is sent or cleared.
 
 `App/Submit` sends a clip's address or a video from the photo picker, and lists
 your submissions. The unfinished link draft is kept in `UserDefaults`. Links are
-pasted with the system's paste button. There is no share extension yet: it needs
-an app group and signing.
+pasted with the system's paste button.
+
+`Share` puts clpr in other apps' share sheets. It opens the app with what was
+shared: a page of clpr.tv opens in the app, and any other link starts a
+submission to review. iOS has no documented way for a share extension to open its
+app, so this uses the application object in the responder chain. If that stops
+working, the extension copies the link and says where to paste it.
 
 ## Settings
 

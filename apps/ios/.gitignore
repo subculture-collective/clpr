@@ -2,4 +2,5 @@
 CLPR.xcodeproj/
 App/Info.plist
 Widget/Info.plist
+Share/Info.plist
 .build/
