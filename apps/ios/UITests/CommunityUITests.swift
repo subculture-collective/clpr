@@ -31,7 +31,7 @@ final class CommunityUITests: XCTestCase {
             Stub("GET playlists/\(playlist)", 200, shared),
             Stub("GET playlists/\(playlist)/collaborators", 200,
                  #"{"data": [{"user_id": "\#(clip)", "permission": "edit", "user": \#(person)}]}"#),
-            Stub("GET clips/\(clip)/comments", 200, #"{"comments": [], "has_more": false}"#),
+            Stub("GET clips/\(clip)/comments", 200, #"{"comments": [], "next_cursor": 0, "has_more": false}"#),
             Stub("GET users/me/blocked", 200, #"{"data": null, "pagination": {"total": 0}}"#),
         ], account: Accounts.viewer)
         tap(app.tabBars.buttons["Library"])
@@ -95,7 +95,7 @@ final class CommunityUITests: XCTestCase {
             {"comments": [{"id": "\(clip)", "clip_id": "\(clip)", "user_id": "\(clip)", "content": "Great timing.", \
             "vote_score": 1, "reply_count": 0, "is_edited": false, "is_removed": false, \
             "created_at": "2026-11-16T12:00:00Z", "author_username": "friend", "author_display_name": "Friend", \
-            "author_karma": 1234}], "has_more": false}
+            "author_karma": 1234}], "next_cursor": 1, "has_more": false}
             """),
             Stub("GET submissions", 200, """
             {"meta": {"page": 1, "total_pages": 1}, "data": [{"id": "00000000-0000-4000-8000-000000000022", \

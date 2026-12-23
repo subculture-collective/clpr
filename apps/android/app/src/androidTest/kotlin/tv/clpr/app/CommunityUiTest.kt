@@ -37,7 +37,7 @@ class CommunityUiTest : UiTest() {
                     "GET playlists/$PLAYLIST/collaborators", 200,
                     """{"data": [{"user_id": "$CLIP", "permission": "edit", "user": $friend}]}""",
                 ),
-                Stub("GET clips/$CLIP/comments", 200, """{"comments": [], "has_more": false}"""),
+                Stub("GET clips/$CLIP/comments", 200, """{"comments": [], "next_cursor": 0, "has_more": false}"""),
                 Stub("GET users/me/blocked", 200, """{"data": null, "pagination": {"total": 0}}"""),
             ),
             viewer,
@@ -114,7 +114,7 @@ class CommunityUiTest : UiTest() {
                     """{"comments": [{"id": "c1", "clip_id": "$CLIP", "user_id": "$CLIP", "content": "Great timing.",
                     "vote_score": 1, "reply_count": 0, "is_edited": false, "is_removed": false,
                     "created_at": "2026-11-16T12:00:00Z", "author_username": "friend",
-                    "author_display_name": "Friend", "author_karma": 1234}], "has_more": false}""",
+                    "author_display_name": "Friend", "author_karma": 1234}], "next_cursor": 1, "has_more": false}""",
                 ),
                 Stub(
                     "GET submissions", 200,
