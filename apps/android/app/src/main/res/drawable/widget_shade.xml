@@ -1,0 +1,4 @@
+<!-- Keeps the words readable on any picture. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:centerColor="#CC0E0C13" android:centerY="0.35" android:endColor="#F20E0C13" android:startColor="#000E0C13" />
+</shape>

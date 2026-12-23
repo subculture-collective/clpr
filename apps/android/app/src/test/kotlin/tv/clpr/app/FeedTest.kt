@@ -3,6 +3,11 @@ package tv.clpr.app
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -54,6 +59,18 @@ class FeedTest {
         )
         assertEquals(1, api.client.feed(FeedChoice(), "old").items.size)
         assertEquals("feeds/clips?sort=trending&limit=20&timeframe=day", api.sentLast())
+    }
+
+    @Test
+    fun picksTheTopClipOfTheDayForTheHomeScreen() = runBlocking {
+        val body = json.parseToJsonElement(feed()).jsonObject
+        val clip = body.getValue("clips").jsonArray.single().jsonObject
+        val mature = JsonObject(clip + ("is_nsfw" to JsonPrimitive(true)) + ("title" to JsonPrimitive("Mature")))
+        fun answer(vararg clips: JsonObject) = 200 to "${JsonObject(body + ("clips" to JsonArray(clips.toList())))}"
+        val api = StubApi(answer(mature, clip), answer(mature))
+        assertEquals("Native contract fixture", api.client.topClipToday()?.title)
+        assertEquals("feeds/clips?sort=top&limit=20&timeframe=day", api.sentLast())
+        assertNull(api.client.topClipToday())
     }
 
     @Test

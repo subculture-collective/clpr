@@ -8,6 +8,7 @@ people can:
 - browse countdowns, playlists, collections, creators, categories, topics, tags and
   leaderboards
 - read the comments on a clip and the profiles of the people who wrote them
+- put the day's top clip on the home screen, as a widget that updates every hour
 
 With an account, they can also:
 

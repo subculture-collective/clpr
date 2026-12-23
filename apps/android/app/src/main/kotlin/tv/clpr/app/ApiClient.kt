@@ -236,10 +236,13 @@ class ApiClient(
     }
 
     companion object {
-        fun live(context: Context) = ApiClient(
+        fun live(context: Context) = public(Credentials(KeystoreStore(context)))
+
+        /** Signed out unless [credentials] say otherwise. */
+        fun public(credentials: Credentials = Credentials(MemoryStore())) = ApiClient(
             OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build(),
             BuildConfig.API_BASE_URL.toHttpUrl(),
-            Credentials(KeystoreStore(context)),
+            credentials,
         )
     }
 }
