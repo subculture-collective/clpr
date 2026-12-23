@@ -61,6 +61,23 @@ class LibraryTest {
         assertEquals("""POST playlists {"title":"Mine","description":"Good ones","visibility":"private"}""", api.sent.single())
     }
 
+    /** The API keeps what a change leaves out, so everything is sent. */
+    @Test
+    fun sendsEveryRuleOfASmartPlaylist() = runBlocking {
+        val found = """{"id": "some-id", "name": "Weekly best", "sort": "top", "timeframe": "week", "clip_limit": 10,
+            "visibility": "private", "is_active": true, "schedule": "weekly", "retention_days": 30, "tags_logic": "and"}"""
+        val api = StubApi(200 to """{"data": [$found]}""", 200 to "{}", 200 to """{"data": null}""")
+        val smart = api.client.smartPlaylist("some-id")
+        api.client.updateSmartPlaylist("some-id", smart.rules)
+        assertEquals(
+            """PUT playlist-scripts/some-id {"name":"Weekly best","description":"","sort":"top","timeframe":"week",""" +
+                """"clip_limit":10,"visibility":"private","is_active":true,"schedule":"weekly","retention_days":30,""" +
+                """"title_template":""}""",
+            api.sent.last(),
+        )
+        assertTrue(api.client.smartPlaylists().isEmpty())
+    }
+
     @Test
     fun readsHistory() = runBlocking {
         val entry = """{"id": "a", "progress_percent": 16.6, "completed": false, "watched_at": "2026-11-16T12:00:00Z", "clip": $clip}"""

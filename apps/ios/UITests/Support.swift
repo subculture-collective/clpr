@@ -85,6 +85,6 @@ extension XCUIApplication {
 enum Accounts {
     static let viewer = """
     {"id": "00000000-0000-4000-8000-000000000009", "username": "viewer", "display_name": "Fixture viewer", \
-    "karma_points": 12, "role": "user", "account_type": "member"}
+    "karma_points": 12, "role": "user", "account_type": "member", "email": "viewer@example.com"}
     """
 }

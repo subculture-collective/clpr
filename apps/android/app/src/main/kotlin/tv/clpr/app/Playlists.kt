@@ -6,33 +6,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -148,57 +139,35 @@ fun PlaylistForm(
     onDismiss: () -> Unit,
     onSave: suspend (PlaylistDraft) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     var title by rememberSaveable { mutableStateOf(initial.title) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var cover by rememberSaveable { mutableStateOf(initial.coverUrl) }
     var visibility by rememberSaveable { mutableStateOf(initial.visibility) }
-    var isSaving by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
 
-    fun save() {
-        isSaving = true
-        problem = null
-        scope.launch {
-            try {
-                onSave(PlaylistDraft(title.trim(), description.trim(), cover.trim(), visibility))
-                onDismiss()
-            } catch (error: ApiError) {
-                problem = if (error is ApiError.Server && error.status == 400 && cover.isNotBlank()) {
-                    "Check the link to the cover picture. It should start with https://."
-                } else {
-                    "Couldn't save the playlist. ${error.advice}"
-                }
+    FormDialog(
+        heading, action, "Couldn't save the playlist.", isComplete = title.isNotBlank(), onDismiss,
+        onSave = { onSave(PlaylistDraft(title.trim(), description.trim(), cover.trim(), visibility)) },
+        explain = {
+            if (it is ApiError.Server && it.status == 400 && cover.isNotBlank()) {
+                "Check the link to the cover picture. It should start with https://."
+            } else {
+                null
             }
-            isSaving = false
-        }
-    }
-
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Screen(heading, onDismiss) { modifier ->
-            Column(
-                modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-                Arrangement.spacedBy(12.dp),
-            ) {
-                FormField("Title", title, { title = it }, limit = 100)
-                FormField("Description (optional)", description, { description = it }, limit = 500, isLong = true)
-                FormField(
-                    "Link to a cover picture (optional)", cover, { cover = it }, limit = 255,
-                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                if (choosesVisibility) VisibilityChoice(visibility) { visibility = it }
-                problem?.let { Text(it, color = Theme.warning, style = Theme.body) }
-                PrimaryButton(action, enabled = title.isNotBlank(), isWorking = isSaving, onClick = ::save)
-            }
-        }
+        },
+    ) {
+        FormField("Title", title, { title = it }, limit = 100)
+        FormField("Description (optional)", description, { description = it }, limit = 500, isLong = true)
+        FormField(
+            "Link to a cover picture (optional)", cover, { cover = it }, limit = 255,
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        if (choosesVisibility) VisibilityChoice(visibility) { visibility = it }
     }
 }
 
 @Composable
-private fun VisibilityChoice(chosen: PlaylistVisibility, onChoose: (PlaylistVisibility) -> Unit) {
-    Text(
-        "Who can see it", Modifier.padding(top = 12.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title,
-    )
+fun VisibilityChoice(chosen: PlaylistVisibility, onChoose: (PlaylistVisibility) -> Unit) {
+    FormHeading("Who can see it")
     Column(Modifier.selectableGroup()) {
         PlaylistVisibility.entries.forEach {
             Row(

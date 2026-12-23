@@ -129,12 +129,16 @@ struct PlaylistForm: View {
     /// People who were added to a playlist can't change who sees it.
     var choosesVisibility = true
     let save: @MainActor (PlaylistDraft) async throws -> Void
-    @State private var isSaving = false
-    @State private var problem: String?
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Form {
+        FormSheet(
+            heading: heading, action: action, failure: "Couldn't save the playlist.", isComplete: draft.isComplete,
+            save: { try await save(draft) },
+            explain: { [draft] in
+                guard case .server(status: 400, _, _) = $0, !draft.coverUrl.isEmpty else { return nil }
+                return "Check the link to the cover picture. It should start with https://."
+            }
+        ) {
             Section {
                 FormField("Title", text: $draft.title, limit: 100)
                 FormField("Description (optional)", text: $draft.description, limit: 500, isLong: true)
@@ -142,56 +146,17 @@ struct PlaylistForm: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-            } footer: {
-                if let problem { Text(problem).font(Theme.body).foregroundStyle(Theme.warning) }
             }
-            .listRowBackground(Theme.surface)
             if choosesVisibility {
                 Section {
                     Picker("Who can see it", selection: $draft.visibility) {
                         ForEach(PlaylistVisibility.allCases, id: \.self) { Text($0.title) }
                     }
                 } footer: {
-                    Text(draft.visibility.explanation).font(Theme.body).foregroundStyle(Theme.textSecondary)
-                }
-                .listRowBackground(Theme.surface)
-            }
-        }
-        .themedForm()
-        .navigationTitle(heading)
-        .navigationBarTitleDisplayMode(.inline)
-        .interactiveDismissDisabled(isSaving)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                if isSaving {
-                    ProgressView().accessibilityLabel("Saving")
-                } else {
-                    Button(action) { submit() }.disabled(!draft.isComplete)
+                    FormNote(draft.visibility.explanation)
                 }
             }
         }
-    }
-
-    private func submit() {
-        isSaving = true
-        problem = nil
-        Task {
-            do {
-                try await save(draft)
-                dismiss()
-            } catch {
-                problem = Self.problem(error as? APIError ?? .invalidResponse, draft)
-            }
-            isSaving = false
-        }
-    }
-
-    private static func problem(_ error: APIError, _ draft: PlaylistDraft) -> String {
-        if case .server(status: 400, _, _) = error, !draft.coverUrl.isEmpty {
-            return "Check the link to the cover picture. It should start with https://."
-        }
-        return "Couldn't save the playlist. \(error.advice)"
     }
 }
 

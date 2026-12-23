@@ -138,7 +138,7 @@ final class FeedUITests: XCTestCase {
         let app = try launch([(200, fixture("clips-populated"))])
         browse("Help and privacy", in: app, tab: "You")
         XCTAssertTrue(app.staticTexts["What this app sends"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Open the contact form"].exists || app.links["Open the contact form"].exists)
+        XCTAssertTrue(app.buttons["Community rules"].exists || app.links["Community rules"].exists)
         XCTAssertTrue(app.buttons["Read the privacy policy"].exists || app.links["Read the privacy policy"].exists)
         capture("help")
         try audit(app)

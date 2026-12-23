@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import kotlinx.serialization.json.jsonObject
@@ -156,6 +157,61 @@ class LibraryUiTest : UiTest() {
     }
 
     @Test
+    fun makesASmartPlaylist() {
+        val rules = """"id": "smart", "name": "Weekly best", "sort": "top", "timeframe": "week", "clip_limit": 20,
+            "visibility": "private", "is_active": true, "schedule": "weekly", "retention_days": 30"""
+        val made = """, "last_run_at": "2026-11-16T12:00:00Z", "last_generated_playlist_id": "$PLAYLIST""""
+        val api = launch(
+            basics() + listOf(
+                Stub("GET playlist-scripts", 200, """{"data": null}"""),
+                Stub("GET playlist-scripts", 200, """{"data": [{$rules}]}"""),
+                Stub("GET playlist-scripts", 200, """{"data": [{$rules}]}"""),
+                Stub("GET playlist-scripts", 200, """{"data": [{$rules$made}]}"""),
+                Stub("POST playlist-scripts", 201, """{"data": {$rules}}"""),
+                Stub("POST playlist-scripts/smart/generate", 409, """{"error": "none", "code": "NO_MATCHING_CLIPS"}"""),
+                Stub("POST playlist-scripts/smart/generate", 201, """{"data": {"id": "$PLAYLIST", "title": "Weekly best"}}"""),
+                Stub("GET playlists/$PLAYLIST", 200, fixture("playlist-populated")),
+                Stub("DELETE playlist-scripts/smart", 200, "{}"),
+            ),
+            viewer,
+        )
+        openTab("Library")
+        tap(rowNamed("Smart playlists"))
+        waitFor(hasText("No smart playlists yet"))
+        shot("no smart playlists")
+        checkAccessibility()
+        tap(hasContentDescription("New smart playlist"))
+        waitFor(hasSetTextAction() and hasText("Name"))
+        rule.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Weekly best")
+        shot("new smart playlist")
+        checkAccessibility()
+        rule.onNode(hasText("How many")).performScrollTo().performClick()
+        waitFor(hasText("50"))
+        shot("choosing how many")
+        tap(hasText("50"))
+        rule.onNode(hasText("Create")).performScrollTo()
+        shot("new smart playlist, end")
+        checkAccessibility()
+        tap(hasText("Create"))
+
+        waitFor(hasText("Make a playlist now"))
+        assertTrue(api.sent.any { it.startsWith("POST playlist-scripts {\"name\":\"Weekly best\"") && "\"clip_limit\":50" in it })
+        checkAccessibility()
+        tap(hasText("Make a playlist now"))
+        waitFor(hasText("No clips fit these rules right now."))
+        tap(hasText("Make a playlist now"))
+        waitFor(row)
+        back()
+        waitFor(hasText("Open the latest playlist"))
+        shot("smart playlist")
+        tap(hasContentDescription("More"))
+        tap(hasText("Delete smart playlist"))
+        tap(hasText("Delete smart playlist") and hasAnyAncestor(isDialog()))
+        waitFor(hasText("Smart playlist deleted."))
+        assertTrue("DELETE playlist-scripts/smart" in api.sent)
+    }
+
+    @Test
     fun asksToSignInFirst() {
         launch(basics())
         openTab("Library")
@@ -228,6 +284,33 @@ class LibraryUiTest : UiTest() {
         waitFor(hasContentDescription("Save clip"))
         tap(up)
         waitFor(up and isNotSelected())
+    }
+
+    /** Makes a smart playlist and a playlist from it, then deletes both. */
+    @Test
+    fun makesASmartPlaylistLive() {
+        launchLive()
+        openTab("Library")
+        tap(rowNamed("Smart playlists"))
+        tap(hasContentDescription("New smart playlist"))
+        waitFor(hasSetTextAction() and hasText("Name"))
+        rule.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Rules of a test")
+        rule.onNode(hasText("From")).performScrollTo()
+        tap(hasText("From"))
+        tap(hasText("The last year"))
+        rule.onNode(hasText("Create")).performScrollTo()
+        tap(hasText("Create"))
+        tap(hasText("Make a playlist now"))
+        waitFor(hasText("Play all"))
+        shot("live playlist from rules")
+        tap(hasContentDescription("More"))
+        tap(hasText("Delete playlist"))
+        tap(hasText("Delete playlist") and hasAnyAncestor(isDialog()))
+        waitFor(hasText("Playlist deleted."))
+        tap(hasContentDescription("More"))
+        tap(hasText("Delete smart playlist"))
+        tap(hasText("Delete smart playlist") and hasAnyAncestor(isDialog()))
+        waitFor(hasText("Smart playlist deleted."))
     }
 
     private fun basics() = listOf(

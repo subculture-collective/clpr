@@ -27,6 +27,7 @@ import kotlinx.serialization.Serializable
 enum class LibraryPart(val title: String, val detail: String) {
     Saved("Saved clips", "Every clip you save."),
     Playlists("Playlists", "Yours, and the ones you save."),
+    SmartPlaylists("Smart playlists", "New ones made for you, by your rules."),
     Queue("Queue", "What to watch next."),
     History("Watch history", "What you've played."),
 }
@@ -39,11 +40,13 @@ fun NavGraphBuilder.libraryScreens(nav: Navigator) {
         when (entry.toRoute<LibraryRoute>().part) {
             LibraryPart.Saved -> SavedClipsScreen(nav)
             LibraryPart.Playlists -> PlaylistsScreen(nav)
+            LibraryPart.SmartPlaylists -> SmartPlaylistsScreen(nav)
             LibraryPart.Queue -> QueueScreen(nav)
             LibraryPart.History -> HistoryScreen(nav)
         }
     }
     composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), nav) }
+    composable<SmartPlaylistRoute> { SmartPlaylistScreen(it.toRoute<SmartPlaylistRoute>().id, nav) }
     composable<PeopleRoute> { PeopleScreen(it.toRoute<PeopleRoute>().playlistId, nav::back) }
     composable<AddToPlaylistRoute> { AddToPlaylistScreen(it.toRoute<AddToPlaylistRoute>().clipId, nav) }
     composable<PlaybackRoute> { entry -> PlaybackScreen(entry.toRoute(), nav::lineup, nav) }

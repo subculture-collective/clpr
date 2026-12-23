@@ -17,7 +17,7 @@ struct YouView: View {
                         .buttonStyle(.plain)
                         separator
                     }
-                    NavigationLink { HelpView() } label: {
+                    NavigationLink { HelpView(api: session.api) } label: {
                         LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")
                     }
                     .buttonStyle(.plain)

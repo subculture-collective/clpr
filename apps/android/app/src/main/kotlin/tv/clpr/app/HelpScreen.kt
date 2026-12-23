@@ -8,6 +8,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
@@ -16,8 +20,11 @@ import androidx.compose.ui.unit.dp
 
 /** Pages of clpr.tv that the app opens in the browser. */
 object Website {
-    const val CONTACT = "https://clpr.tv/contact"
+    const val ABOUT = "https://clpr.tv/about"
+    const val COPYRIGHT = "https://clpr.tv/legal/dmca"
+    const val GUIDES = "https://clpr.tv/docs"
     const val PRIVACY = "https://clpr.tv/privacy"
+    const val RULES = "https://clpr.tv/community-rules"
     const val TERMS = "https://clpr.tv/terms"
 
     fun clip(id: String) = "https://clpr.tv/clip/$id"
@@ -27,16 +34,25 @@ object Website {
 
 @Composable
 fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifier ->
+    var isWriting by rememberSaveable { mutableStateOf(false) }
+    if (isWriting) ContactForm { isWriting = false }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Contact us")
         Paragraph(
-            "Send a question or a problem from our website. To report a clip, open it and tap Report this clip. " +
+            "Send us a question, an idea or a problem. To report a clip, open it and tap Report this clip. " +
                 "To report or block someone, use the menu on their comment.",
         )
-        WebButton("Open the contact form", Website.CONTACT)
+        SecondaryButton("Write to us") { isWriting = true }
+        Heading("About clpr", Modifier.padding(top = 12.dp))
+        Paragraph("These open in your browser.")
+        WebButton("What clpr is", Website.ABOUT)
+        WebButton("Guides", Website.GUIDES)
+        WebButton("Community rules", Website.RULES)
+        WebButton("Terms of service", Website.TERMS)
+        WebButton("Copyright claims", Website.COPYRIGHT)
         // Keep this in step with the website's privacy page and the iOS app.
         Heading("What this app sends", Modifier.padding(top = 12.dp))
         Paragraph("There are no analytics or ads in this app, and you can watch without an account.")
@@ -49,6 +65,7 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
                 "your account, like votes, comments, reports, blocked users, playlists, saved clips and the clips you " +
                 "watch. The app keeps your sign-in encrypted on this device, outside backups.",
         )
+        Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
         Paragraph(
             "Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and " +
                 "collect data under Twitch's privacy policy.",

@@ -52,6 +52,36 @@ extension StubbedTests { @Suite @MainActor struct LibraryTests {
             == ["title": "Mine", "description": "Good ones", "visibility": "private"])
     }
 
+    /// The API keeps what a change leaves out, so everything is sent.
+    @Test func sendsEveryRuleOfASmartPlaylist() async throws {
+        let found = #"{"id": "\#(clip.path)", "name": "Weekly best", "sort": "top", "timeframe": "week", "clip_limit": 10, "visibility": "private", "is_active": true, "schedule": "weekly", "retention_days": 30, "tags_logic": "and"}"#
+        let api = client([
+            .init(status: 200, body: #"{"data": [\#(found)]}"#), .init(status: 200, body: "{}"),
+            .init(status: 200, body: #"{"data": null}"#),
+        ])
+        let smart = try await api.smartPlaylist(clip)
+        #expect(smart.summary == "Top · the last week · 10 clips")
+        try await api.updateSmartPlaylist(clip, smart.rules)
+        let sent = try #require(StubURLProtocol.requests.last)
+        #expect(sent.route == "PUT playlist-scripts/\(clip.path)")
+        let body = try #require(JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? NSDictionary)
+        #expect(body == [
+            "name": "Weekly best", "description": "", "sort": "top", "timeframe": "week", "clip_limit": 10,
+            "visibility": "private", "is_active": true, "schedule": "weekly", "retention_days": 30, "title_template": "",
+        ] as NSDictionary)
+        #expect(try await api.smartPlaylists().isEmpty)
+    }
+
+    @Test func checksAMessageBeforeSendingIt() {
+        var message = ContactForm.Message(email: "someone@example.com", subject: "Hi", message: "  Too short ")
+        #expect(!message.isComplete)
+        message.subject = "Hello"
+        #expect(!message.isComplete)
+        message.message = "  Long enough.  "
+        #expect(message.isComplete)
+        #expect(message.trimmed.message == "Long enough.")
+    }
+
     @Test func readsHistory() async throws {
         let entry = #"{"id": "\#(clip.path)", "progress_percent": 16.6, "completed": false, "watched_at": "2026-11-16T12:00:00Z", "clip": \#(try clipJSON())}"#
         let found = try await client([.init(status: 200, body: #"{"history": [\#(entry)], "total": 1}"#)]).history(.unfinished)

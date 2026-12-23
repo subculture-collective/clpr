@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The parts of the library that screens load again after a change.
-enum LibraryPart { case saved, playlists, queue, history }
+enum LibraryPart { case saved, playlists, smart, queue, history }
 
 struct LibraryView: View {
     let api: APIClient
@@ -21,6 +21,7 @@ struct LibraryView: View {
                 switch part {
                 case .saved: SavedClipsView(api: api)
                 case .playlists: PlaylistsView(api: api)
+                case .smart: SmartPlaylistsView(api: api)
                 case .queue: QueueView(api: api)
                 case .history: HistoryView(api: api)
                 }
@@ -33,6 +34,7 @@ struct LibraryView: View {
             VStack(spacing: 0) {
                 part(.saved, "Saved clips", "Every clip you save.")
                 part(.playlists, "Playlists", "Yours, and the ones you save.")
+                part(.smart, "Smart playlists", "New ones made for you, by your rules.")
                 part(.queue, "Queue", "What to watch next.")
                 part(.history, "Watch history", "What you've played.")
             }

@@ -4,9 +4,9 @@ SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
 API, searches clips by text or by what was said in them, lets you browse by
 countdown, playlist, creator, category and topic, and plays clips in Twitch's
 own player. Each clip has its comments. None of that needs an account. With an
-account, people can also vote, save clips, build playlists, keep a queue and see
-what they watched. They can write and vote on comments, report clips, comments
-and the people who wrote them, and block people.
+account, people can also vote, save clips, build playlists or have them made by
+rules, keep a queue and see what they watched. They can write and vote on
+comments, report clips, comments and the people who wrote them, and block people.
 [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
@@ -62,16 +62,16 @@ history records how long the player was open.
 
 ## Library
 
-Saved clips, playlists, the queue and the watch history live on the server.
-Screens show a change at once and take it back if the request fails. After a
-change, call `session.changed` with the part of the library it affects, and the
-screens that show it load again.
+Saved clips, playlists, smart playlists, the queue and the watch history live on
+the server. Screens show a change at once and take it back if the request fails.
+After a change, call `session.changed` with the part of the library it affects,
+and the screens that show it load again.
 
 ## Help, reports and privacy
 
-Contact and privacy open pages on clpr.tv; reports and blocks are made in the
-app. If the app starts sending something new, update `HelpView`,
-`PrivacyInfo.xcprivacy` and the website's privacy page together.
+Rules, guides and the privacy policy open on clpr.tv; messages to us, reports and
+blocks are sent from the app. If the app starts sending something new, update
+`HelpView`, `PrivacyInfo.xcprivacy` and the website's privacy page together.
 
 ## Signing
 

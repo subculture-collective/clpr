@@ -110,6 +110,72 @@ final class LibraryUITests: XCTestCase {
         capture("editing a playlist")
     }
 
+    func testMakesASmartPlaylist() throws {
+        let rules = #""id": "\#(clip)", "name": "Weekly best", "sort": "top", "timeframe": "week", "clip_limit": 20, "visibility": "private", "is_active": true, "schedule": "weekly", "retention_days": 30"#
+        let made = #", "last_run_at": "2026-11-16T12:00:00Z", "last_generated_playlist_id": "\#(playlist)""#
+        let app = try launch(basics() + [
+            Stub("GET playlist-scripts", 200, #"{"data": null}"#),
+            Stub("GET playlist-scripts", 200, #"{"data": [{\#(rules)}]}"#),
+            Stub("GET playlist-scripts", 200, #"{"data": [{\#(rules)}]}"#),
+            Stub("GET playlist-scripts", 200, #"{"data": [{\#(rules)\#(made)}]}"#),
+            Stub("POST playlist-scripts", 201, #"{"data": {\#(rules)}}"#),
+            Stub("POST playlist-scripts/\(clip)/generate", 409, #"{"error": "none", "code": "NO_MATCHING_CLIPS"}"#),
+            Stub("POST playlist-scripts/\(clip)/generate", 201, #"{"data": {"id": "\#(playlist)", "title": "Weekly best"}}"#),
+            Stub("GET playlists/\(playlist)", 200, fixture("playlist-populated")),
+            Stub("DELETE playlist-scripts/\(clip)", 200, "{}"),
+        ], account: Accounts.viewer)
+        tap(app.tabBars.buttons["Library"])
+        tap(app.item("Smart playlists"))
+        XCTAssertTrue(app.staticTexts["No smart playlists yet"].waitForExistence(timeout: 10))
+        capture("no smart playlists")
+        try audit(app)
+        app.buttons["New smart playlist"].tap()
+        let name = app.textFields["Name"]
+        tap(name)
+        name.typeText("Weekly best")
+        capture("new smart playlist")
+        try audit(app)
+        app.buttons["Create"].tap()
+
+        tap(app.buttons["Make a playlist now"])
+        XCTAssertTrue(app.staticTexts["No clips fit these rules right now."].waitForExistence(timeout: 10))
+        tap(app.buttons["Make a playlist now"])
+        XCTAssertTrue(app.buttons["Play all"].waitForExistence(timeout: 10))
+        back(app)
+        XCTAssertTrue(app.buttons["Open the latest playlist"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No clips fit these rules right now."].waitForNonExistence(timeout: 10))
+        capture("smart playlist")
+        try audit(app)
+        app.buttons["More"].tap()
+        tap(app.buttons["Delete smart playlist"])
+        tap(app.buttons.matching(NSPredicate(format: "label == 'Delete smart playlist'")).firstMatch)
+        XCTAssertTrue(app.staticTexts["Smart playlist deleted."].waitForExistence(timeout: 10))
+    }
+
+    func testWritesToUs() throws {
+        let app = try launch(basics() + [Stub("POST contact", 400, "{}"), Stub("POST contact", 201, "{}")], account: Accounts.viewer)
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Help and privacy"))
+        tap(app.buttons["Write to us"])
+        let subject = app.textFields["Subject"]
+        tap(subject)
+        XCTAssertEqual(app.textFields["Your email address"].value as? String, "viewer@example.com")
+        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        subject.typeText("A test")
+        // A field with room for more lines is a text view.
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Message'")).firstMatch
+        tap(message)
+        message.typeText("The app is good, thank you.")
+        capture("contact form")
+        try audit(app)
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Check your email address."].waitForExistence(timeout: 10))
+        capture("contact form, refused")
+        app.buttons["OK"].tap()
+        tap(app.buttons["Send"])
+        XCTAssertTrue(app.staticTexts["Message sent. We'll answer by email."].waitForExistence(timeout: 10))
+    }
+
     func testAsksToSignInFirst() throws {
         let app = try launch(basics())
         tap(app.tabBars.buttons["Library"])
@@ -200,5 +266,30 @@ extension LiveUITests {
         XCTAssertTrue(up.isSelected, "The vote should come back with the clip")
         up.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Vote up' AND selected == false")).firstMatch.waitForExistence(timeout: 10))
+    }
+    /// Makes a smart playlist and a playlist from it, then deletes both.
+    func testMakesASmartPlaylist() throws {
+        let app = signIn()
+        XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
+        app.tabBars.buttons["Library"].tap()
+        tap(app.item("Smart playlists"))
+        tap(app.buttons["New smart playlist"])
+        let name = app.textFields["Name"]
+        tap(name)
+        name.typeText("Rules of a test")
+        tap(app.item("From"))
+        tap(app.buttons["The last year"])
+        app.buttons["Create"].tap()
+        tap(app.buttons["Make a playlist now"])
+        XCTAssertTrue(app.buttons["Play all"].waitForExistence(timeout: 20))
+        capture("live playlist from rules")
+        tap(app.buttons["More"])
+        tap(app.buttons["Delete playlist"])
+        tap(app.buttons.matching(NSPredicate(format: "label == 'Delete playlist'")).firstMatch)
+        XCTAssertTrue(app.staticTexts["Playlist deleted."].waitForExistence(timeout: 10))
+        tap(app.buttons["More"])
+        tap(app.buttons["Delete smart playlist"])
+        tap(app.buttons.matching(NSPredicate(format: "label == 'Delete smart playlist'")).firstMatch)
+        XCTAssertTrue(app.staticTexts["Smart playlist deleted."].waitForExistence(timeout: 10))
     }
 }
