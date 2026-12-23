@@ -69,6 +69,9 @@ final class SubmitUITests: XCTestCase {
         var link = app.textFields["Clip link"]
         tap(link)
         link.typeText("https://youtu.be/fixture")
+        // Leaving the app gives the system time to write the draft.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 20) || app.state == .runningBackgroundSuspended)
         app.terminate()
 
         app = try launch(stubs, account: Accounts.viewer)

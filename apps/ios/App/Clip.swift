@@ -3,7 +3,8 @@ import Foundation
 struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let id: UUID
     let twitchClipId: String
-    let twitchClipUrl: URL
+    /// The clip's page where it came from, which is a file's address for an uploaded clip.
+    let twitchClipUrl: URL?
     let title: String
     let creatorName: String
     let broadcasterName: String
@@ -25,10 +26,49 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     var isFavorited: Bool?
     /// Who added it to clpr, on a clip's own page only.
     var submittedBy: Submitter?
+    /// "twitch", "external" for a clip from another site, or "upload".
+    var sourceType: String?
+    /// The other site, like "youtube".
+    var sourcePlatform: String?
+    /// Where clpr serves an uploaded clip from. It can lack the scheme and host.
+    var videoUrl: URL?
+    /// An uploaded clip has this in place of `duration`.
+    var durationSeconds: Double?
 
     struct Submitter: Decodable, Sendable, Hashable {
         let username: String
         let displayName: String
+    }
+}
+
+extension Clip {
+    /// How long it is, wherever it came from.
+    var length: Double? { duration ?? durationSeconds }
+
+    enum Player: Hashable {
+        /// Twitch's own, by the clip's name there.
+        case twitch(String)
+        /// A file that clpr serves.
+        case video(URL)
+        /// It only plays on the site it came from.
+        case elsewhere
+    }
+
+    var player: Player {
+        if let videoUrl { return .video(videoUrl) }
+        return ["external", "upload"].contains(sourceType) ? .elsewhere : .twitch(twitchClipId)
+    }
+
+    /// The site it came from, or nil for a clip that was uploaded to clpr.
+    var origin: String? {
+        switch (sourceType, sourcePlatform) {
+        case ("upload", _): nil
+        case ("external", "youtube"), ("external", "youtube_shorts"): "YouTube"
+        case ("external", "tiktok"): "TikTok"
+        case ("external", "kick"): "Kick"
+        case ("external", _): "its own site"
+        default: "Twitch"
+        }
     }
 }
 
@@ -43,6 +83,14 @@ struct ClipResponse: Decodable {
 
 struct ClipDetail: Decodable {
     let data: Clip
+}
+
+extension KeyedDecodingContainer {
+    /// The API sends an empty text for some addresses it doesn't have, which `URL` refuses.
+    /// Decoding that isn't written out by hand finds this before the standard library's own.
+    func decodeIfPresent(_ type: URL.Type, forKey key: Key) throws -> URL? {
+        try decodeIfPresent(String.self, forKey: key).flatMap { URL(string: $0) }
+    }
 }
 
 extension JSONDecoder {

@@ -76,14 +76,20 @@ unfinished link draft stays on the device.
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps
 Play. Twitch requires at least 400 by 300 dp and nothing drawn over its player,
-so phones narrower than 400 dp play in landscape only. Every clip also has a
-Watch on Twitch button.
+so phones narrower than 400 dp play in landscape only. Every clip from another
+site has a button that opens it there, and that button is the only way to watch
+a clip from a site other than Twitch.
+
+`UploadedPlayer` plays videos that people uploaded to CLPR, with ExoPlayer. It
+works in portrait, shows captions, continues where you stopped, and records the
+place every 30 seconds and when you pause.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
 
 Twitch's player doesn't say when a clip ends. A queue or playlist therefore
 starts the next clip once the length of the current one has passed, and the watch
-history records how long the player was open.
+history records how long the player was open. An uploaded clip does say when it
+ends.
 
 ## Library
 
@@ -104,9 +110,10 @@ API refuses for that reason. Removing a clip or a comment can't be undone.
 
 ## Links
 
-Links to clips and playlists on clpr.tv, `/clip/<UUID>` and `/playlists/<UUID>`,
-open in the app, and so does the address that sign-in returns to. `Links.kt`,
-`TwitchSignIn` and the intent filter in the manifest hold the same list; every other page stays in the browser. Android trusts the app with these
+clpr.tv links to a clip, playlist, profile, creator, topic, tag, featured list or
+countdown open in the app, and so does the address that sign-in returns to.
+`Links.kt`, `TwitchSignIn` and the intent filter in the manifest hold the same
+list; every other page stays in the browser. Android trusts the app with these
 links because
 [`assetlinks.json`](../../frontend/public/.well-known/assetlinks.json) on clpr.tv
 names its release certificate. A debug build has another certificate, so allow it

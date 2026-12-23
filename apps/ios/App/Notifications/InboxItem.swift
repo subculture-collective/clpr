@@ -14,17 +14,10 @@ struct InboxItem: Decodable, Identifiable, Sendable {
 
     /// Where tapping it leads. `ownUsername` is who it was sent to.
     func destination(ownUsername: String) -> InboxDestination? {
-        guard let link, !link.hasPrefix("//") else { return nil }
-        if link.hasPrefix("https://") { return URL(string: link).map(InboxDestination.web) }
-        guard link.hasPrefix("/") else { return nil }
-        let parts = link.split { "/?#".contains($0) }.map(String.init)
-        if parts.count >= 2, ["clip", "clips"].contains(parts[0]), let id = UUID(uuidString: parts[1]) {
-            return .clip(id)
-        }
-        if parts.count >= 2, parts[0] == "user" { return .user(parts[1]) }
-        if parts == ["profile"] { return .user(ownUsername) }
-        if parts == ["submissions"] { return .submissions }
-        return URL(string: String(link.dropFirst()), relativeTo: Website.home).map { .web($0.absoluteURL) }
+        guard let link, link.hasPrefix("https://") || link.hasPrefix("/") && !link.hasPrefix("//"),
+              let url = URL(string: link, relativeTo: Website.home)?.absoluteURL else { return nil }
+        if link == "/profile" { return .screen(.user(ownUsername)) }
+        return AppLink(url).map(InboxDestination.screen) ?? .web(url)
     }
 
     var symbol: String {
@@ -46,7 +39,7 @@ struct InboxItem: Decodable, Identifiable, Sendable {
 }
 
 enum InboxDestination: Hashable {
-    case clip(UUID), user(String), submissions, web(URL)
+    case screen(AppLink), web(URL)
 }
 
 enum InboxFilter: String, CaseIterable, Identifiable {

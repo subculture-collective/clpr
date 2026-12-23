@@ -19,7 +19,7 @@ extension StubbedTests { @Suite struct APIClientTests {
     @Test func decodesTheSharedDetailFixture() async throws {
         let clip = try await client(200, fixture("clip-detail")).clip(id: UUID())
         #expect(clip.twitchClipId == "CLPRNativeFixture")
-        #expect(clip.twitchClipUrl.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
+        #expect(clip.twitchClipUrl?.absoluteString == "https://clips.twitch.tv/CLPRNativeFixture")
         #expect(clip.creatorName == "Fixture creator")
     }
 
@@ -90,9 +90,9 @@ extension StubbedTests { @Suite struct APIClientTests {
         #expect(edition.title == "Top 10: Overall")
         #expect(edition.day.contains("16"))
         #expect(edition.clips.first?.position == 2)
-        #expect(try await client(200, fixture("countdown-detail")).countdown(edition) == edition)
+        #expect(try await client(200, fixture("countdown-detail")).countdown(day: edition.editionDate, series: edition.seriesSlug) == edition)
         let missing = await #expect(throws: APIError.self) {
-            try await client(404, fixture("countdown-unavailable")).countdown(edition)
+            try await client(404, fixture("countdown-unavailable")).countdown(day: edition.editionDate, series: edition.seriesSlug)
         }
         #expect(missing?.isMissing == true)
     }

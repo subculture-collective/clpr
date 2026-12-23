@@ -71,9 +71,9 @@ fun CollectionsList(api: ApiClient, modifier: Modifier, onOpen: (CollectionRoute
 }
 
 @Composable
-fun CollectionScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) =
-    Screen(name, onBack) { modifier ->
-        val model = viewModel { LoadedModel { api.discoveryList(id) } }
+fun CollectionScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) {
+    val model = viewModel { LoadedModel { api.discoveryList(id) } }
+    Screen(model.value?.name ?: name, onBack) { modifier ->
         val clips = viewModel { PagedListModel(Clip::id) { offset: Int? -> api.listClips(id, offset ?: 0) } }
         Loaded(model, "collections", modifier) { list ->
             ClipList(
@@ -102,3 +102,4 @@ fun CollectionScreen(id: String, name: String, api: ApiClient, onBack: () -> Uni
             )
         }
     }
+}

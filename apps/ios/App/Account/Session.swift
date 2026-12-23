@@ -30,6 +30,8 @@ final class Session {
     var notice: Notice?
     /// The clip that someone is choosing a playlist for.
     var clipToAdd: Clip?
+    /// A page of clpr.tv that someone tapped a link to.
+    var link: AppLink?
     /// Counts the changes to each part of the library, so its screens know when to load again.
     private(set) var changes: [LibraryPart: Int] = [:]
     /// Counts the decisions made on the moderation screens, so their lists load again.

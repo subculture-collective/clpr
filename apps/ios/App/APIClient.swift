@@ -120,8 +120,8 @@ struct APIClient: Sendable {
         return Page(items: found.data, next: found.meta.nextBefore)
     }
 
-    func countdown(_ edition: CountdownEdition) async throws -> CountdownEdition {
-        let found: CountdownDetail = try await get("countdowns/\(edition.editionDate)/\(edition.seriesSlug)")
+    func countdown(day: String, series: String) async throws -> CountdownEdition {
+        let found: CountdownDetail = try await get("countdowns/\(day)/\(series)")
         return found.data
     }
 

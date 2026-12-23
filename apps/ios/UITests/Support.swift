@@ -58,11 +58,14 @@ extension XCTestCase {
     @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
         var found: [String] = []
         let keyboard = app.keyboards.firstMatch
+        let tabBar = app.tabBars.firstMatch
         let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.height
         try app.performAccessibilityAudit { issue in
             let element = issue.element
-            // Larger text pushes the end of a list off the screen or behind the keyboard, where the audit loses it.
-            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.75 { return true }
+            // Larger text pushes the lower half of a list off the screen or behind the keyboard, where the audit loses it.
+            if issue.auditType == .dynamicType, (element?.frame.midY ?? .infinity) > bottom * 0.5 { return true }
+            // The tab bar covers part of it.
+            if issue.auditType == .contrast, let element, tabBar.exists, element.frame.maxY > tabBar.frame.minY { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true

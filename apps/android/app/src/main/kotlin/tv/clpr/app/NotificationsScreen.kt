@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -142,18 +144,22 @@ fun NotificationsScreen(nav: Navigator, onPreferences: () -> Unit) {
 @Composable
 private fun NotificationRow(item: InboxItem, onOpen: () -> Unit, onRead: () -> Unit, onDelete: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(if (item.isRead) Theme.background else Theme.surface)) {
-        Column(
+        Row(
             Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen).padding(16.dp),
-            Arrangement.spacedBy(4.dp),
+            Arrangement.spacedBy(12.dp),
         ) {
-            Text(item.title, color = Theme.textPrimary, style = Theme.title)
-            if (item.message.isNotEmpty()) Text(item.message, color = Theme.textSecondary, style = Theme.body)
-            // Being unread is said, not only coloured.
-            Text(
-                listOfNotNull("New".takeUnless { item.isRead }, item.sourceDisplayName, item.createdAt.ago)
-                    .joinToString(" · "),
-                color = if (item.isRead) Theme.textTertiary else Theme.link, style = Theme.data,
-            )
+            val accent = if (item.isRead) Theme.textTertiary else Theme.link
+            Icon(painterResource(item.icon), contentDescription = null, tint = accent)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.title, color = Theme.textPrimary, style = Theme.title)
+                if (item.message.isNotEmpty()) Text(item.message, color = Theme.textSecondary, style = Theme.body)
+                // Being unread is said, not only coloured.
+                Text(
+                    listOfNotNull("New".takeUnless { item.isRead }, item.sourceDisplayName, item.createdAt.ago)
+                        .joinToString(" · "),
+                    color = accent, style = Theme.data,
+                )
+            }
         }
         Box(Modifier.padding(top = 8.dp, end = 4.dp)) {
             OverflowMenu("More for ${item.title}: ${item.message.take(40)}", Theme.textTertiary) { close ->

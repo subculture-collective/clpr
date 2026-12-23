@@ -178,7 +178,7 @@ struct CountdownView: View {
             ),
             section: { _ in heading },
             fetch: { (_: Int?) in
-                Page(items: try await api.countdown(edition).clips.sorted { $0.position > $1.position }, next: nil)
+                Page(items: try await api.countdown(day: edition.editionDate, series: edition.seriesSlug).clips.sorted { $0.position > $1.position }, next: nil)
             }
         ) { _, clip in
             NavigationLink(value: clip) {

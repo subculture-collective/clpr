@@ -19,7 +19,7 @@ struct ClipThumbnail: View {
             }
             .clipped()
             .overlay(alignment: .bottomTrailing) {
-                if let duration = clip.duration {
+                if let duration = clip.length {
                     Text(Duration.seconds(duration), format: .time(pattern: .minuteSecond))
                         .font(Theme.data)
                         .foregroundStyle(Theme.textPrimary)
