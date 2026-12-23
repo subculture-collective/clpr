@@ -5,7 +5,7 @@ tags: ["api", "reference", "openapi"]
 area: "openapi"
 status: "stable"
 version: "1.0.0"
-generated: 2026-12-23T15:23:40.459Z
+generated: 2026-12-23T15:57:40.501Z
 ---
 
 # Clipper API
@@ -16952,7 +16952,7 @@ func main() {
 
 `GET /api/v1/users/{id}/clips`
 
-Returns clips submitted by user (optional auth for hidden clips)
+Returns clips submitted by the user. Hidden clips are listed for that user, moderators and administrators only.
 
 **Tags:** Users
 

@@ -189,6 +189,10 @@ type Clip struct {
 	LastMirrorSyncAt *time.Time `json:"last_mirror_sync_at,omitempty" db:"last_mirror_sync_at"`
 	// Watch progress (populated from watch history, not in database)
 	WatchProgress *WatchProgressInfo `json:"watch_progress,omitempty" db:"-"`
+	// The viewer's own vote and save, on lists of plain clips. Left out for a
+	// signed-out viewer.
+	UserVote    *int16 `json:"user_vote,omitempty" db:"-"`
+	IsFavorited *bool  `json:"is_favorited,omitempty" db:"-"`
 	// Transcript is the clip's stored transcript, read only to index it for
 	// search (#87); it is never sent to clients.
 	Transcript *string `json:"-" db:"-"`
@@ -802,6 +806,11 @@ type UserBadge struct {
 	BadgeID   string     `json:"badge_id" db:"badge_id"`
 	AwardedAt time.Time  `json:"awarded_at" db:"awarded_at"`
 	AwardedBy *uuid.UUID `json:"awarded_by,omitempty" db:"awarded_by"`
+	// From the badge's definition.
+	Name        string `json:"name" db:"-"`
+	Description string `json:"description" db:"-"`
+	Icon        string `json:"icon" db:"-"`
+	Category    string `json:"category" db:"-"`
 }
 
 // KarmaHistory represents a karma change event

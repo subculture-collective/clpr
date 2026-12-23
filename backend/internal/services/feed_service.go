@@ -348,6 +348,24 @@ func (s *FeedService) GetFilteredClipsWithUserData(ctx context.Context, filters 
 	return WithReactions(ctx, s.clipRepo, clips, userID), total, nil
 }
 
+// AddReactions fills in the viewer's own vote, save and watch progress on a page of plain clips.
+func AddReactions(ctx context.Context, clipRepo *repository.ClipRepository, clips []models.Clip, viewer *uuid.UUID) {
+	if viewer == nil {
+		return
+	}
+	reactions, err := clipRepo.ListReactions(ctx, clips, viewer)
+	if err != nil {
+		// Reactions are optional. Leave them out rather than send wrong ones.
+		return
+	}
+	for i := range clips {
+		reaction := reactions[clips[i].ID]
+		clips[i].UserVote = reaction.UserVote
+		clips[i].IsFavorited = &reaction.IsFavorited
+		clips[i].WatchProgress = watchProgress(reaction.Progress, reaction.Finished, clips[i].Duration)
+	}
+}
+
 // WithReactions adds the vote counts and the viewer's own vote, save and watch progress to a page of clips.
 func WithReactions(ctx context.Context, clipRepo *repository.ClipRepository, clips []models.Clip, viewer *uuid.UUID) []ClipWithUserContext {
 	// Reactions are optional. Keep the page available if enrichment fails.

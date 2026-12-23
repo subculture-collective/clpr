@@ -142,28 +142,8 @@ func (h *ReputationHandler) GetUserBadges(c *gin.Context) {
 		return
 	}
 
-	// Enrich badges with definitions
-	enrichedBadges := make([]gin.H, 0, len(badges))
-	for _, badge := range badges {
-		def, err := services.GetBadgeDefinition(badge.BadgeID)
-		if err != nil {
-			// Skip invalid badges
-			continue
-		}
-		enrichedBadges = append(enrichedBadges, gin.H{
-			"id":          badge.ID,
-			"badge_id":    badge.BadgeID,
-			"awarded_at":  badge.AwardedAt,
-			"awarded_by":  badge.AwardedBy,
-			"name":        def.Name,
-			"description": def.Description,
-			"icon":        def.Icon,
-			"category":    def.Category,
-		})
-	}
-
 	c.JSON(http.StatusOK, gin.H{
-		"badges": enrichedBadges,
+		"badges": badges,
 	})
 }
 

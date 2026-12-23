@@ -26,6 +26,9 @@ type Handler struct {
 	hybridSearchService HybridSearchProvider
 	useOpenSearch       bool
 	useHybridSearch     bool
+
+	// AddReactions fills in the viewer's own vote and save on the found clips. Optional.
+	AddReactions func(ctx context.Context, clips []models.Clip, viewer *uuid.UUID)
 }
 
 // OpenSearchProvider defines the subset of methods needed from the OpenSearch service.
@@ -217,6 +220,12 @@ func (h *Handler) Search(c *gin.Context) {
 	// compatibility guard for injected or rolling-deployment search providers.
 	results.SyncTwitchCategoryAliases()
 	hidePrivateUserFields(results)
+	if h.AddReactions != nil {
+		viewer, _ := c.Get("user")
+		if user, ok := viewer.(*models.User); ok {
+			h.AddReactions(c.Request.Context(), results.Results.Clips, &user.ID)
+		}
+	}
 
 	// Track search analytics (optional, get user ID if authenticated)
 	totalResults := results.Counts.Clips + results.Counts.Creators + results.Counts.Games + results.Counts.Tags

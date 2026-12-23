@@ -1202,7 +1202,8 @@ func (r *UserRepository) AdminSearchUsers(ctx context.Context, searchQuery strin
 	baseQuery := `
 		SELECT
 			id, twitch_id, username, COALESCE(display_name, username), email, avatar_url, bio,
-			karma_points, role, account_type, is_banned, account_status, created_at, updated_at, last_login_at
+			karma_points, role, account_type, is_banned, account_status, created_at, updated_at, last_login_at,
+			comment_suspended_until, COALESCE(comments_require_review, false)
 		FROM users
 		WHERE 1=1
 	`
@@ -1263,6 +1264,7 @@ func (r *UserRepository) AdminSearchUsers(ctx context.Context, searchQuery strin
 			&user.ID, &user.TwitchID, &user.Username, &user.DisplayName, &user.Email,
 			&user.AvatarURL, &user.Bio, &user.KarmaPoints, &user.Role, &user.AccountType,
 			&user.IsBanned, &user.AccountStatus, &user.CreatedAt, &user.UpdatedAt, &user.LastLoginAt,
+			&user.CommentSuspendedUntil, &user.CommentsRequireReview,
 		)
 		if err != nil {
 			return nil, 0, err

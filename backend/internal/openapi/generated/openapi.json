@@ -5686,7 +5686,7 @@
           "Users"
         ],
         "summary": "Get user clips",
-        "description": "Returns clips submitted by user (optional auth for hidden clips)",
+        "description": "Returns clips submitted by the user. Hidden clips are listed for that user, moderators and administrators only.",
         "operationId": "getUserClips",
         "security": [],
         "parameters": [
@@ -24692,6 +24692,18 @@
           "imported_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "user_vote": {
+            "type": "integer",
+            "enum": [
+              1,
+              -1
+            ],
+            "description": "The signed-in viewer's own vote. Left out when there is none."
+          },
+          "is_favorited": {
+            "type": "boolean",
+            "description": "Whether the signed-in viewer saved this clip. Lists that don't know it leave it out."
           }
         }
       },

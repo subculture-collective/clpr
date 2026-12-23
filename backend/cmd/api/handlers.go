@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"git.subcult.tv/subculture-collective/clpr/internal/docscontent"
 	"git.subcult.tv/subculture-collective/clpr/internal/handlers"
+	"git.subcult.tv/subculture-collective/clpr/internal/models"
 	"git.subcult.tv/subculture-collective/clpr/internal/search"
 	"git.subcult.tv/subculture-collective/clpr/internal/services"
 	"git.subcult.tv/subculture-collective/clpr/internal/storage"
+	"github.com/google/uuid"
 )
 
 // Handlers holds all HTTP handler instances.
@@ -102,6 +105,9 @@ func initHandlers(svcs *Services, repos *Repositories, infra *Infrastructure) *H
 		log.Println("Using OpenSearch handler (BM25 only)")
 	} else {
 		log.Println("Using PostgreSQL FTS handler (fallback)")
+	}
+	searchHandler.AddReactions = func(ctx context.Context, clips []models.Clip, viewer *uuid.UUID) {
+		services.AddReactions(ctx, repos.Clip, clips, viewer)
 	}
 	reportHandler := handlers.NewReportHandler(repos.Report, repos.Clip, repos.Comment, repos.User, svcs.Auth)
 	reputationHandler := handlers.NewReputationHandler(svcs.Reputation, svcs.Auth)
