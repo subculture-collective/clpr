@@ -148,9 +148,11 @@ func (r *AuditLogRepository) List(ctx context.Context, filters AuditLogFilters, 
 			mal.id, mal.action, mal.entity_type, mal.entity_id, mal.moderator_id,
 			mal.reason, mal.metadata, mal.ip_address, mal.user_agent, mal.channel_id, mal.created_at,
 			u.id, u.twitch_id, u.username, u.display_name, u.email, u.avatar_url,
-			u.bio, u.karma_points, u.role, u.is_banned, u.created_at, u.updated_at, u.last_login_at
+			u.bio, u.karma_points, u.role, u.is_banned, u.created_at, u.updated_at, u.last_login_at,
+			target.username
 		FROM moderation_audit_logs mal
 		JOIN users u ON mal.moderator_id = u.id
+		LEFT JOIN users target ON mal.entity_type = 'user' AND target.id = mal.entity_id
 		%s
 		ORDER BY mal.created_at DESC
 		LIMIT %s OFFSET %s`, whereClause, utils.SQLPlaceholder(placeholderIndex), utils.SQLPlaceholder(placeholderIndex+1))
@@ -194,6 +196,7 @@ func (r *AuditLogRepository) List(ctx context.Context, filters AuditLogFilters, 
 			&user.CreatedAt,
 			&user.UpdatedAt,
 			&user.LastLoginAt,
+			&log.TargetUsername,
 		)
 		if err != nil {
 			return nil, 0, err
@@ -357,9 +360,11 @@ func (r *AuditLogRepository) GetByID(ctx context.Context, id uuid.UUID) (*models
 			mal.id, mal.action, mal.entity_type, mal.entity_id, mal.moderator_id,
 			mal.reason, mal.metadata, mal.ip_address, mal.user_agent, mal.channel_id, mal.created_at,
 			u.id, u.twitch_id, u.username, u.display_name, u.email, u.avatar_url,
-			u.bio, u.karma_points, u.role, u.is_banned, u.created_at, u.updated_at, u.last_login_at
+			u.bio, u.karma_points, u.role, u.is_banned, u.created_at, u.updated_at, u.last_login_at,
+			target.username
 		FROM moderation_audit_logs mal
 		JOIN users u ON mal.moderator_id = u.id
+		LEFT JOIN users target ON mal.entity_type = 'user' AND target.id = mal.entity_id
 		WHERE mal.id = $1`
 
 	var log models.ModerationAuditLogWithUser
@@ -391,6 +396,7 @@ func (r *AuditLogRepository) GetByID(ctx context.Context, id uuid.UUID) (*models
 		&user.CreatedAt,
 		&user.UpdatedAt,
 		&user.LastLoginAt,
+		&log.TargetUsername,
 	)
 	if err != nil {
 		return nil, err

@@ -384,6 +384,21 @@ type Report struct {
 	ReviewedBy     *uuid.UUID `json:"reviewed_by,omitempty" db:"reviewed_by"`
 	ReviewedAt     *time.Time `json:"reviewed_at,omitempty" db:"reviewed_at"`
 	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
+
+	// Read with the report for staff; empty on a report that was just made.
+	ReporterUsername *string        `json:"reporter_username,omitempty"`
+	Subject          *ReportSubject `json:"subject,omitempty"`
+}
+
+// ReportSubject is what was reported, as it is now. A report whose clip,
+// comment or person no longer exists has none.
+type ReportSubject struct {
+	UserID    *uuid.UUID `json:"user_id,omitempty"` // who wrote the comment, or the person reported
+	Username  *string    `json:"username,omitempty"`
+	ClipID    *uuid.UUID `json:"clip_id,omitempty"` // the clip reported, or the one commented on
+	ClipTitle *string    `json:"clip_title,omitempty"`
+	Comment   *string    `json:"comment,omitempty"`
+	IsRemoved bool       `json:"is_removed"`
 }
 
 // ClipWithHotScore represents a clip with calculated hot score
@@ -766,7 +781,8 @@ type ModerationAuditLog struct {
 // ModerationAuditLogWithUser includes moderator information
 type ModerationAuditLogWithUser struct {
 	ModerationAuditLog
-	Moderator *User `json:"moderator,omitempty"`
+	Moderator      *User   `json:"moderator,omitempty"`
+	TargetUsername *string `json:"target_username,omitempty"` // when the entry is about a person
 }
 
 // RejectionReason constants for common rejection reasons

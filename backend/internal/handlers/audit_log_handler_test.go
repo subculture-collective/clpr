@@ -272,6 +272,13 @@ func TestGetModerationAuditLog(t *testing.T) {
 	}
 }
 
+func TestAuditLogNamesItsTarget(t *testing.T) {
+	name := "target"
+	entry := &models.ModerationAuditLogWithUser{TargetUsername: &name}
+	assert.Equal(t, "target", transformAuditLog(entry).Target["username"])
+	assert.Equal(t, "", transformAuditLog(&models.ModerationAuditLogWithUser{}).Target["username"])
+}
+
 func TestListModerationAuditLogsPagination(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

@@ -78,7 +78,7 @@ func (r *DiscoveryListRepository) ListDiscoveryLists(ctx context.Context, featur
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(
@@ -570,7 +570,7 @@ func (r *DiscoveryListRepository) GetUserFollowedLists(ctx context.Context, user
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(
@@ -958,7 +958,7 @@ func (r *DiscoveryListRepository) ListAllDiscoveryLists(ctx context.Context, lim
 	}
 	defer rows.Close()
 
-	var lists []models.DiscoveryListWithStats
+	lists := []models.DiscoveryListWithStats{}
 	for rows.Next() {
 		var list models.DiscoveryListWithStats
 		err := rows.Scan(

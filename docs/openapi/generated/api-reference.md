@@ -5,7 +5,7 @@ tags: ["api", "reference", "openapi"]
 area: "openapi"
 status: "stable"
 version: "1.0.0"
-generated: 2026-12-23T15:57:40.501Z
+generated: 2026-12-23T17:19:41.280Z
 ---
 
 # Clipper API

@@ -93,8 +93,8 @@ func (r *VoteRepository) GetUserVotedClips(ctx context.Context, userID uuid.UUID
 	// Get total count
 	countQuery := `
 		SELECT COUNT(*)
-		FROM votes
-		WHERE user_id = $1 AND vote_type = $2
+		FROM votes v JOIN clips c ON c.id = v.clip_id
+		WHERE v.user_id = $1 AND v.vote_type = $2 AND c.is_removed = false
 	`
 	var total int
 	if err := r.pool.QueryRow(ctx, countQuery, userID, voteType).Scan(&total); err != nil {
@@ -103,10 +103,10 @@ func (r *VoteRepository) GetUserVotedClips(ctx context.Context, userID uuid.UUID
 
 	// Get clip IDs
 	query := `
-		SELECT clip_id
-		FROM votes
-		WHERE user_id = $1 AND vote_type = $2
-		ORDER BY created_at DESC
+		SELECT v.clip_id
+		FROM votes v JOIN clips c ON c.id = v.clip_id
+		WHERE v.user_id = $1 AND v.vote_type = $2 AND c.is_removed = false
+		ORDER BY v.created_at DESC
 		LIMIT $3 OFFSET $4
 	`
 

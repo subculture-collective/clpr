@@ -25219,6 +25219,44 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reporter_username": {
+            "type": "string",
+            "description": "Only in the staff views."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ReportSubject"
+          }
+        }
+      },
+      "ReportSubject": {
+        "type": "object",
+        "description": "What was reported, as it is now. Only in the staff views, and missing once the clip, comment or person no longer exists.",
+        "required": [
+          "is_removed"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who wrote the comment, or the person reported."
+          },
+          "username": {
+            "type": "string"
+          },
+          "clip_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The clip reported, or the one commented on."
+          },
+          "clip_title": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "is_removed": {
+            "type": "boolean"
           }
         }
       },

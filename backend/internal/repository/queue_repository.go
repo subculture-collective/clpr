@@ -25,10 +25,11 @@ func normalizeQueuePositions(ctx context.Context, tx pgx.Tx, userID uuid.UUID) e
 	}
 	_, err := tx.Exec(ctx, `
 		WITH ordered AS (
-			SELECT id, ROW_NUMBER() OVER (
-				ORDER BY (played_at IS NOT NULL), ABS(position), added_at, id
+			SELECT q.id, ROW_NUMBER() OVER (
+				ORDER BY (q.played_at IS NOT NULL), c.is_removed, ABS(q.position), q.added_at, q.id
 			) AS new_position
-			FROM queue_items WHERE user_id = $1
+			FROM queue_items q JOIN clips c ON c.id = q.clip_id
+			WHERE q.user_id = $1
 		)
 		UPDATE queue_items qi SET position = ordered.new_position, updated_at = NOW()
 		FROM ordered WHERE qi.id = ordered.id
@@ -51,7 +52,8 @@ func NewQueueRepository(pool *pgxpool.Pool) *QueueRepository {
 	}
 }
 
-// GetUserQueue retrieves a user's queue with optional limit
+// GetUserQueue retrieves a user's queue with optional limit. Clips a moderator
+// removed are left out; they open nothing.
 func (r *QueueRepository) GetUserQueue(ctx context.Context, userID uuid.UUID, limit int) ([]models.QueueItemWithClip, error) {
 	query := `
 		SELECT
@@ -61,8 +63,8 @@ func (r *QueueRepository) GetUserQueue(ctx context.Context, userID uuid.UUID, li
 			c.vote_score, c.comment_count, c.favorite_count, c.is_nsfw, c.created_at,
 			c.stream_source, c.status, c.video_url, c.processed_at, c.quality, c.start_time, c.end_time
 		FROM queue_items qi
-		LEFT JOIN clips c ON qi.clip_id = c.id
-		WHERE qi.user_id = $1 AND qi.played_at IS NULL
+		JOIN clips c ON qi.clip_id = c.id
+		WHERE qi.user_id = $1 AND qi.played_at IS NULL AND c.is_removed = false
 		ORDER BY qi.position ASC
 		LIMIT $2
 	`
@@ -73,7 +75,7 @@ func (r *QueueRepository) GetUserQueue(ctx context.Context, userID uuid.UUID, li
 	}
 	defer rows.Close()
 
-	var items []models.QueueItemWithClip
+	items := []models.QueueItemWithClip{}
 	for rows.Next() {
 		var item models.QueueItemWithClip
 		var clip models.Clip
@@ -102,7 +104,10 @@ func (r *QueueRepository) GetUserQueue(ctx context.Context, userID uuid.UUID, li
 
 // GetQueueCount gets the total count of unplayed items in a user's queue
 func (r *QueueRepository) GetQueueCount(ctx context.Context, userID uuid.UUID) (int, error) {
-	query := `SELECT COUNT(*) FROM queue_items WHERE user_id = $1 AND played_at IS NULL`
+	query := `
+		SELECT COUNT(*) FROM queue_items qi JOIN clips c ON c.id = qi.clip_id
+		WHERE qi.user_id = $1 AND qi.played_at IS NULL AND c.is_removed = false
+	`
 
 	var count int
 	err := r.pool.QueryRow(ctx, query, userID).Scan(&count)

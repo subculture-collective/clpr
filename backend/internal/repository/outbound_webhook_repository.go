@@ -26,9 +26,10 @@ func (r *OutboundWebhookRepository) CreateSubscription(ctx context.Context, subs
 	query := `
 		INSERT INTO webhook_subscriptions (id, user_id, url, secret, events, is_active, description, target_type)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING created_at, updated_at
 	`
 
-	_, err := r.db.Exec(ctx, query,
+	return r.db.QueryRow(ctx, query,
 		subscription.ID,
 		subscription.UserID,
 		subscription.URL,
@@ -37,9 +38,7 @@ func (r *OutboundWebhookRepository) CreateSubscription(ctx context.Context, subs
 		subscription.IsActive,
 		subscription.Description,
 		subscription.TargetType,
-	)
-
-	return err
+	).Scan(&subscription.CreatedAt, &subscription.UpdatedAt)
 }
 
 // GetSubscriptionByID retrieves a webhook subscription by ID

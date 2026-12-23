@@ -35,8 +35,7 @@ type AuditLogResponse struct {
 }
 
 // transformAuditLog converts a ModerationAuditLogWithUser to the API response format
-// Note: Target username is not populated as it would require additional database joins.
-// The entity_id is provided for clients to fetch user details if needed.
+// The target has a username when the entry is about a person.
 func transformAuditLog(log *models.ModerationAuditLogWithUser) AuditLogResponse {
 	var reason string
 	if log.Reason != nil {
@@ -51,11 +50,12 @@ func transformAuditLog(log *models.ModerationAuditLogWithUser) AuditLogResponse 
 		actor["username"] = log.Moderator.Username
 	}
 
-	// Note: Target username is not included as it would require additional joins.
-	// Clients can fetch user details using the entity_id if entity_type is "user"
 	target := map[string]interface{}{
 		"id":       log.EntityID.String(),
 		"username": "",
+	}
+	if log.TargetUsername != nil {
+		target["username"] = *log.TargetUsername
 	}
 
 	metadata := log.Metadata
