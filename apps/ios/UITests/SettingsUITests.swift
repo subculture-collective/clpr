@@ -12,15 +12,16 @@ final class SettingsUITests: XCTestCase {
     }
 
     func testChangesSettingsAndSignsOutEverywhere() throws {
+        let account = Accounts.viewer.replacingOccurrences(of: #""role""#, with: #""twitch_id": "42", "role""#)
         let app = try launch([
             Stub(fixture("clips-populated")),
-            Stub("GET auth/me", 200, Accounts.viewer),
+            Stub("GET auth/me", 200, account),
             Stub("GET users/me/settings", 200, settings),
             Stub("GET users/me/countdowns", 200, #"{"data": {"excluded": false, "featured": true}}"#),
             Stub("GET users/me/countdowns/placements", 200, #"{"data": []}"#),
             Stub("PUT users/me/settings", 200, "{}"),
             Stub("POST auth/logout-all", 200, "{}"),
-        ], account: Accounts.viewer)
+        ], account: account)
         tap(app.tabBars.buttons["You"])
         tap(app.item("Settings"))
         tap(app.buttons["Only you"])

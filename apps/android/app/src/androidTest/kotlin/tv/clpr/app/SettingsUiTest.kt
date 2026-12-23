@@ -52,13 +52,14 @@ class SettingsUiTest : UiTest() {
     @Test
     fun changesSettingsAndSignsOutEverywhere() {
         val api = launch(
-            account + listOf(
+            account.filterNot { it.route == "GET auth/me" } + listOf(
+                Stub("GET auth/me", 200, VIEWER_JSON.replace("{\"id\"", "{\"twitch_id\": \"42\", \"id\"")),
                 Stub("GET users/me/countdowns", 200, """{"data": {"excluded": false, "featured": true}}"""),
                 Stub("GET users/me/countdowns/placements", 200, """{"data": []}"""),
                 Stub("PUT users/me/settings", 200, "{}"),
                 Stub("POST auth/logout-all", 200, "{}"),
             ),
-            viewer,
+            viewer.copy(twitchId = "42"),
         )
         openSettings()
         press("Only you")
