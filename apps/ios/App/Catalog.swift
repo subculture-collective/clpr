@@ -105,6 +105,7 @@ struct Playlist: Decodable, Identifiable, Sendable {
     let id: UUID
     let title: String
     let description: String?
+    let visibility: PlaylistVisibility
     let clipCount: Int
     let previewClips: [Preview]?
 

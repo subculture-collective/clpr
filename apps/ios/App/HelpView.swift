@@ -7,6 +7,10 @@ enum Website {
     static let privacy = home.appending(path: "privacy")
     static let terms = home.appending(path: "terms")
 
+    static func clip(_ id: UUID) -> URL { home.appending(path: "clip/\(id.path)") }
+
+    static func playlist(_ id: UUID) -> URL { home.appending(path: "playlists/\(id.path)") }
+
     static func comment(_ id: UUID, onClip clip: UUID) -> URL {
         URL(string: "clip/\(clip.path)#comment-\(id.path)", relativeTo: home)!.absoluteURL
     }
@@ -23,7 +27,7 @@ struct HelpView: View {
                 heading("What this app sends")
                 text("There are no analytics or ads in this app, and you can watch without an account.")
                 text("clpr.tv receives your IP address and device type with each request. It stores the words you search for, linked to your account while you're signed in.")
-                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like votes, comments, reports, blocked users and saved clips. The app keeps your sign-in on this device, outside backups.")
+                text("If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with your account, like votes, comments, reports, blocked users, playlists, saved clips and the clips you watch. The app keeps your sign-in on this device, outside backups.")
                 text("Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and collect data under Twitch's privacy policy.")
                 link("Read the privacy policy", to: Website.privacy)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,

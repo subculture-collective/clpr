@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -19,8 +20,6 @@ class PagedListModel<Item, Cursor : Any>(
 ) : ViewModel() {
     /** Null until the first page arrives. */
     var items by mutableStateOf<List<Item>?>(null)
-        private set
-    var title by mutableStateOf<String?>(null)
         private set
     /** Why there is nothing to show. */
     var error by mutableStateOf<ApiError?>(null)
@@ -47,7 +46,6 @@ class PagedListModel<Item, Cursor : Any>(
         error = null
         request(null, onError = { if (items == null) error = it else refreshError = it }) { page ->
             items = page.items
-            title = page.title
             next = page.next
             refreshError = null
             pagingError = null
@@ -90,6 +88,23 @@ class PagedListModel<Item, Cursor : Any>(
             isRefreshing = false
         }
     }
+}
+
+/** A list with an order or a filter. Another [choice] starts it over. */
+class ChoiceListModel<Choice, Item, Cursor : Any>(
+    initial: Choice, id: (Item) -> String, fetch: suspend (Choice, Cursor?) -> Page<Item, Cursor>,
+) : ViewModel() {
+    var choice by mutableStateOf(initial)
+        private set
+    val list = PagedListModel(id) { cursor: Cursor? -> fetch(choice, cursor) }
+
+    fun choose(next: Choice) {
+        if (next == choice) return
+        choice = next
+        list.restart()
+    }
+
+    override fun onCleared() = list.viewModelScope.cancel()
 }
 
 /** The page was removed or never existed, so trying again won't help. */

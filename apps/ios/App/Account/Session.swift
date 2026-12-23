@@ -26,6 +26,10 @@ final class Session {
     private(set) var generation = 0
     var prompt: Prompt?
     var notice: Notice?
+    /// The clip that someone is choosing a playlist for.
+    var clipToAdd: Clip?
+    /// Counts the changes to each part of the library, so its screens know when to load again.
+    private(set) var changes: [LibraryPart: Int] = [:]
 
     init(api: APIClient) {
         self.api = api
@@ -86,6 +90,8 @@ final class Session {
         if let token { try? await api.signOut(refreshToken: token) }
     }
 
+    func changed(_ part: LibraryPart) { changes[part, default: 0] += 1 }
+
     func show(_ text: String, isProblem: Bool = false) {
         notice = Notice(text: text, isProblem: isProblem)
     }
@@ -101,6 +107,7 @@ final class Session {
     private func forget() {
         account = nil
         prompt = nil
+        clipToAdd = nil
         generation += 1
     }
 }

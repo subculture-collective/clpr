@@ -1,6 +1,7 @@
 package tv.clpr.app
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
@@ -83,6 +84,8 @@ abstract class UiTest {
     protected fun shot(name: String) {
         rule.waitForIdle()
         val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        // The display shows a frame a little after Compose is done with it.
+        SystemClock.sleep(400)
         val picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         File(folder).mkdirs()
         File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -34,7 +34,7 @@ fun SectionScreen(
     section: BrowseSection,
     api: ApiClient,
     onBack: () -> Unit,
-    onOpen: (ClipCollection) -> Unit,
+    onOpen: (Any) -> Unit,
     onOpenCountdown: (CountdownEdition) -> Unit,
 ) = Screen(section.title, onBack) { modifier ->
     when (section) {
@@ -59,7 +59,7 @@ fun SectionScreen(
                 playlist.title,
                 listOfNotNull(count(playlist.clipCount, "clip"), playlist.description).joinToString(" · "),
                 image = RowImage(playlist.image),
-            ) { onOpen(playlist.collection) }
+            ) { onOpen(playlist.route) }
         }
         BrowseSection.Creators -> PagedList(
             viewModel { PagedListModel({ "${it.heading}/${it.creator.broadcasterId}" }) { _: Int? -> Page(api.creators(), null) } },
@@ -107,5 +107,5 @@ fun CountdownScreen(title: String, day: String, series: String, api: ApiClient, 
         }
     }
 
-private fun count(number: Int, noun: String) =
+fun count(number: Int, noun: String) =
     "${NumberFormat.getInstance().format(number)} $noun${if (number == 1) "" else "s"}"

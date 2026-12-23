@@ -11,18 +11,22 @@ struct ListCopy {
 /// different `fetch`; SwiftUI then cancels the old list's requests.
 struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row: View>: View {
     private let copy: ListCopy
+    private let version: Int
     private let section: (Item) -> String?
     private let row: (Int, Item) -> Row
     @State private var model: PagedListModel<Item, Cursor>
     @State private var attempt = 0
+    @State private var loadedVersion: Int?
 
     /// Shows a heading above each run of items for which `section` returns the same text.
+    /// Loads again, behind what it shows, when `version` changes.
     init(
-        _ copy: ListCopy, section: @escaping (Item) -> String? = { _ in nil },
+        _ copy: ListCopy, version: Int = 0, section: @escaping (Item) -> String? = { _ in nil },
         fetch: @escaping @Sendable (Cursor?) async throws -> Page<Item, Cursor>,
         @ViewBuilder row: @escaping (Int, Item) -> Row
     ) {
         self.copy = copy
+        self.version = version
         self.section = section
         self.row = row
         _model = State(initialValue: PagedListModel(fetch: fetch))
@@ -31,6 +35,7 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
     /// Shows a list whose items the screen changes too.
     init(_ copy: ListCopy, model: PagedListModel<Item, Cursor>, @ViewBuilder row: @escaping (Int, Item) -> Row) {
         self.copy = copy
+        version = 0
         section = { _ in nil }
         self.row = row
         _model = State(initialValue: model)
@@ -40,8 +45,10 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
-            .task(id: attempt) {
-                if model.phase != .loaded { await model.reload() }
+            .task(id: [attempt, version]) {
+                if model.phase == .loaded && version == loadedVersion { return }
+                await model.reload()
+                if !Task.isCancelled { loadedVersion = version }
             }
     }
 

@@ -20,6 +20,8 @@ object Website {
     const val PRIVACY = "https://clpr.tv/privacy"
     const val TERMS = "https://clpr.tv/terms"
 
+    fun clip(id: String) = "https://clpr.tv/clip/$id"
+    fun playlist(id: String) = "https://clpr.tv/playlists/$id"
     fun comment(id: String, clipId: String) = "https://clpr.tv/clip/$clipId#comment-$id"
 }
 
@@ -44,8 +46,8 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         )
         Paragraph(
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +
-                "your account, like votes, comments, reports, blocked users and saved clips. The app keeps your " +
-                "sign-in encrypted on this device, outside backups.",
+                "your account, like votes, comments, reports, blocked users, playlists, saved clips and the clips you " +
+                "watch. The app keeps your sign-in encrypted on this device, outside backups.",
         )
         Paragraph(
             "Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and " +

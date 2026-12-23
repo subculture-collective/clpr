@@ -41,7 +41,7 @@ fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit) = Screen("You") { modif
         }
     }
     if (asksToSignOut) {
-        ConfirmDialog("Sign out of clpr?", null, "Sign out", { asksToSignOut = false }, session::signOut)
+        ConfirmDialog("Sign out of clpr?", null, "Sign out", { asksToSignOut = false }) { session.signOut() }
     }
 }
 

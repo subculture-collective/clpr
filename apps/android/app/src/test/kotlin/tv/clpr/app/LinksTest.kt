@@ -11,7 +11,7 @@ class LinksTest {
     fun opensSharedClipsAndPlaylists() {
         assertEquals(ClipRoute(id), routeFor("https://clpr.tv/clip/$id"))
         assertEquals(ClipRoute(id), routeFor("https://clpr.tv/clips/$id?utm_source=share#comments"))
-        assertEquals(ClipCollection(ClipCollection.Kind.Playlist, id, "Playlist"), routeFor("https://clpr.tv/playlists/$id"))
+        assertEquals(PlaylistRoute(id, "Playlist"), routeFor("https://clpr.tv/playlists/$id"))
     }
 
     @Test

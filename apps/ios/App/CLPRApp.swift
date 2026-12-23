@@ -26,6 +26,7 @@ struct RootView: View {
         TabView {
             Tab("Hot", systemImage: "flame") { FeedView(api: api) }
             Tab("Browse", systemImage: "square.grid.2x2") { BrowseView(api: api) }
+            Tab("Library", systemImage: "rectangle.stack") { LibraryView(api: api) }
             Tab("Search", systemImage: "magnifyingglass") { SearchView(api: api) }
             Tab("You", systemImage: "person.crop.circle") { YouView() }
         }
@@ -34,5 +35,6 @@ struct RootView: View {
         .animation(.default, value: session.notice)
         .tint(Theme.link)
         .sheet(item: $session.prompt) { SignInView(purpose: $0.purpose) }
+        .sheet(item: $session.clipToAdd) { AddToPlaylistView(clip: $0, api: api) }
     }
 }

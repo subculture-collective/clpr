@@ -37,7 +37,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest : UiTest() {
-    private val fixtureClip = "Native contract fixture, Fixture channel, Fixture category, 42 views"
+    private val fixtureClip = "Native contract fixture, Fixture channel, Fixture category, 42 views, 3 points"
     private val firstPage = fixture("clips-populated").replace("\"has_next\": false", "\"has_next\": true")
     private val secondPage = fixture("clips-populated")
         .replace("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002")
@@ -237,7 +237,7 @@ class AppTest : UiTest() {
         browse("Playlists")
         waitFor(hasContentDescription("Public fixture playlist, 1 clip"))
         rule.onNodeWithContentDescription("Public fixture playlist, 1 clip").performClick()
-        waitFor(hasContentDescription(fixtureClip))
+        waitFor(hasContentDescription("Native contract fixture, Fixture channel"))
     }
 
     @Test
@@ -269,7 +269,7 @@ class AppTest : UiTest() {
         var answer by mutableStateOf(StubApi(200 to fixture("playlist-populated")))
         rule.setContent { key(answer) { ClprApp(remember { Session(answer.client) }, link) } }
         waitFor(hasText("Public fixture playlist") and isHeading())
-        waitFor(hasContentDescription(fixtureClip))
+        waitFor(hasContentDescription("Native contract fixture, Fixture channel"))
         answer = StubApi(404 to fixture("playlist-private-or-missing"))
         waitFor(hasText("Page unavailable"))
         waitFor(hasText("Playlist") and isHeading())

@@ -43,11 +43,8 @@ sealed class ApiError : Exception() {
 
 enum class Method { GET, POST, PUT, PATCH, DELETE }
 
-/**
- * One page of a list. [next] asks for the page after it; null on the last page.
- * [title] is the list's own name, when the response has one.
- */
-data class Page<out Item, out Cursor>(val items: List<Item>, val next: Cursor?, val title: String? = null)
+/** One page of a list. [next] asks for the page after it; null on the last page. */
+data class Page<out Item, out Cursor>(val items: List<Item>, val next: Cursor?)
 
 /**
  * The CLPR API. OkHttp keeps no cookies and no copies of responses unless told to.
@@ -71,10 +68,6 @@ class ApiClient(
             ClipCollection.Kind.Topic -> {
                 val found = get<TopicClips>("categories/${collection.id}/clips", "sort" to "hot", *paging)
                 return Page(found.clips.orEmpty(), if (found.hasMore) page + 1 else null)
-            }
-            ClipCollection.Kind.Playlist -> {
-                val found = get<PlaylistClips>("playlists/${collection.id}", *paging)
-                return Page(found.data.clips.orEmpty(), if (found.meta.hasNext) page + 1 else null, found.data.title)
             }
             ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
             ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")

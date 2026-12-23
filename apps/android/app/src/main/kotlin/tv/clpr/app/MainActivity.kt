@@ -86,11 +86,15 @@ private data object BrowseTab
 private data object SearchTab
 
 @Serializable
+private data object LibraryTab
+
+@Serializable
 private data object YouTab
 
 private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
     Hot(HotTab, "Hot", R.drawable.ic_hot),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
+    Library(LibraryTab, "Library", R.drawable.ic_library),
     Search(SearchTab, "Search", R.drawable.ic_search),
     You(YouTab, "You", R.drawable.ic_you),
 }
@@ -112,6 +116,9 @@ private data object Help
 
 @Serializable
 private data object Search
+
+@Serializable
+private data object Library
 
 @Serializable
 private data object You
@@ -136,7 +143,8 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
     val api = session.api
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
-    val showsTabs = destination != null && !destination.hasRoute<ClipRoute>() && !destination.hasRoute<CommentsRoute>()
+    val showsTabs = destination != null &&
+        listOf(ClipRoute::class, CommentsRoute::class, PlaybackRoute::class).none { destination.hasRoute(it) }
     val screens = remember(nav) { Navigator(nav, api) }
 
     Column {
@@ -167,6 +175,10 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     }
                     sharedScreens(screens)
                 }
+                navigation<LibraryTab>(startDestination = Library) {
+                    composable<Library> { LibraryScreen(screens::open) }
+                    sharedScreens(screens)
+                }
                 navigation<SearchTab>(startDestination = Search) {
                     composable<Search> { SearchScreen(viewModel { SearchModel(api) }, screens::openClip) }
                     sharedScreens(screens)
@@ -180,6 +192,11 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             // Without the tab bar, stay clear of the system's buttons, the keyboard and a text box at the bottom.
             val lift = if (showsTabs) Modifier else Modifier.navigationBarsPadding().imePadding().padding(bottom = 64.dp)
             NoticeBar(session, Modifier.align(Alignment.BottomCenter).then(lift))
+        }
+        LaunchedEffect(session.clipToAdd) {
+            val clip = session.clipToAdd ?: return@LaunchedEffect
+            session.clipToAdd = null
+            screens.open(AddToPlaylistRoute(clip.id))
         }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)
@@ -210,6 +227,7 @@ private fun NavController.isShowing(route: Any): Boolean {
     val current = currentBackStackEntry ?: return false
     return when (route) {
         is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route
+        is PlaylistRoute -> current.destination.hasRoute<PlaylistRoute>() && current.toRoute<PlaylistRoute>().id == route.id
         is ClipCollection -> current.destination.hasRoute<ClipCollection>() &&
             current.toRoute<ClipCollection>().let { it.kind == route.kind && it.id == route.id }
         else -> false

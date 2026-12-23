@@ -70,7 +70,7 @@ struct BrowseView: View {
                 NavigationLink(value: playlist.collection) {
                     LinkRow(
                         title: playlist.title,
-                        detail: [Self.count(playlist.clipCount, "clip"), playlist.description]
+                        detail: [playlist.clipCount.counted("clip"), playlist.description?.nonEmpty]
                             .compactMap(\.self).joined(separator: " · "),
                         image: .some(playlist.image)
                     )
@@ -84,7 +84,7 @@ struct BrowseView: View {
                 NavigationLink(value: listing.creator.collection) {
                     LinkRow(
                         title: listing.creator.broadcasterName,
-                        detail: [Self.count(listing.creator.totalClips, "clip"), listing.creator.twitchCategoryName]
+                        detail: [listing.creator.totalClips.counted("clip"), listing.creator.twitchCategoryName]
                             .compactMap(\.self).joined(separator: " · "),
                         image: .some(listing.creator.latestClipThumbnail)
                     )
@@ -96,7 +96,7 @@ struct BrowseView: View {
                 fetch: { try await api.categories(page: $0 ?? 1) }
             ) { _, category in
                 NavigationLink(value: category.collection) {
-                    LinkRow(title: category.name, detail: Self.count(category.recentClipCount, "recent clip"))
+                    LinkRow(title: category.name, detail: category.recentClipCount.counted("recent clip"))
                 }
             }
         case .topics:
@@ -108,10 +108,6 @@ struct BrowseView: View {
             }
         }
     }
-
-    private static func count(_ number: Int, _ noun: String) -> String {
-        "\(number.formatted()) \(noun)\(number == 1 ? "" : "s")"
-    }
 }
 
 struct ClipCollectionView: View {
@@ -119,6 +115,14 @@ struct ClipCollectionView: View {
     let api: APIClient
 
     var body: some View {
+        if case .playlist(let id) = collection.source {
+            PlaylistView(id: id, title: collection.title, api: api)
+        } else {
+            clips
+        }
+    }
+
+    private var clips: some View {
         ClipList(
             emptyTitle: "No clips here", emptyAdvice: "\(collection.title) has no public clips right now.",
             fetch: { [source = collection.source] in try await api.clips(in: source, page: $0) }

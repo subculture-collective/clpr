@@ -2,6 +2,7 @@ package tv.clpr.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -25,6 +26,12 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         private set
     var prompt by mutableStateOf<Prompt?>(null)
     var notice by mutableStateOf<Notice?>(null)
+
+    /** A clip to choose a playlist for. The app then shows the playlists. */
+    var clipToAdd by mutableStateOf<Clip?>(null)
+
+    /** Counts the changes to each part of the library, so its screens know when to load again. */
+    private val changes = mutableStateMapOf<LibraryPart, Int>()
     val isSignedIn get() = account != null
 
     init {
@@ -99,6 +106,22 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         }
     }
 
+    /** Sends something that nobody needs to hear about if it fails. */
+    fun send(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    fun changes(part: LibraryPart) = changes[part] ?: 0
+
+    fun changed(part: LibraryPart) {
+        changes[part] = changes(part) + 1
+    }
+
     fun show(text: String, isProblem: Boolean = false) {
         notice = Notice(text, isProblem)
     }
@@ -111,6 +134,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     private fun forget() {
         account = null
         prompt = null
+        clipToAdd = null
         generation++
     }
 }

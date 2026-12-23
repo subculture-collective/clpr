@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class FeedUITests: XCTestCase {
-    private let fixtureClip = "Number 1, Native contract fixture, Fixture channel, Fixture category, 42 views"
+    private let fixtureClip = "Number 1, Native contract fixture, Fixture channel, Fixture category, 42 views, 3 points"
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -13,7 +13,7 @@ final class FeedUITests: XCTestCase {
         let app = try launch([(200, fixture("clips-populated"))])
         XCTAssertTrue(clip(fixtureClip, in: app).waitForExistence(timeout: 20))
         capture("populated")
-        try app.performAccessibilityAudit()
+        try audit(app)
     }
 
     func testShowsAnEmptyFeed() throws {
@@ -38,7 +38,7 @@ final class FeedUITests: XCTestCase {
         let retry = app.buttons["Try again"]
         XCTAssertTrue(retry.waitForExistence(timeout: 20))
         retry.tap()
-        XCTAssertTrue(clip("Number 2, Second page, Fixture channel, Fixture category, 42 views", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(clip("Number 2, Second page, Fixture channel, Fixture category, 42 views, 3 points", in: app).waitForExistence(timeout: 20))
     }
 
     func testOpensAClipAndItsPlayer() throws {
@@ -47,7 +47,7 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.links["Watch on Twitch"].exists || app.buttons["Watch on Twitch"].exists)
         capture("detail")
-        try app.performAccessibilityAudit()
+        try audit(app)
         playRotatingIfNeeded(in: app)
     }
 
@@ -65,12 +65,12 @@ final class FeedUITests: XCTestCase {
         // The next page fails, which must not hide the first.
         XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10))
         capture("countdowns")
-        try app.performAccessibilityAudit()
+        try audit(app)
         edition.tap()
         let entry = app.buttons["Number 2, Native contract fixture, Fixture channel"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         capture("countdown")
-        try app.performAccessibilityAudit()
+        try audit(app)
         entry.tap()
         XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 10))
         app.buttons["Try again"].tap()
@@ -96,7 +96,7 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(creator.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Moving now"].exists)
         capture("creators")
-        try app.performAccessibilityAudit()
+        try audit(app)
         creator.tap()
         XCTAssertTrue(app.staticTexts["No clips here"].waitForExistence(timeout: 10))
         for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
@@ -123,14 +123,15 @@ final class FeedUITests: XCTestCase {
         browse("Playlists", in: app)
         let row = app.buttons["Public fixture playlist, 1 clip"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit()
+        try audit(app)
         row.tap()
-        XCTAssertTrue(clip(startingWith: "Native contract fixture, Fixture channel", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play all"].waitForExistence(timeout: 10))
+        XCTAssertTrue(clip(startingWith: "Native contract fixture, Fixture channel", in: app).exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts["Page unavailable"].waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit()
+        try audit(app)
     }
 
     func testExplainsHelpAndPrivacy() throws {
@@ -140,7 +141,7 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Open the contact form"].exists || app.links["Open the contact form"].exists)
         XCTAssertTrue(app.buttons["Read the privacy policy"].exists || app.links["Read the privacy policy"].exists)
         capture("help")
-        try app.performAccessibilityAudit()
+        try audit(app)
     }
 
     /// Walks the main screens at the largest text size.

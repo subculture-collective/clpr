@@ -8,5 +8,6 @@ extension View {
             .navigationDestination(for: ClipCollection.self) { ClipCollectionView(collection: $0, api: api) }
             .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
             .navigationDestination(for: CommentsRoute.self) { CommentsScreen(clipID: $0.clipID, api: api) }
+            .navigationDestination(for: Playback.self) { PlaybackView(playback: $0, api: api) }
     }
 }

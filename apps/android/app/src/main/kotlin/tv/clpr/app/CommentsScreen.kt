@@ -1,6 +1,5 @@
 package tv.clpr.app
 
-import android.content.Intent
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -354,11 +353,7 @@ private fun Menu(comment: Comment, actions: CommentActions) {
                 Item("Edit") { actions.edit(comment) }
             }
             if (isOwn || account?.role == "admin") Item("Delete") { actions.delete(comment) }
-            Item("Share") {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, Website.comment(comment.id, actions.clipId))
-                context.startActivity(Intent.createChooser(send, null))
-            }
+            Item("Share") { context.share(Website.comment(comment.id, actions.clipId)) }
             if (comment.children.isNotEmpty()) {
                 Item(if (comment.id in model.collapsed) "Show replies" else "Hide replies") {
                     model.collapsed =

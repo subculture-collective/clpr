@@ -10,6 +10,10 @@ final class LiveUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    override func tearDown() async throws {
+        if testRun?.failureCount != 0 { capture("failure") }
+    }
+
     func testSignsInWithATestAccount() throws {
         let app = signIn()
         XCTAssertTrue(app.item("Mobile Viewer, @mobile-viewer").waitForExistence(timeout: 20))
@@ -39,7 +43,7 @@ final class LiveUITests: XCTestCase {
     }
 
     /// Opens the app as a seeded account, signing in first if needed.
-    private func signIn() -> XCUIApplication {
+    func signIn() -> XCUIApplication {
         let app = XCUIApplication()
         app.launch()
         tap(app.tabBars.buttons["You"])

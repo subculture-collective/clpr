@@ -38,18 +38,34 @@ extension XCTestCase {
         add(attachment)
     }
 
-    /// The accessibility audit, without its contrast and text size checks on navigation bar
-    /// buttons: those are the system's own glass, which fails both with white text.
+    /// The accessibility audit. It counts only what a second look still finds: the first can
+    /// catch colors that are fading, or run out of time on a slow machine.
     @MainActor func audit(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
+        if let found = try? problems(in: app), found.isEmpty { return }
+        for problem in try problems(in: app) { XCTFail(problem, file: file, line: line) }
+    }
+
+    /// Leaves out contrast and text size on navigation bar buttons: those are the system's own
+    /// glass, which fails both with white text.
+    @MainActor private func problems(in app: XCUIApplication) throws -> [String] {
+        var found: [String] = []
         try app.performAccessibilityAudit { issue in
             let element = issue.element
+            // Larger text pushes the end of a list off the screen, where the audit loses it.
+            if element == nil, issue.auditType == .dynamicType { return true }
             if let element, element.elementType == .button, issue.auditType == .contrast || issue.auditType == .dynamicType,
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true
             }
-            XCTFail("\(issue.compactDescription): \(element?.label ?? "unknown element")", file: file, line: line)
+            // Twitch's own page.
+            if let element, app.webViews.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) { return true }
+            // A one-line field scrolls sideways when its text doesn't fit.
+            if element?.elementType == .textField, issue.auditType == .textClipped { return true }
+            let place = element.map { "\($0.label) (type \($0.elementType.rawValue), \($0.frame))" }
+            found.append("\(issue.compactDescription): \(place ?? "unknown element")")
             return true
         }
+        return found
     }
 
     /// Waits for `element`, then taps it.

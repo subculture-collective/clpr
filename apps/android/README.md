@@ -4,7 +4,8 @@ Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
 ranked clip feed from the public API, searches clips by text or by what was said
 in them, browses creators, topics, Twitch categories and countdowns, and plays
 clips in Twitch's own player. Each clip has its comments. None of that needs an
-account. With an account, people can also write and vote on comments, report
+account. With an account, people can also vote, save clips, build playlists, keep
+a queue and see what they watched. They can write and vote on comments, report
 clips, comments and the people who wrote them, and block people.
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
@@ -60,6 +61,17 @@ so phones narrower than 400 dp play in landscape only. Every clip also has a
 Watch on Twitch button.
 
 `MainActivity` handles rotation itself, so a playing clip doesn't restart.
+
+Twitch's player doesn't say when a clip ends. A queue or playlist therefore
+starts the next clip once the length of the current one has passed, and the watch
+history records how long the player was open.
+
+## Library
+
+Saved clips, playlists, the queue and the watch history live on the server.
+Screens show a change at once and take it back if the request fails. After a
+change, call `session.changed` with the part of the library it affects, and the
+screens that show it load again.
 
 ## Links
 

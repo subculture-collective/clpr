@@ -33,7 +33,24 @@ struct ClipThumbnail: View {
 }
 
 extension Clip {
-    var viewsText: String {
-        viewCount == 1 ? "1 view" : "\(viewCount.formatted(.number.notation(.compactName))) views"
+    var viewsText: String { viewCount.counted("view") }
+    var pointsText: String? { voteScore == 0 ? nil : voteScore.counted("point") }
+    var commentsText: String? { (commentCount ?? 0) == 0 ? nil : commentCount?.counted("comment") }
+
+    /// Views, points, comments and age. Points and comments are left out while there are none.
+    var statsText: String {
+        [viewsText, pointsText, commentsText, createdAt.formatted(.relative(presentation: .named))]
+            .compactMap(\.self).joined(separator: " · ")
     }
+}
+
+extension Int {
+    /// "1 clip" or "1.2K clips".
+    func counted(_ noun: String) -> String {
+        "\(formatted(.number.notation(.compactName))) \(noun)\(abs(self) == 1 ? "" : "s")"
+    }
+}
+
+extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
 }

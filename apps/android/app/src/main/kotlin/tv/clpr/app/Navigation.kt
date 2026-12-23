@@ -14,6 +14,7 @@ data class ClipRoute(val id: String)
 class Navigator(private val nav: NavController, val api: ApiClient) {
     /** The list's copy of a clip, so its screen doesn't start empty. */
     private var opened: Clip? = null
+    private var lineup: List<PlaybackEntry>? = null
 
     fun back() {
         nav.navigateUp()
@@ -27,6 +28,15 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
         open(ClipRoute(clip.id))
     }
 
+    /** Plays [entries], which are what [route] would load. */
+    fun play(route: PlaybackRoute, entries: List<PlaybackEntry>) {
+        lineup = entries
+        open(route)
+    }
+
+    /** The clips that [play] was given, once. */
+    fun lineup() = lineup.also { lineup = null }
+
     fun opened(id: String) = opened?.takeIf { it.id == id }
 }
 
@@ -35,17 +45,18 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
-        ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav::back, nav::open) { nav.open(CommentsRoute(id)) }
+        ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav)
     }
     commentScreens(nav)
     composable<ClipCollection> { entry ->
         val collection = entry.toRoute<ClipCollection>()
         val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
-        val title = model.title ?: collection.title
-        Screen(title, nav::back) { modifier ->
+        Screen(collection.title, nav::back) { modifier ->
             ClipList(
-                model, ListCopy("clips", "No clips here", "$title has no public clips right now."), modifier, nav::openClip,
+                model, ListCopy("clips", "No clips here", "${collection.title} has no public clips right now."), modifier,
+                nav::openClip,
             )
         }
     }
+    libraryScreens(nav)
 }
