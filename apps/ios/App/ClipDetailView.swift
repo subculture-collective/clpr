@@ -86,6 +86,7 @@ struct ClipDetailView: View {
                 .buttonStyle(.secondary)
                 Link("Watch on Twitch", destination: clip.twitchClipUrl).buttonStyle(.secondary)
                 collections(clip)
+                ClipExtras(clipID: clip.id, api: api)
                 Button {
                     session.perform("report this clip", failure: "Couldn't open the report.") {
                         report = ReportTarget(kind: .clip, id: clip.id)

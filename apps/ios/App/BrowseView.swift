@@ -4,6 +4,7 @@ struct BrowseView: View {
     enum Section: String, CaseIterable, Identifiable {
         case countdowns = "Daily countdowns"
         case playlists = "Playlists"
+        case collections = "Collections"
         case creators = "Creators"
         case categories = "Categories"
         case topics = "Topics"
@@ -14,6 +15,7 @@ struct BrowseView: View {
             switch self {
             case .countdowns: "The clips that drew views fastest each day."
             case .playlists: "Sets of clips to watch in order."
+            case .collections: "Clips put together around creators, topics and moments."
             case .creators: "Who is trending, who is climbing and who just showed up."
             case .categories: "Clips by the game or category being streamed."
             case .topics: "Clips by what they're about, whatever the category."
@@ -37,16 +39,23 @@ struct BrowseView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
             .navigationTitle("Browse")
-            .navigationDestination(for: Section.self) { section in
-                list(of: section)
-                    .navigationTitle(section.rawValue)
-                    .navigationBarTitleDisplayMode(.inline)
-            }
             .destinations(api: api)
         }
     }
+}
 
-    @ViewBuilder private func list(of section: Section) -> some View {
+/// The list behind one of Browse's entries. Other tabs open some of them too.
+struct BrowseSectionView: View {
+    let section: BrowseView.Section
+    let api: APIClient
+
+    var body: some View {
+        list
+            .navigationTitle(section.rawValue)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var list: some View {
         switch section {
         case .countdowns:
             PagedList(
@@ -76,6 +85,8 @@ struct BrowseView: View {
                     )
                 }
             }
+        case .collections:
+            CollectionsView(api: api)
         case .creators:
             PagedList(
                 ListCopy(items: "creators", emptyTitle: "No creators to rank yet", emptyAdvice: "Pull down to check again."),
@@ -115,10 +126,11 @@ struct ClipCollectionView: View {
     let api: APIClient
 
     var body: some View {
-        if case .playlist(let id) = collection.source {
-            PlaylistView(id: id, title: collection.title, api: api)
-        } else {
-            clips
+        switch collection.source {
+        case .creator(let id): CreatorView(id: id, name: collection.title, api: api)
+        case .category(let id): CategoryView(twitchID: id, name: collection.title, api: api)
+        case .playlist(let id): PlaylistView(id: id, title: collection.title, api: api)
+        case .topic: clips
         }
     }
 

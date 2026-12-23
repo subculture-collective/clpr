@@ -38,28 +38,28 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class AppTest : UiTest() {
     private val fixtureClip = "Native contract fixture, Fixture channel, Fixture category, 42 views, 3 points"
-    private val firstPage = fixture("clips-populated").replace("\"has_next\": false", "\"has_next\": true")
-    private val secondPage = fixture("clips-populated")
+    private val firstPage = feed().replace("\"has_more\": false", "\"has_more\": true, \"cursor\": \"next\"")
+    private val secondPage = feed()
         .replace("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002")
         .replace("Native contract fixture", "Second page")
 
     @Test
     fun showsClips() {
-        launch(200 to fixture("clips-populated"))
+        launch(200 to feed())
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
     @Test
     fun showsAnEmptyFeed() {
-        launch(200 to fixture("clips-empty"))
-        waitFor(hasText("No clips yet"))
+        launch(200 to feed("clips-empty"))
+        waitFor(hasText("Nothing is trending yet"))
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
     @Test
     fun recoversFromAFailedLoad() {
-        launch(0 to "", 200 to fixture("clips-populated"))
+        launch(0 to "", 200 to feed())
         waitFor(hasText("You're offline"))
         rule.onNodeWithText("Try again").performClick()
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
@@ -72,12 +72,12 @@ class AppTest : UiTest() {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Try again"))
         rule.onNodeWithText("Try again").performClick()
         waitFor(hasContentDescription("Number 2, Second page", substring = true))
-        assertEquals(listOf("1", "2", "2"), api.requests.map { it.queryParameter("page") })
+        assertEquals(listOf(null, "next", "next"), api.requests.map { it.queryParameter("cursor") })
     }
 
     @Test
     fun aFailedRefreshKeepsTheClips() {
-        launch(200 to fixture("clips-populated"), 0 to "")
+        launch(200 to feed(), 0 to "")
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
         rule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
         waitFor(hasText("Couldn't refresh.", substring = true))
@@ -86,7 +86,7 @@ class AppTest : UiTest() {
 
     @Test
     fun theLargestTextStaysReadable() {
-        launch(0 to "", 200 to fixture("clips-populated"), fontScale = 2f)
+        launch(0 to "", 200 to feed(), fontScale = 2f)
         waitFor(hasText("You're offline"))
         rule.onNodeWithText("Try again").performClick()
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
@@ -95,7 +95,7 @@ class AppTest : UiTest() {
 
     @Test
     fun opensAClipAndGoesBack() {
-        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"))
+        launch(200 to feed(), 200 to fixture("clip-detail"))
         openFixtureClip()
         waitFor(hasText("Clipped by Fixture creator"))
         waitFor(hasText("Watch on Twitch"))
@@ -106,7 +106,7 @@ class AppTest : UiTest() {
 
     @Test
     fun showsARemovedClip() {
-        launch(200 to fixture("clips-populated"), 404 to fixture("clip-removed"))
+        launch(200 to feed(), 404 to fixture("clip-removed"))
         openFixtureClip()
         waitFor(hasText("Clip unavailable"))
         rule.onNodeWithContentDescription("Play clip").assertDoesNotExist()
@@ -115,14 +115,14 @@ class AppTest : UiTest() {
 
     @Test
     fun anOfflineClipKeepsWhatTheListKnew() {
-        launch(200 to fixture("clips-populated"), 0 to "")
+        launch(200 to feed(), 0 to "")
         openFixtureClip()
         waitFor(hasText("Clipped by Fixture creator"))
     }
 
     @Test
     fun narrowPhonesPlayOnlySideways() {
-        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"), size = DpSize(360.dp, 740.dp))
+        launch(200 to feed(), 200 to fixture("clip-detail"), size = DpSize(360.dp, 740.dp))
         openFixtureClip()
         waitFor(hasText("Turn your phone sideways to play this clip here."))
         rule.onNodeWithContentDescription("Play clip").assertDoesNotExist()
@@ -133,7 +133,7 @@ class AppTest : UiTest() {
     fun aPhoneOnItsSideShowsThePlayerAndBack() {
         // The layout is shrunk to fit the emulator, so touch targets measure too small.
         rule.disableAccessibilityChecks()
-        launch(200 to fixture("clips-populated"), 200 to fixture("clip-detail"), size = DpSize(740.dp, 480.dp))
+        launch(200 to feed(), 200 to fixture("clip-detail"), size = DpSize(740.dp, 480.dp))
         openFixtureClip()
         waitFor(hasContentDescription("Play clip"))
         rule.onNodeWithText("Clipped by Fixture creator").assertDoesNotExist()
@@ -144,7 +144,7 @@ class AppTest : UiTest() {
     @Test
     fun searchesRecoversAndOpensAResult() {
         val api = launch(
-            200 to fixture("clips-populated"), 200 to fixture("search-empty"), 429 to fixture("search-rate-limited"),
+            200 to feed(), 200 to fixture("search-empty"), 429 to fixture("search-rate-limited"),
             200 to fixture("search-populated"), 200 to fixture("clip-detail"),
         )
         openTab("Search")
@@ -163,7 +163,7 @@ class AppTest : UiTest() {
         waitFor(hasText("Clipped by Fixture creator"))
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(result)
-        openTab("Hot")
+        openTab("Clips")
         waitFor(hasContentDescription("Number 1, $fixtureClip"))
         openTab("Search")
         waitFor(result)
@@ -172,7 +172,7 @@ class AppTest : UiTest() {
     @Test
     fun browsesCountdownsToAClip() {
         launch(
-            200 to fixture("clips-populated"), 0 to "", 200 to fixture("countdowns-populated"), 0 to "",
+            200 to feed(), 0 to "", 200 to fixture("countdowns-populated"), 0 to "",
             200 to fixture("countdown-detail"), 200 to fixture("clip-detail"), 200 to fixture("clip-topics"),
             200 to fixture("topic-clips"),
         )
@@ -201,28 +201,9 @@ class AppTest : UiTest() {
     }
 
     @Test
-    fun browsesCreatorsCategoriesAndTopics() {
-        val api = launch(
-            200 to fixture("clips-populated"), 200 to fixture("creators-populated"), 200 to fixture("clips-empty"),
-            200 to fixture("categories-populated"), 200 to fixture("clips-populated"),
-            200 to fixture("topics-populated"), 404 to fixture("countdown-unavailable"),
-        )
-        browse("Creators")
-        waitFor(hasText("Moving now"))
-        rule.onRoot().tryPerformAccessibilityChecks()
-        rule.onNodeWithContentDescription("Fixture channel, 1 clip").performClick()
-        waitFor(hasText("No clips here"))
-        assertEquals("fixture-channel", api.requests.last().queryParameter("broadcaster_id"))
-        // Tapping the tab again returns to its first screen.
-        openTab("Browse")
-
-        openRow("Categories")
-        waitFor(hasContentDescription("Fixture category, 1 recent clip"))
-        rule.onNodeWithContentDescription("Fixture category, 1 recent clip").performClick()
-        waitFor(hasContentDescription(fixtureClip))
-        openTab("Browse")
-
-        openRow("Topics")
+    fun browsesTopicsAndReportsARemovedOne() {
+        launch(200 to feed(), 200 to fixture("topics-populated"), 404 to fixture("countdown-unavailable"))
+        browse("Topics")
         waitFor(hasContentDescription("Fixture topic, Clips about fixtures"))
         rule.onNodeWithContentDescription("Fixture topic, Clips about fixtures").performClick()
         waitFor(hasText("Page unavailable"))
@@ -233,7 +214,7 @@ class AppTest : UiTest() {
     fun opensAPlaylist() {
         val playlist = JSONObject(fixture("playlist-populated"))
         val list = JSONObject(playlist.toString()).put("data", JSONArray().put(playlist.getJSONObject("data")))
-        launch(200 to fixture("clips-populated"), 200 to list.toString(), 200 to fixture("playlist-populated"))
+        launch(200 to feed(), 200 to list.toString(), 200 to fixture("playlist-populated"))
         browse("Playlists")
         waitFor(hasContentDescription("Public fixture playlist, 1 clip"))
         rule.onNodeWithContentDescription("Public fixture playlist, 1 clip").performClick()
@@ -260,7 +241,7 @@ class AppTest : UiTest() {
         rule.onNodeWithContentDescription("Back").performClick()
         waitFor(hasText("Clip") and isHeading())
         rule.onNodeWithContentDescription("Back").performClick()
-        waitFor(hasText("Hot clips") and isHeading())
+        waitFor(hasText("Clips") and isHeading())
     }
 
     @Test
@@ -277,7 +258,7 @@ class AppTest : UiTest() {
 
     @Test
     fun helpFitsTheLargestText() {
-        launch(200 to fixture("clips-populated"), fontScale = 2f)
+        launch(200 to feed(), fontScale = 2f)
         browse("Help and privacy")
         waitFor(hasText("What this app sends"))
         rule.onRoot().tryPerformAccessibilityChecks()
@@ -291,8 +272,8 @@ class AppTest : UiTest() {
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         waitFor(hasContentDescription("Number 1, ", substring = true), 30_000)
         rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Loading more clips"))
-        waitFor(hasContentDescription("Number 26, ", substring = true), 30_000)
-        rule.onNode(hasContentDescription("Number 26, ", substring = true)).performClick()
+        waitFor(hasContentDescription("Number 21, ", substring = true), 30_000)
+        rule.onNode(hasContentDescription("Number 21, ", substring = true)).performClick()
         waitFor(hasText("Watch on Twitch"))
         rule.onNodeWithContentDescription("Play clip").performClick()
         rule.waitUntilDoesNotExist(hasContentDescription("Play clip"))

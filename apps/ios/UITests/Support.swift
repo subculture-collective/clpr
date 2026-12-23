@@ -31,6 +31,14 @@ extension XCTestCase {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// The first tab's answer, made from a shared clip list.
+    func feed(_ name: String = "clips-populated") throws -> String {
+        try fixture(name)
+            .replacingOccurrences(of: "\"data\"", with: "\"clips\"")
+            .replacingOccurrences(of: "\"meta\"", with: "\"pagination\"")
+            .replacingOccurrences(of: "\"has_next\"", with: "\"has_more\"")
+    }
+
     @MainActor func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name

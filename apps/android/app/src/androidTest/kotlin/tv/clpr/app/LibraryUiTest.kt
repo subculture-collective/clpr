@@ -162,7 +162,7 @@ class LibraryUiTest : UiTest() {
         waitFor(hasText("Your clips, kept"))
         shot("library signed out")
         checkAccessibility()
-        openTab("Hot")
+        openTab("Clips")
         openClip()
         tap(hasContentDescription("Vote up"))
         waitFor(hasText("Sign in to vote."))
@@ -221,7 +221,7 @@ class LibraryUiTest : UiTest() {
         tap(hasText("Empty queue") and hasAnyAncestor(isDialog()))
         waitFor(hasText("Your queue is empty"))
 
-        openTab("Hot")
+        openTab("Clips")
         tap(second)
         waitFor(up and isSelected())
         tap(hasContentDescription("Remove from saved clips"))
@@ -231,7 +231,7 @@ class LibraryUiTest : UiTest() {
     }
 
     private fun basics() = listOf(
-        Stub(null, 200, fixture("clips-populated")),
+        Stub(null, 200, feed()),
         Stub("GET auth/me", 200, VIEWER_JSON),
         Stub("GET clips/$CLIP", 200, fixture("clip-detail")),
         Stub("GET clips/$CLIP/topics", 200, fixture("clip-topics-empty")),
