@@ -29,17 +29,43 @@ data class Report(
     val description: String? = null,
     val status: String,
     val createdAt: Instant,
+    val reporterUsername: String? = null,
+    /** Null once it no longer exists. */
+    val subject: Subject? = null,
 ) {
+    /** What was reported, as it is now. */
+    @Serializable
+    data class Subject(
+        /** Who wrote the comment, or the person reported. */
+        val userId: String? = null,
+        val username: String? = null,
+        /** The clip reported, or the one commented on. */
+        val clipId: String? = null,
+        val clipTitle: String? = null,
+        val comment: String? = null,
+        val isRemoved: Boolean,
+    )
+
     val reasonTitle
         get() = ReportReason.entries.firstOrNull { it.name.lowercase() == reason }?.title
             ?: reason.replaceFirstChar(Char::uppercase)
+
+    val aboutTitle get() = "Reported ${if (reportableType == "user") "person" else reportableType}"
+
+    /** The comment, the clip's title or the person's name. */
+    val about
+        get() = when {
+            subject == null -> "This $reportableType no longer exists."
+            reportableType == "comment" ->
+                if (subject.isRemoved) "This comment was already removed." else subject.comment.orEmpty()
+            reportableType == "clip" ->
+                subject.clipTitle.orEmpty() + if (subject.isRemoved) " (already removed)" else ""
+            else -> subject.username.orEmpty()
+        }
 }
 
 @Serializable
-class ReportDetail(val report: Report, val reporter: Reporter? = null, val relatedReports: List<Report>? = null) {
-    @Serializable
-    class Reporter(val username: String)
-}
+class ReportDetail(val report: Report, val relatedReports: List<Report>? = null)
 
 enum class ReportStatus { All, Pending, Reviewed, Actioned, Dismissed }
 
@@ -90,29 +116,14 @@ fun ReportsScreen(nav: Navigator) = Screen("Reports", nav::back) { modifier ->
                 report.status.replaceFirstChar(Char::uppercase),
                 dateAndTime(report.createdAt),
             ).joinToString(" · ")
-            LinkRow(report.reasonTitle, listOfNotNull(summary, report.description).joinToString("\n")) {
+            LinkRow(
+                report.reasonTitle, listOfNotNull(summary, report.description).joinToString("\n"),
+                note = "${report.aboutTitle}: ${report.about}",
+            ) {
                 nav.open(ReportRoute(report.id))
             }
         }
     }
-}
-
-/** [subject] is the clip's title or the person's name, and null when it is gone or a comment. */
-private data class FoundReport(val detail: ReportDetail, val subject: String?)
-
-private suspend fun ApiClient.foundReport(id: String): FoundReport {
-    val detail = get<ReportDetail>("admin/reports/$id")
-    val subject = try {
-        when (detail.report.reportableType) {
-            "clip" -> clip(detail.report.reportableId).title
-            "user" -> publicProfile(detail.report.reportableId).username
-            else -> null
-        }
-    } catch (error: ApiError) {
-        if (!error.isMissing) throw error
-        null
-    }
-    return FoundReport(detail, subject)
 }
 
 /** One report: what it is about, who sent it and what to do. */
@@ -120,7 +131,7 @@ private suspend fun ApiClient.foundReport(id: String): FoundReport {
 fun ReportScreen(id: String, nav: Navigator) = Screen("Report", nav::back) { modifier ->
     val api = nav.api
     val session = LocalSession.current
-    val model = viewModel { LoadedModel { api.foundReport(id) } }
+    val model = viewModel { LoadedModel { api.get<ReportDetail>("admin/reports/$id") } }
     ReloadAfterDecisions { model.reload(isQuiet = true) }
     var confirmation by remember { mutableStateOf<Confirmation?>(null) }
 
@@ -131,33 +142,33 @@ fun ReportScreen(id: String, nav: Navigator) = Screen("Report", nav::back) { mod
         }
     }
 
-    Loaded(model, "reports", modifier) { found ->
-        val report = found.detail.report
-        val others = found.detail.relatedReports.orEmpty().filter { it.id != report.id }
+    Loaded(model, "reports", modifier) { detail ->
+        val report = detail.report
+        val subject = report.subject
+        val isComment = report.reportableType == "comment"
+        val others = detail.relatedReports.orEmpty().filter { it.id != report.id }
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp),
         ) {
             FactRow("Reason", report.reasonTitle)
             report.description?.let { FactRow("Details", it) }
-            FactRow(
-                "About",
-                when (report.reportableType) {
-                    "comment" -> "A comment. clpr can't open it from a report."
-                    "clip" -> found.subject ?: "A clip that was already removed."
-                    else -> found.subject ?: "A person who can no longer be shown."
-                },
-            )
-            found.detail.reporter?.let { FactRow("Reported by", it.username) }
-            FactRow("Reported", dateAndTime(report.createdAt))
+            FactRow(report.aboutTitle, report.about)
+            if (isComment) {
+                subject?.username?.let { FactRow("Written by", it) }
+                subject?.clipTitle?.let { FactRow("On the clip", it) }
+            }
+            report.reporterUsername?.let { FactRow("Reported by", it) }
+            FactRow("When", dateAndTime(report.createdAt))
             FactRow("Status", report.status.replaceFirstChar(Char::uppercase))
             if (others.isNotEmpty()) FactRow("Other reports about this", others.joinToString { it.reasonTitle })
-            if (found.subject != null) {
-                if (report.reportableType == "clip") {
-                    SecondaryButton("Open clip") { nav.open(ClipRoute(report.reportableId)) }
-                } else {
-                    SecondaryButton("Open person") { nav.open(FoundPersonRoute(report.reportableId)) }
+            subject?.clipId?.let { clip ->
+                if (isComment) {
+                    SecondaryButton("Open comments") { nav.open(CommentsRoute(clip)) }
+                } else if (!subject.isRemoved) {
+                    SecondaryButton("Open clip") { nav.open(ClipRoute(clip)) }
                 }
             }
+            subject?.userId?.let { person -> SecondaryButton("Open person") { nav.open(FoundPersonRoute(person)) } }
             if (report.status == "pending") {
                 if (report.reportableType != "user") {
                     SecondaryButton("Remove content") {

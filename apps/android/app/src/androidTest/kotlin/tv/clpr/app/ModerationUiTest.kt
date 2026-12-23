@@ -126,7 +126,7 @@ class ModerationUiTest : UiTest() {
         start(
             "admin",
             Stub("GET admin/reports", 200, """{"data": [$report], "meta": {"page": 1, "total": 1, "total_pages": 1}}"""),
-            Stub("GET admin/reports/$REPORT", 200, """{"report": $report, "reporter": {"username": "viewer"}}"""),
+            Stub("GET admin/reports/$REPORT", 200, """{"report": $report}"""),
             Stub("PUT admin/reports/$REPORT", 200, "{}"),
             Stub("PUT clips/$CLIP", 200, "{}"),
             Stub(
@@ -151,6 +151,8 @@ class ModerationUiTest : UiTest() {
         checkAccessibility()
         openRow("Spam")
         waitFor(hasText("Reported by"))
+        waitFor(hasText("Buy my course"))
+        waitFor(hasText("Open comments"))
         shot("report")
         checkAccessibility()
         rule.onNode(hasText("Dismiss") and hasClickAction()).performScrollTo().performClick()
@@ -633,7 +635,8 @@ class ModerationUiTest : UiTest() {
             waitFor(report, 30_000)
             shot("live reports")
             rule.onNode(report).performClick()
-            waitFor(hasText("Reported by"), 30_000)
+            waitFor(hasText("Reported comment"), 30_000)
+            waitFor(hasText("mobile-friend"))
             shot("live report")
             tapButton("Dismiss")
             tapInDialog("Dismiss")
@@ -738,8 +741,10 @@ class ModerationUiTest : UiTest() {
         {"id": "$CLIP_FLAG", "content_type": "clip", "content_id": "$CLIP", "priority": 20, "reason": "nsfw",
         "status": "pending", "created_at": "$DATE"}"""
 
-    private val report = """{"id": "$REPORT", "reportable_type": "clip", "reportable_id": "$CLIP", "reason": "spam",
-        "description": "Looks like an advert", "status": "pending", "created_at": "$DATE"}"""
+    private val report = """{"id": "$REPORT", "reportable_type": "comment", "reportable_id": "$COMMENT_FLAG",
+        "reason": "spam", "description": "Looks like an advert", "status": "pending", "created_at": "$DATE",
+        "reporter_username": "viewer", "subject": {"user_id": "$PERSON", "username": "someone", "clip_id": "$CLIP",
+        "clip_title": "Fixture title", "comment": "Buy my course", "is_removed": false}}"""
 
     private val auditLog = """{"logs": [{"id": "$REPORT", "action": "ban_user", "entityType": "user",
         "actor": {"id": "$MODERATOR", "username": "helper"}, "reason": "Spam", "createdAt": "$DATE"}],

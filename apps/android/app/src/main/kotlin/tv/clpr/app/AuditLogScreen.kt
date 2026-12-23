@@ -37,9 +37,11 @@ data class AuditEntry(
 
     val title get() = AuditAction.entries.firstOrNull { it.id == action }?.title ?: action.words()
 
-    fun detail(time: String) =
-        listOfNotNull(actor?.username?.takeIf(String::isNotEmpty)?.let { "By $it" }, entityType?.words(), time)
-            .joinToString(" · ")
+    fun detail(time: String) = listOfNotNull(
+        actor?.username?.takeIf(String::isNotEmpty)?.let { "By $it" },
+        target?.username?.takeIf(String::isNotEmpty)?.let { "About $it" } ?: entityType?.words(),
+        time,
+    ).joinToString(" · ")
 
     private fun String.words() = split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 }

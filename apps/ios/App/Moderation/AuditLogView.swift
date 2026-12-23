@@ -25,7 +25,8 @@ struct AuditEntry: Decodable, Identifiable, Sendable {
     var detail: String {
         [
             actor?.username.flatMap { $0.isEmpty ? nil : "By \($0)" },
-            entityType.map { $0.replacing("_", with: " ").capitalized },
+            target?.username.flatMap { $0.isEmpty ? nil : "About \($0)" }
+                ?? entityType.map { $0.replacing("_", with: " ").capitalized },
             createdAt.moderationText,
         ].compactMap(\.self).joined(separator: " · ")
     }

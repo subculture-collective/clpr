@@ -81,7 +81,7 @@ final class ModerationUITests: XCTestCase {
     func testAnAdminLooksAfterPeople() throws {
         let app = try start("admin", [
             Stub("GET admin/reports", 200, #"{"data": [\#(spam)], "meta": {"page": 1, "total": 1, "total_pages": 1}}"#),
-            Stub("GET admin/reports/\(report)", 200, #"{"report": \#(spam), "reporter": {"username": "viewer"}}"#),
+            Stub("GET admin/reports/\(report)", 200, #"{"report": \#(spam)}"#),
             Stub("PUT admin/reports/\(report)", 200, "{}"),
             Stub("PUT clips/\(clip)", 200, "{}"),
             Stub(
@@ -105,6 +105,8 @@ final class ModerationUITests: XCTestCase {
         try audit(app)
         app.item("Spam, ").tap()
         XCTAssertTrue(app.item("Reported by").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.item("Reported comment, Buy my course").exists)
+        XCTAssertTrue(app.buttons["Open comments"].exists)
         capture("report")
         try audit(app)
         reveal(app, app.buttons["Dismiss"]).tap()
@@ -417,7 +419,7 @@ final class ModerationUITests: XCTestCase {
     }
 
     private var spam: String {
-        #"{"id": "\#(report)", "reportable_type": "clip", "reportable_id": "\#(clip)", "reason": "spam", "description": "Looks like an advert", "status": "pending", "created_at": "\#(date)"}"#
+        #"{"id": "\#(report)", "reportable_type": "comment", "reportable_id": "\#(commentFlag)", "reason": "spam", "description": "Looks like an advert", "status": "pending", "created_at": "\#(date)", "reporter_username": "viewer", "subject": {"user_id": "\#(person)", "username": "someone", "clip_id": "\#(clip)", "clip_title": "Fixture title", "comment": "Buy my course", "is_removed": false}}"#
     }
 
     private var auditLog: String {

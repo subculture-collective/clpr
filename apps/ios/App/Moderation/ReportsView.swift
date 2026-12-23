@@ -1,6 +1,18 @@
 import SwiftUI
 
 struct Report: Decodable, Identifiable, Sendable, Hashable {
+    /// What was reported, as it is now.
+    struct Subject: Decodable, Sendable, Hashable {
+        /// Who wrote the comment, or the person reported.
+        let userId: UUID?
+        let username: String?
+        /// The clip reported, or the one commented on.
+        let clipId: UUID?
+        let clipTitle: String?
+        let comment: String?
+        let isRemoved: Bool
+    }
+
     let id: UUID
     let reportableType: String
     let reportableId: UUID
@@ -8,19 +20,31 @@ struct Report: Decodable, Identifiable, Sendable, Hashable {
     let description: String?
     let status: String
     let createdAt: Date
+    let reporterUsername: String?
+    /// Nil once it no longer exists.
+    let subject: Subject?
 
     var reasonTitle: String {
         ReportReason(rawValue: reason)?.title ?? reason.capitalized
     }
 
     var summary: String { "\(reportableType.capitalized) · \(status.capitalized) · \(createdAt.moderationText)" }
+
+    var aboutTitle: String { "Reported \(reportableType == "user" ? "person" : reportableType)" }
+
+    /// The comment, the clip's title or the person's name.
+    var about: String {
+        guard let subject else { return "This \(reportableType) no longer exists." }
+        switch reportableType {
+        case "comment": return subject.isRemoved ? "This comment was already removed." : subject.comment ?? ""
+        case "clip": return (subject.clipTitle ?? "") + (subject.isRemoved ? " (already removed)" : "")
+        default: return subject.username ?? ""
+        }
+    }
 }
 
 private struct ReportDetail: Decodable, Sendable {
-    struct Reporter: Decodable, Sendable { let username: String }
-
     let report: Report
-    let reporter: Reporter?
     let relatedReports: [Report]?
 }
 
@@ -84,7 +108,8 @@ struct ReportsView: View {
                 NavigationLink(value: ModerationRoute.report(report)) {
                     LinkRow(
                         title: report.reasonTitle,
-                        detail: [report.summary, report.description].compactMap(\.self).joined(separator: "\n")
+                        detail: [report.summary, report.description].compactMap(\.self).joined(separator: "\n"),
+                        note: "\(report.aboutTitle): \(report.about)"
                     )
                 }
             }
@@ -101,58 +126,53 @@ struct ReportView: View {
     let api: APIClient
     let report: Report
 
-    private struct Found: Sendable {
-        let detail: ReportDetail
-        /// The clip's title or the person's name. Nil when it is gone, or for a comment.
-        let subject: String?
-    }
-
     @Environment(Session.self) private var session
     @State private var confirmation: Confirmation?
 
     var body: some View {
         Loaded("reports", version: session.moderationVersion, load: { [api, report] in
-            let detail: ReportDetail = try await api.get("admin/reports/\(report.id.path)")
-            return try await Found(detail: detail, subject: api.subject(of: report))
-        }) { $found in
-            ScrollView { facts(found) }
+            try await api.get("admin/reports/\(report.id.path)") as ReportDetail
+        }) { $detail in
+            ScrollView { facts(detail) }
         }
         .navigationTitle("Report")
         .navigationBarTitleDisplayMode(.inline)
         .confirms($confirmation)
     }
 
-    private func facts(_ found: Found) -> some View {
-        let report = found.detail.report
-        let others = (found.detail.relatedReports ?? []).filter { $0.id != report.id }
+    private func facts(_ detail: ReportDetail) -> some View {
+        let report = detail.report
+        let others = (detail.relatedReports ?? []).filter { $0.id != report.id }
         return VStack(alignment: .leading, spacing: 16) {
             FactRow("Reason", report.reasonTitle)
             if let description = report.description { FactRow("Details", description) }
-            FactRow("About", about(found.subject))
-            if let reporter = found.detail.reporter { FactRow("Reported by", reporter.username) }
-            FactRow("Reported", report.createdAt.moderationText)
+            FactRow(report.aboutTitle, report.about)
+            if report.reportableType == "comment", let subject = report.subject {
+                if let author = subject.username { FactRow("Written by", author) }
+                if let title = subject.clipTitle { FactRow("On the clip", title) }
+            }
+            if let reporter = report.reporterUsername { FactRow("Reported by", reporter) }
+            FactRow("When", report.createdAt.moderationText)
             FactRow("Status", report.status.capitalized)
             if !others.isEmpty {
                 FactRow("Other reports about this", others.map(\.reasonTitle).joined(separator: ", "))
             }
-            if found.subject != nil {
-                if report.reportableType == "clip" {
-                    NavigationLink("Open clip", value: ModerationRoute.clip(report.reportableId)).buttonStyle(.secondary)
-                } else {
-                    NavigationLink("Open person", value: ModerationRoute.personID(report.reportableId))
-                        .buttonStyle(.secondary)
-                }
-            }
+            if let subject = report.subject { links(report, subject) }
             if report.status == "pending" { actions(report) }
         }
         .padding(16)
     }
 
-    private func about(_ subject: String?) -> String {
-        switch report.reportableType {
-        case "comment": "A comment. clpr can't open it from a report."
-        case "clip": subject ?? "A clip that was already removed."
-        default: subject ?? "A person who can no longer be shown."
+    @ViewBuilder private func links(_ report: Report, _ subject: Report.Subject) -> some View {
+        if let clip = subject.clipId {
+            if report.reportableType == "comment" {
+                NavigationLink("Open comments", value: CommentsRoute(clipID: clip)).buttonStyle(.secondary)
+            } else if !subject.isRemoved {
+                NavigationLink("Open clip", value: ModerationRoute.clip(clip)).buttonStyle(.secondary)
+            }
+        }
+        if let person = subject.userId {
+            NavigationLink("Open person", value: ModerationRoute.personID(person)).buttonStyle(.secondary)
         }
     }
 
@@ -191,20 +211,6 @@ struct ReportView: View {
         ) { [session, report] in
             try await session.api.resolve(report: report.id, action)
             session.show(done)
-        }
-    }
-}
-
-extension APIClient {
-    fileprivate func subject(of report: Report) async throws -> String? {
-        do {
-            switch report.reportableType {
-            case "clip": return try await clip(id: report.reportableId).title
-            case "user": return try await publicProfile(of: report.reportableId).username
-            default: return nil
-            }
-        } catch APIError.server(status: 404, _, _) {
-            return nil
         }
     }
 }

@@ -31,18 +31,43 @@ class ModerationTest {
         )
     }
 
+    @Test
+    fun saysWhatWasReported() = runBlocking {
+        fun report(type: String, subject: String = "null") = """{"id": "a", "reportable_type": "$type",
+            "reportable_id": "b", "reason": "spam", "status": "pending", "created_at": "2026-12-01T12:00:00Z",
+            "subject": $subject}"""
+        val reports = listOf(
+            report("comment", """{"username": "al", "clip_title": "A clip", "comment": "Buy this", "is_removed": false}"""),
+            report("comment", """{"username": "al", "comment": "[removed]", "is_removed": true}"""),
+            report("clip", """{"clip_title": "A clip", "is_removed": true}"""),
+            report("user", """{"username": "al", "is_removed": false}"""),
+            report("clip"),
+        )
+        val api = StubApi(200 to """{"data": $reports, "meta": {"page": 1, "total": 5, "total_pages": 1}}""")
+        assertEquals(
+            listOf(
+                "Buy this", "This comment was already removed.", "A clip (already removed)", "al",
+                "This clip no longer exists.",
+            ),
+            api.client.reports(null, null, 1).page().items.map(Report::about),
+        )
+    }
+
     /** The audit log is the one answer with camelCase names. */
     @Test
     fun readsTheAuditLog() = runBlocking {
         val api = StubApi(
             200 to """{"logs": [{"id": "a", "action": "ban_user", "entityType": "comment_suspension",
                 "actor": {"id": "b", "username": "mod"}, "target": {"id": "c", "username": ""}, "reason": "Spam",
+                "createdAt": "2026-12-01T12:00:00Z"}, {"id": "d", "action": "ban_user", "entityType": "user",
+                "actor": {"id": "b", "username": "mod"}, "target": {"id": "c", "username": "al"},
                 "createdAt": "2026-12-01T12:00:00Z"}], "total": 51, "limit": 50, "offset": 0}""",
         )
         val page = api.client.auditLog(AuditAction.BanUser, AuditPeriod.All, "spam", "c", 0)
         assertEquals(50, page.next)
-        assertEquals("User banned", page.items.single().title)
-        assertEquals("By mod · Comment Suspension · today", page.items.single().detail("today"))
+        assertEquals("User banned", page.items.first().title)
+        assertEquals("By mod · Comment Suspension · today", page.items.first().detail("today"))
+        assertEquals("By mod · About al · today", page.items.last().detail("today"))
         val query = api.requests.single()
         assertEquals("ban_user", query.queryParameter("action"))
         assertEquals("c", query.queryParameter("target"))

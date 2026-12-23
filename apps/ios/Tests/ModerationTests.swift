@@ -19,15 +19,33 @@ extension StubbedTests { @Suite @MainActor struct ModerationTests {
             == "1 of 3 items approved. 2 skipped because they were no longer pending.")
     }
 
+    @Test func saysWhatWasReported() async throws {
+        func report(_ type: String, _ subject: String) -> String {
+            #"{"id": "\#(id.path)", "reportable_type": "\#(type)", "reportable_id": "\#(id.path)", "reason": "spam", "status": "pending", "created_at": "2026-12-01T12:00:00Z"\#(subject)}"#
+        }
+        let body = [
+            report("comment", #", "subject": {"username": "al", "clip_title": "A clip", "comment": "Buy this", "is_removed": false}"#),
+            report("comment", #", "subject": {"username": "al", "clip_title": "A clip", "comment": "[removed]", "is_removed": true}"#),
+            report("clip", #", "subject": {"clip_title": "A clip", "is_removed": true}"#),
+            report("user", #", "subject": {"username": "al", "is_removed": false}"#),
+            report("clip", ""),
+        ].joined(separator: ", ")
+        let api = client([.init(status: 200, body: #"{"data": [\#(body)], "meta": {"page": 1, "total": 5, "total_pages": 1}}"#)])
+        #expect(try await api.reports(status: nil, type: nil, page: 1).page.items.map(\.about) == [
+            "Buy this", "This comment was already removed.", "A clip (already removed)", "al", "This clip no longer exists.",
+        ])
+    }
+
     /// The audit log is the one answer with camelCase names.
     @Test func readsTheAuditLog() async throws {
-        let body = #"{"logs": [{"id": "\#(id.path)", "action": "ban_user", "entityType": "comment_suspension", "actor": {"id": "\#(id.path)", "username": "mod"}, "target": {"id": "\#(id.path)", "username": ""}, "reason": "Spam", "createdAt": "2026-12-01T12:00:00Z"}], "total": 51, "limit": 50, "offset": 0}"#
+        let body = #"{"logs": [{"id": "\#(id.path)", "action": "ban_user", "entityType": "comment_suspension", "actor": {"id": "\#(id.path)", "username": "mod"}, "target": {"id": "\#(id.path)", "username": ""}, "reason": "Spam", "createdAt": "2026-12-01T12:00:00Z"}, {"id": "\#(clip.path)", "action": "ban_user", "entityType": "user", "actor": {"id": "\#(id.path)", "username": "mod"}, "target": {"id": "\#(id.path)", "username": "al"}, "createdAt": "2026-12-01T12:00:00Z"}], "total": 51, "limit": 50, "offset": 0}"#
         let page = try await client([.init(status: 200, body: body)])
             .auditLog(action: .banUser, period: .all, search: "spam", about: id, offset: 0)
         #expect(page.next == 50)
         #expect(page.items.first?.title == "User banned")
         #expect(page.items.first?.entityType == "comment_suspension")
         #expect(page.items.first?.detail.hasPrefix("By mod · Comment Suspension · ") == true)
+        #expect(page.items.last?.detail.hasPrefix("By mod · About al · ") == true)
         let query = try #require(StubURLProtocol.lastURL?.query())
         #expect(query.contains("action=ban_user") && query.contains("target=\(id.path)") && !query.contains("startDate"))
     }
