@@ -56,6 +56,13 @@ extension View {
     }
 }
 
+extension APIError {
+    /// What the API said was wrong with what was typed.
+    var complaint: String? {
+        if case let .server(status, message?, _) = self, [400, 409].contains(status) { message } else { nil }
+    }
+}
+
 /// A button that shows what a list is filtered by and opens the other choices.
 struct FilterMenu<Choice: Hashable & CaseIterable>: View where Choice.AllCases: RandomAccessCollection {
     let title: String

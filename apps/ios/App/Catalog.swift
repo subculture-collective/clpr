@@ -13,7 +13,7 @@ struct ClipCollection: Hashable {
     let source: Source
 }
 
-struct Topic: Decodable, Identifiable, Sendable {
+struct Topic: Decodable, Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let slug: String

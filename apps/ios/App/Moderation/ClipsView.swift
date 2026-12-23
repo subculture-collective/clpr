@@ -71,7 +71,7 @@ private struct ClipSearchView: View {
     }
 }
 
-private extension APIClient {
+extension APIClient {
     /// Every clip, newest first, or the ones a search finds.
     func clips(matching search: SearchRequest?, page: Int) async throws -> Page<Clip, Int> {
         guard let search else { return try await clips(page: page) }

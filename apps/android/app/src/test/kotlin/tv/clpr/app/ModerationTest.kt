@@ -1,8 +1,11 @@
 package tv.clpr.app
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val CLIP = "00000000-0000-4000-8000-000000000001"
@@ -73,5 +76,50 @@ class ModerationTest {
             "Turn on two-factor sign-in on clpr.tv, then try again.",
             ApiError.Server(403, "MFA", "MFA_REQUIRED").advice,
         )
+    }
+
+    @Test
+    fun keepsAnAdminsScriptFilters() = runBlocking {
+        val script = """{"id": "a", "name": "Picks", "sort": "top", "timeframe": "week", "clip_limit": 10,
+            "visibility": "public", "is_active": true, "schedule": "hourly", "strategy": "sleeper_hits",
+            "game_id": "509658", "exclude_tags": ["spoiler"], "min_view_count": 5, "exclude_nsfw": false,
+            "top_10k_streamers": true, "retention_days": 30}"""
+        val api = StubApi(200 to """{"data": [$script]}""", 200 to "{}")
+        val found = api.client.smartPlaylists(ScriptOwner.Platform).single()
+        assertEquals(true, found.filters.top10KStreamers)
+        assertEquals(false, found.filters.excludeNsfw)
+        assertEquals(5, found.filters.minViewCount)
+        api.client.updateSmartPlaylist("a", found.rules, ScriptOwner.Platform, found.filters.copy(excludeTags = emptyList()))
+        val sent = api.sent.last()
+        assertTrue(sent.startsWith("PUT admin/playlist-scripts/a "))
+        for (field in listOf(
+            """"top_10k_streamers":true""", """"strategy":"sleeper_hits"""", """"schedule":"hourly"""",
+            """"exclude_tags":[]""",
+        )) assertTrue(field, field in sent)
+        // An empty text would be kept, and then match no clips.
+        for (name in listOf("tag", "language", "seed_clip_id")) assertFalse(name, "\"$name\":" in sent)
+    }
+
+    @Test
+    fun readsEveryPageOfACollection() = runBlocking {
+        val clip = """{"id": "$CLIP", "twitch_clip_id": "a", "twitch_clip_url": "https://clips.twitch.tv/a",
+            "title": "One", "creator_name": "c", "broadcaster_name": "b", "view_count": 1, "vote_score": 0,
+            "created_at": "2026-12-01T12:00:00Z", "is_nsfw": false}"""
+        val api = StubApi(200 to """{"clips": [$clip], "has_more": true}""", 200 to """{"clips": null, "has_more": false}""")
+        assertEquals(1, api.client.curatedClips("a").size)
+        assertEquals("2", api.requests[1].queryParameter("page"))
+        assertEquals("100", api.requests[1].queryParameter("limit"))
+    }
+
+    @Test
+    fun namesASlugAndReadsAFailedWebhook() {
+        assertEquals("speed-runs-co", topicSlug("  Speed runs & Co.! "))
+        val failure = json.decodeFromString<WebhookFailure>(
+            """{"id": "a", "event_type": "clip.submitted", "payload": "{\"a\":1}", "error_message": "timeout",
+                "attempt_count": 3, "moved_to_dlq_at": "2026-12-01T12:00:00Z",
+                "replayed_at": "2026-12-02T12:00:00Z", "replay_successful": false}""",
+        )
+        assertEquals("Replay failed", failure.state)
+        assertTrue("\n" in failure.readablePayload)
     }
 }

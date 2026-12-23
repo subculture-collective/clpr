@@ -30,7 +30,7 @@ suspend fun ApiClient.removeClip(id: String, reason: String) {
 }
 
 /** Every clip, newest first, or the ones a search finds. */
-private suspend fun ApiClient.clipsMatching(text: String, page: Int): Page<Clip, Int> {
+suspend fun ApiClient.clipsMatching(text: String, page: Int): Page<Clip, Int> {
     if (text.isEmpty()) return clips(page)
     val found = search(SearchRequest(text, type = SearchType.Clips), page)
     return Page(found.items.filterIsInstance<SearchHit.Found>().map { it.clip }, found.next)

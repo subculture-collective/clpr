@@ -21,6 +21,15 @@ enum ModerationRoute: Hashable {
     case people
     case person(AdminUser)
     case personID(UUID)
+    case analytics
+    case collections
+    case countdowns
+    case topics
+    case tags
+    case tagPromotion
+    case automation
+    case sync
+    case webhooks
 }
 
 struct ModerationDestination: View {
@@ -43,6 +52,15 @@ struct ModerationDestination: View {
         case .people: AdminPeopleView(api: api)
         case .person(let user): PersonView(user: user)
         case .personID(let id): FoundPersonView(api: api, id: id)
+        case .analytics: AnalyticsView(api: api)
+        case .collections: CollectionsAdminView(api: api)
+        case .countdowns: CountdownsAdminView(api: api)
+        case .topics: TopicsAdminView(api: api)
+        case .tags: TagsAdminView(api: api)
+        case .tagPromotion: TagPromotionView(api: api)
+        case .automation: SmartPlaylistsView(api: api, owner: .platform)
+        case .sync: SyncView(api: api)
+        case .webhooks: WebhooksView(api: api)
         }
     }
 }
@@ -52,6 +70,9 @@ struct WaitingCounts: Sendable {
     var queue = 0
     var reports = 0
     var submissions = 0
+    var removals = 0
+    var promotions = 0
+    var webhooks = 0
 }
 
 extension APIClient {
@@ -60,7 +81,13 @@ extension APIClient {
         async let queue = try? queueStats().totalPending
         async let reports = isAdmin ? (try? reports(status: "pending", type: nil, page: 1, limit: 1).meta.total) : nil
         async let submissions = try? pendingSubmissions(page: 1, limit: 1).meta.total
-        return await WaitingCounts(queue: queue ?? 0, reports: reports ?? 0, submissions: submissions ?? 0)
+        async let removals = isAdmin ? (try? countdownRemovals().count) : nil
+        async let promotions = isAdmin ? (try? tagPromotionCount()) : nil
+        async let webhooks = isAdmin ? (try? webhookFailureCount()) : nil
+        return await WaitingCounts(
+            queue: queue ?? 0, reports: reports ?? 0, submissions: submissions ?? 0, removals: removals ?? 0,
+            promotions: promotions ?? 0, webhooks: webhooks ?? 0
+        )
     }
 }
 
@@ -74,6 +101,10 @@ struct ModerationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if session.account?.canModerate == true {
+                    if isAdmin {
+                        heading("Overview")
+                        row(.analytics, "Platform analytics", "Audience and platform health")
+                    }
                     heading("Moderation")
                     row(.queue, "Review queue", "Prioritized moderation work", waiting: waiting.queue)
                     if isAdmin { row(.reports, "Reports", "User-submitted reports", waiting: waiting.reports) }
@@ -82,9 +113,26 @@ struct ModerationView: View {
                     row(.submissions, "Submissions", "Approve community submissions", waiting: waiting.submissions)
                     if isAdmin { row(.moderators, "Moderators", "Roles and permissions") }
                     row(.auditLog(about: nil), "Audit logs", "Administrative activity")
+                    heading("Discovery")
+                    row(.collections, "Curated collections", "Featured clip collections")
                     if isAdmin {
-                        heading("Operations")
-                        row(.people, "People", "Signed-in users, imported creators and staff")
+                        row(.automation, "Playlist automation", "Rules for generated collections")
+                        row(.countdowns, "Countdowns", "Exclusions and video takedowns", waiting: waiting.removals)
+                    }
+                    row(.topics, "Topics", "Editorial topic taxonomy")
+                    if isAdmin {
+                        row(.tags, "Tags", "Tag cleanup and blacklist")
+                        row(.tagPromotion, "Tag promotion", "Review emerging tags", waiting: waiting.promotions)
+                    }
+                    heading("Operations")
+                    if isAdmin { row(.people, "People", "Signed-in users, imported creators and staff") }
+                    row(.sync, "Sync controls", "Twitch ingestion controls")
+                    if isAdmin {
+                        row(.webhooks, "Webhook failures", "Replay failed deliveries", waiting: waiting.webhooks)
+                        Link(destination: URL(string: "https://clpr.tv/admin/api-docs")!) {
+                            LinkRow(title: "API reference", detail: "Opens clpr.tv in your browser")
+                        }
+                        .buttonStyle(.plain)
                     }
                 } else {
                     Text("This account can't use moderation tools.")

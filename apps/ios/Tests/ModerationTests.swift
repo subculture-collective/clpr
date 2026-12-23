@@ -55,6 +55,44 @@ extension StubbedTests { @Suite @MainActor struct ModerationTests {
         #expect(needsCode.advice == "Turn on two-factor sign-in on clpr.tv, then try again.")
     }
 
+    @Test func keepsAnAdminsScriptFilters() async throws {
+        let script = #"{"id": "\#(id.path)", "name": "Picks", "sort": "top", "timeframe": "week", "clip_limit": 10, "visibility": "public", "is_active": true, "schedule": "hourly", "strategy": "sleeper_hits", "game_id": "509658", "exclude_tags": ["spoiler"], "min_view_count": 5, "exclude_nsfw": false, "top_10k_streamers": true, "retention_days": 30}"#
+        let api = client([.init(status: 200, body: #"{"data": [\#(script)]}"#), .init(status: 200, body: "{}")])
+        let found = try #require(try await api.smartPlaylists(.platform).first)
+        #expect(found.filters.top10KStreamers && !found.filters.excludeNsfw && found.filters.minViewCount == 5)
+        var filters = found.filters
+        filters.excludeTags = []
+        try await api.updateSmartPlaylist(id, ScriptBody(rules: found.rules, filters: filters), .platform)
+        let sent = try #require(StubURLProtocol.requests.last)
+        #expect(sent.route == "PUT admin/playlist-scripts/\(id.path)")
+        let body = try #require(JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
+        #expect(body["top_10k_streamers"] as? Bool == true)
+        #expect(body["strategy"] as? String == "sleeper_hits")
+        #expect(body["schedule"] as? String == "hourly")
+        #expect((body["exclude_tags"] as? [String])?.isEmpty == true)
+        // An empty text would be kept, and then match no clips.
+        #expect(body["tag"] == nil && body["language"] == nil && body["seed_clip_id"] == nil)
+    }
+
+    @Test func readsEveryPageOfACollection() async throws {
+        let clip = #"{"id": "\#(self.clip.path)", "twitch_clip_id": "a", "twitch_clip_url": "https://clips.twitch.tv/a", "title": "One", "creator_name": "c", "broadcaster_name": "b", "view_count": 1, "vote_score": 0, "created_at": "2026-12-01T12:00:00Z", "is_nsfw": false}"#
+        let api = client([
+            .init(status: 200, body: #"{"clips": [\#(clip)], "has_more": true}"#),
+            .init(status: 200, body: #"{"clips": null, "has_more": false}"#),
+        ])
+        #expect(try await api.curatedClips(of: id).count == 1)
+        #expect(StubURLProtocol.requests.count == 2)
+        #expect(StubURLProtocol.lastURL?.query() == "limit=100&page=2")
+    }
+
+    @Test func namesASlugAndReadsAFailedWebhook() throws {
+        #expect(TopicSplit.slug(for: "  Speed runs & Co.! ") == "speed-runs-co")
+        let body = #"{"id": "\#(id.path)", "event_type": "clip.submitted", "payload": "{\"a\":1}", "error_message": "timeout", "attempt_count": 3, "moved_to_dlq_at": "2026-12-01T12:00:00Z", "replayed_at": "2026-12-02T12:00:00Z", "replay_successful": false}"#
+        let failure = try JSONDecoder.clpr.decode(WebhookFailure.self, from: Data(body.utf8))
+        #expect(failure.state == "Replay failed")
+        #expect(failure.readablePayload.contains("\n"))
+    }
+
     private func client(_ responses: [StubURLProtocol.Response]) -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         StubURLProtocol.install(responses, in: configuration)

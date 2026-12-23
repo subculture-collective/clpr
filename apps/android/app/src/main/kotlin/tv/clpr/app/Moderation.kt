@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +56,18 @@ val Account.canModerate get() = isAdmin || role == "moderator"
 @Serializable data object AdminPeopleRoute
 @Serializable data class PersonRoute(val person: String)
 @Serializable data class FoundPersonRoute(val id: String)
+@Serializable data object AnalyticsRoute
+@Serializable data object CollectionsAdminRoute
+@Serializable data class CollectionAdminRoute(val id: String, val name: String)
+@Serializable data object CountdownsAdminRoute
+@Serializable data object TopicsAdminRoute
+@Serializable data class TopicAdminRoute(val id: String, val name: String, val slug: String)
+@Serializable data object TagsAdminRoute
+@Serializable data object TagPromotionRoute
+@Serializable data object AutomationRoute
+@Serializable data class ScriptRoute(val id: String)
+@Serializable data object SyncRoute
+@Serializable data object WebhooksRoute
 
 /** The screens behind the Moderation row on the You tab. */
 fun NavGraphBuilder.moderationScreens(nav: Navigator) {
@@ -77,13 +90,32 @@ fun NavGraphBuilder.moderationScreens(nav: Navigator) {
         PersonScreen(person, nav)
     }
     composable<FoundPersonRoute> { FoundPersonScreen(it.toRoute<FoundPersonRoute>().id, nav) }
+    composable<AnalyticsRoute> { AnalyticsScreen(nav.api, nav::back) }
+    composable<CollectionsAdminRoute> { CollectionsAdminScreen(nav) }
+    composable<CollectionAdminRoute> { CollectionAdminScreen(it.toRoute<CollectionAdminRoute>(), nav) }
+    composable<CountdownsAdminRoute> { CountdownsAdminScreen(nav) }
+    composable<TopicsAdminRoute> { TopicsAdminScreen(nav) }
+    composable<TopicAdminRoute> { TopicAdminScreen(it.toRoute<TopicAdminRoute>(), nav) }
+    composable<TagsAdminRoute> { TagsAdminScreen(nav) }
+    composable<TagPromotionRoute> { TagPromotionScreen(nav) }
+    composable<AutomationRoute> { SmartPlaylistsScreen(nav, ScriptOwner.Platform) }
+    composable<ScriptRoute> { SmartPlaylistScreen(it.toRoute<ScriptRoute>().id, nav, ScriptOwner.Platform) }
+    composable<SyncRoute> { SyncScreen(nav::back) }
+    composable<WebhooksRoute> { WebhooksScreen(nav.api, nav::back) }
 }
 
 fun Navigator.openSubmission(submission: PendingSubmission) = open(PendingSubmissionRoute(json.encodeToString(submission)))
 fun Navigator.openPerson(person: AdminUser) = open(PersonRoute(json.encodeToString(person)))
 
 /** How much is waiting beside each section. */
-data class WaitingCounts(val queue: Int = 0, val reports: Int = 0, val submissions: Int = 0)
+data class WaitingCounts(
+    val queue: Int = 0,
+    val reports: Int = 0,
+    val submissions: Int = 0,
+    val removals: Int = 0,
+    val promotions: Int = 0,
+    val webhooks: Int = 0,
+)
 
 /** A count that can't be loaded is left out. */
 suspend fun ApiClient.waitingCounts(isAdmin: Boolean): WaitingCounts {
@@ -96,6 +128,9 @@ suspend fun ApiClient.waitingCounts(isAdmin: Boolean): WaitingCounts {
         count { reviewStats().totalPending },
         count { if (isAdmin) reports("pending", null, 1, limit = 1).meta.total else 0 },
         count { pendingSubmissions(1, limit = 1).meta.total },
+        count { if (isAdmin) countdownRemovals().size else 0 },
+        count { if (isAdmin) tagPromotionCount() else 0 },
+        count { if (isAdmin) webhookFailureCount() else 0 },
     )
 }
 
@@ -120,6 +155,10 @@ private fun ModerationScreen(nav: Navigator) = Screen("Moderation", nav::back) {
             LinkRow(title, if (count > 0) "$count waiting" else detail) { nav.open(route) }
             HorizontalDivider(color = Theme.border)
         }
+        if (account.isAdmin) {
+            GroupHeading("Overview")
+            Section(AnalyticsRoute, "Platform analytics", "Audience and platform health")
+        }
         GroupHeading("Moderation")
         Section(ReviewQueueRoute, "Review queue", "Prioritized moderation work", waiting.queue)
         if (account.isAdmin) Section(ReportsRoute, "Reports", "User-submitted reports", waiting.reports)
@@ -128,9 +167,26 @@ private fun ModerationScreen(nav: Navigator) = Screen("Moderation", nav::back) {
         Section(PendingSubmissionsRoute, "Submissions", "Approve community submissions", waiting.submissions)
         if (account.isAdmin) Section(ModeratorsRoute, "Moderators", "Roles and permissions")
         Section(AuditLogRoute(), "Audit logs", "Administrative activity")
+        GroupHeading("Discovery")
+        Section(CollectionsAdminRoute, "Curated collections", "Featured clip collections")
         if (account.isAdmin) {
-            GroupHeading("Operations")
-            Section(AdminPeopleRoute, "People", "Signed-in users, imported creators and staff")
+            Section(AutomationRoute, "Playlist automation", "Rules for generated collections")
+            Section(CountdownsAdminRoute, "Countdowns", "Exclusions and video takedowns", waiting.removals)
+        }
+        Section(TopicsAdminRoute, "Topics", "Editorial topic taxonomy")
+        if (account.isAdmin) {
+            Section(TagsAdminRoute, "Tags", "Tag cleanup and blacklist")
+            Section(TagPromotionRoute, "Tag promotion", "Review emerging tags", waiting.promotions)
+        }
+        GroupHeading("Operations")
+        if (account.isAdmin) Section(AdminPeopleRoute, "People", "Signed-in users, imported creators and staff")
+        Section(SyncRoute, "Sync controls", "Twitch ingestion controls")
+        if (account.isAdmin) {
+            Section(WebhooksRoute, "Webhook failures", "Replay failed deliveries", waiting.webhooks)
+            val uriHandler = LocalUriHandler.current
+            LinkRow("API reference", "Opens clpr.tv in your browser") {
+                uriHandler.openUri("https://clpr.tv/admin/api-docs")
+            }
         }
     }
 }
@@ -161,6 +217,9 @@ fun Confirm(confirmation: Confirmation?, onDismiss: () -> Unit) {
         session.decide(confirmation.failure, confirmation.action)
     }
 }
+
+/** What the server says is wrong with what was sent. */
+val ApiError.complaint get() = (this as? ApiError.Server)?.takeIf { it.status == 400 || it.status == 409 }?.message
 
 /** Runs a decision that another moderator may have made first, then lets the lists load again. */
 fun Session.decide(failure: String, action: suspend () -> Unit) = perform("moderate", failure) {
