@@ -65,7 +65,7 @@ class RankedClip(val clip: Clip, val figures: ClipFigures) {
 /** A fraction as "4.25%". */
 fun percent(fraction: Double, digits: Int = 2): String = String.format(Locale.getDefault(), "%.${digits}f%%", fraction * 100)
 
-/** How many views or votes a day brought. */
+/** What one day brought, like views. */
 @Serializable
 data class TrendPoint(val date: Instant, val value: Long) {
     val day get() = monthAndDay(date, ZoneOffset.UTC)
@@ -121,7 +121,7 @@ enum class TrendRange(val days: Int, val title: String) {
 private class RankedClips(val clips: List<JsonObject>? = null)
 
 @Serializable
-private class Trend(val data: List<TrendPoint>? = null)
+class Trend(val data: List<TrendPoint>? = null)
 
 suspend fun ApiClient.creatorReport(name: String, ranking: ClipRanking, days: Int): CreatorReport = coroutineScope {
     val path = "creators/$name/analytics"
@@ -243,7 +243,7 @@ private fun Figures(overview: CreatorOverview) {
 
 /** A bar for each day, and the same in words underneath. */
 @Composable
-private fun TrendChart(title: String, points: List<TrendPoint>, empty: String) {
+fun TrendChart(title: String, points: List<TrendPoint>, empty: String) {
     FormHeading(title)
     if (points.isEmpty()) {
         Note(empty)

@@ -117,6 +117,16 @@ settings and clip packs appear only on your own. A creator's page has a Manage
 button for those who may use it. Analytics are found by the creator's name, and
 their charts are drawn on a Canvas with the same figures in words.
 
+## Moderation
+
+Accounts with the moderator or admin role get a Moderation row on the You tab,
+with the review queue, reports, submissions, clips, comments, people, moderators
+and the audit log, then analytics, curated collections, playlist automation,
+countdowns, topics, tags, sync and webhook failures. The API reference stays on
+the website. The app only hides what a role can't use; the API decides. The
+website asks for two-factor sign-in for these tools, and the app says so when the
+API refuses for that reason. Removing a clip or a comment can't be undone.
+
 ## Links
 
 clpr.tv links to a clip, playlist, profile, creator, topic, tag, featured list or

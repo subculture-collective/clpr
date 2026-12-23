@@ -36,7 +36,7 @@ struct RankedClip: Decodable, Identifiable, Sendable {
     }
 }
 
-/// How many views or votes a day brought.
+/// What one day brought, like views.
 struct TrendPoint: Decodable, Identifiable, Sendable {
     let date: Date
     let value: Int
@@ -238,25 +238,8 @@ struct CreatorAnalyticsView: View {
             ForEach(Self.ranges, id: \.0) { Text($0.1) }
         }
         .pickerStyle(.segmented)
-        chart("Views over time", report.views, empty: "No view history recorded for this period yet.")
-        chart("Votes over time", report.votes, empty: "No votes recorded for this period yet.")
-    }
-
-    @ViewBuilder private func chart(_ title: String, _ points: [TrendPoint], empty: String) -> some View {
-        Text(title).font(Theme.title).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
-        if points.isEmpty {
-            note(empty)
-        } else {
-            Chart(points) { point in
-                BarMark(x: .value("Day", point.date, unit: .day), y: .value("Count", point.value))
-                    .foregroundStyle(Theme.action)
-                    .accessibilityLabel(point.day)
-                    .accessibilityValue(point.value.formatted())
-            }
-            .frame(height: 180)
-            .accessibilityLabel(title)
-            note(points.summary)
-        }
+        TrendChart(title: "Views over time", points: report.views, empty: "No view history recorded for this period yet.")
+        TrendChart(title: "Votes over time", points: report.votes, empty: "No votes recorded for this period yet.")
     }
 
     @ViewBuilder private func audience(_ audience: Audience) -> some View {
@@ -296,5 +279,32 @@ struct CreatorAnalyticsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(Theme.body).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A bar for each day, and the same in words underneath.
+struct TrendChart: View {
+    let title: String
+    let points: [TrendPoint]
+    let empty: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(Theme.title).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
+            if !points.isEmpty {
+                Chart(points) { point in
+                    BarMark(x: .value("Day", point.date, unit: .day), y: .value("Count", point.value))
+                        .foregroundStyle(Theme.action)
+                        .accessibilityLabel(point.day)
+                        .accessibilityValue(point.value.formatted())
+                }
+                .frame(height: 180)
+                .accessibilityLabel(title)
+            }
+            Text(points.isEmpty ? empty : points.summary)
+                .font(Theme.body)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

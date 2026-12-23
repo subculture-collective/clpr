@@ -36,6 +36,8 @@ final class Session {
     private(set) var changes: [LibraryPart: Int] = [:]
     /// Set after a first sign-in by someone who hasn't chosen what they want to see.
     var offersInterests = false
+    /// Counts the decisions made on the moderation screens, so their lists load again.
+    var moderationVersion = 0
 
     init(api: APIClient) {
         self.api = api

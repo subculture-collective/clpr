@@ -30,5 +30,6 @@ extension View {
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
+            .navigationDestination(for: ModerationRoute.self) { ModerationDestination(route: $0, api: api) }
     }
 }

@@ -110,7 +110,7 @@ fun <Choice> ChoiceRow(
 }
 
 @Composable
-fun SwitchRow(title: String, detail: String, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, detail: String?, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(isOn, enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp)
             .padding(vertical = 8.dp),
@@ -118,7 +118,7 @@ fun SwitchRow(title: String, detail: String, isOn: Boolean, enabled: Boolean = t
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Theme.textPrimary, style = Theme.body)
-            Text(detail, color = Theme.textSecondary, style = Theme.body)
+            detail?.let { Text(it, color = Theme.textSecondary, style = Theme.body) }
         }
         Switch(isOn, onCheckedChange = null, enabled = enabled)
     }

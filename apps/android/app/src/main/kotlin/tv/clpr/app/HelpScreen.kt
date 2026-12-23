@@ -68,6 +68,7 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
                 "clips, the clips you watch, your settings and the changes you make to clips. The app keeps your sign-in " +
                 "encrypted on this device, outside backups.",
         )
+        Paragraph("If you moderate, clpr.tv records your decisions and the reasons you write, under your account.")
         Paragraph("If you write to us, clpr.tv keeps your message and email address so that we can answer.")
         Paragraph(
             "If you submit a clip, clpr.tv receives the link or the video you pick and what you write about it. The " +

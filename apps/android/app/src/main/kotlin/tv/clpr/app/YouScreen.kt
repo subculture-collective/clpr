@@ -34,14 +34,18 @@ fun YouScreen(onOpen: (route: Any) -> Unit) = Screen("You") { modifier ->
             Header(account) { onOpen(UserRoute(account.username)) }
         }
         HorizontalDivider(color = Theme.border)
-        if (account?.hasCreatorTools == true) {
-            LinkRow("Creator tools", "Manage clips and see how they're doing.", onClick = { onOpen(CreatorToolsRoute) })
-            HorizontalDivider(color = Theme.border)
-        }
         if (account != null) {
             LinkRow("Notifications", session.unread.takeIf { it > 0 }?.let { "$it unread" }) {
                 onOpen(NotificationsRoute)
             }
+            HorizontalDivider(color = Theme.border)
+        }
+        if (account?.hasCreatorTools == true) {
+            LinkRow("Creator tools", "Manage clips and see how they're doing.") { onOpen(CreatorToolsRoute) }
+            HorizontalDivider(color = Theme.border)
+        }
+        if (account?.canModerate == true) {
+            LinkRow("Moderation", "Review queue, submissions and more.") { onOpen(ModerationRoute) }
             HorizontalDivider(color = Theme.border)
         }
         SubmissionRows(onOpen)

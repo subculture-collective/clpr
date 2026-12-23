@@ -70,4 +70,5 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     }
     libraryScreens(nav)
     discoveryScreens(nav)
+    moderationScreens(nav)
 }
