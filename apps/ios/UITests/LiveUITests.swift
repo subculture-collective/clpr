@@ -42,6 +42,37 @@ final class LiveUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Deleted by its author"].firstMatch.waitForExistence(timeout: 20))
     }
 
+    func testFollowsAndSavesAPreference() throws {
+        let app = signIn()
+        tap(app.item("Mobile Viewer, @mobile-viewer"))
+        XCTAssertTrue(app.staticTexts["@mobile-viewer"].waitForExistence(timeout: 20))
+        app.swipeUp()
+        tap(app.item("Following, 1 person"))
+        tap(app.item("Mobile Friend, @mobile-friend"))
+        // Unfollow and follow again, so the account ends as it began.
+        tap(app.buttons["Unfollow"])
+        tap(app.buttons["Follow"])
+        XCTAssertTrue(app.buttons["Unfollow"].waitForExistence(timeout: 20))
+        capture("live profile")
+
+        app.launch()
+        tap(app.tabBars.buttons["You"])
+        tap(app.item("Notifications"))
+        XCTAssertTrue(app.item("Mobile Friend replied to your comment").waitForExistence(timeout: 20))
+        capture("live notifications")
+        tap(app.navigationBars.buttons["Preferences"])
+        XCTAssertTrue(app.item("Email notifications").waitForExistence(timeout: 20))
+        let marketing = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Marketing")).firstMatch
+        for _ in 0..<8 where !marketing.isHittable { app.swipeUp() }
+        // Turned on and off again, so the account ends as it began.
+        for value in ["1", "0"] {
+            marketing.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: marketing)
+            waitForExpectations(timeout: 20)
+        }
+        capture("live preferences")
+    }
+
     /// Opens the app as a seeded account, signing in first if needed.
     func signIn() -> XCUIApplication {
         let app = XCUIApplication()

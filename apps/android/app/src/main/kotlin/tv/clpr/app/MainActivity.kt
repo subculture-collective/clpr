@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,7 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -132,6 +137,11 @@ fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {
         signIn.finish(link)
         onLinkOpened()
     }
+    // Asked when the app comes forward and after signing in, not on a timer.
+    LifecycleResumeEffect(session, session.account?.id) {
+        session.refreshUnread()
+        onPauseOrDispose {}
+    }
     CompositionLocalProvider(LocalSession provides session) {
         key(session.generation) { Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened) }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
@@ -184,7 +194,14 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> { YouScreen(onHelp = { screens.open(Help) }, onBlocked = { screens.open(BlockedRoute) }) }
+                    composable<You> {
+                        YouScreen(
+                            onProfile = { screens.open(UserRoute(it)) },
+                            onNotifications = { screens.open(NotificationsRoute) },
+                            onBlocked = { screens.open(BlockedRoute) },
+                            onHelp = { screens.open(Help) },
+                        )
+                    }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }
@@ -206,10 +223,15 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
         if (showsTabs) {
             NavigationBar(containerColor = Theme.surface) {
                 Tab.entries.forEach { tab ->
+                    val unread = if (tab == Tab.You) session.unread else 0
                     NavigationBarItem(
+                        // The item's picture isn't read out, so the number is said here.
+                        modifier = Modifier.semantics {
+                            if (unread > 0) stateDescription = "$unread unread notifications"
+                        },
                         selected = destination.hierarchy.any { it.hasRoute(tab.route::class) },
                         onClick = { nav.switchTo(tab) },
-                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                        icon = { TabIcon(tab, unread) },
                         label = { Text(tab.label, style = Theme.body) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Theme.background, indicatorColor = Theme.link,
@@ -220,6 +242,20 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             }
         }
     }
+}
+
+/** A tab's picture, with the number of unread notifications on it. */
+@Composable
+private fun TabIcon(tab: Tab, unread: Int) {
+    BadgedBox(
+        badge = {
+            if (unread > 0) {
+                Badge(containerColor = Theme.warning, contentColor = Theme.background) {
+                    Text("$unread")
+                }
+            }
+        },
+    ) { Icon(painterResource(tab.icon), contentDescription = null) }
 }
 
 /** Whether [route], as made by [routeFor], is already on screen. */

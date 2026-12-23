@@ -22,6 +22,8 @@ final class Session {
 
     let api: APIClient
     private(set) var account: Account?
+    /// Unread notifications, shown on the You tab.
+    var unread = 0
     /// Changes when someone signs out, so every screen starts over without their data.
     private(set) var generation = 0
     var prompt: Prompt?
@@ -106,6 +108,7 @@ final class Session {
 
     private func forget() {
         account = nil
+        unread = 0
         prompt = nil
         clipToAdd = nil
         generation += 1
