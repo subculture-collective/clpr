@@ -14,10 +14,6 @@ data class PrivacySettings(val profileVisibility: String, val showKarmaPublicly:
 @Serializable
 class SettingsAnswer(val settings: PrivacySettings)
 
-/** What a broadcaster decided about their clips in countdowns. */
-@Serializable
-data class CountdownControls(val excluded: Boolean, val exclusionSource: String?, val featured: Boolean)
-
 /** Two-step sign-in. */
 @Serializable
 class MfaStatus(
@@ -68,17 +64,6 @@ suspend fun ApiClient.save(settings: PrivacySettings) {
         },
     )
 }
-
-suspend fun ApiClient.countdownControls(): CountdownControls =
-    get<Envelope<CountdownControls>>("users/me/countdowns").data
-
-suspend fun ApiClient.excludeFromCountdowns(excluded: Boolean): CountdownControls =
-    send<Envelope<CountdownControls>>(
-        Method.PUT, "users/me/countdowns/exclusion", buildJsonObject { put("excluded", excluded) },
-    ).data
-
-suspend fun ApiClient.stopFeaturing(): CountdownControls =
-    send<Envelope<CountdownControls>>(Method.DELETE, "users/me/countdowns/feature").data
 
 suspend fun ApiClient.mfaStatus(): MfaStatus = get("auth/mfa/status")
 

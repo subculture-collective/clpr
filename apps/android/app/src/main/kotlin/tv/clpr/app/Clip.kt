@@ -39,6 +39,8 @@ data class Clip(
     val videoUrl: String? = null,
     /** An uploaded clip has this in place of [duration]. */
     val durationSeconds: Double? = null,
+    /** On the creator dashboard only. */
+    val isHidden: Boolean? = null,
 ) {
     @Serializable
     data class Submitter(val username: String, val displayName: String)

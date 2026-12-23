@@ -1,7 +1,6 @@
 import XCTest
 
 private let settings = #"{"settings": {"profile_visibility": "public", "show_karma_publicly": true}}"#
-private let countdowns = #"{"data": {"excluded": false, "featured": true}}"#
 private let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 private let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
@@ -17,7 +16,8 @@ final class SettingsUITests: XCTestCase {
             Stub(fixture("clips-populated")),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET users/me/settings", 200, settings),
-            Stub("GET users/me/countdowns", 200, countdowns),
+            Stub("GET users/me/countdowns", 200, #"{"data": {"excluded": false, "featured": true}}"#),
+            Stub("GET users/me/countdowns/placements", 200, #"{"data": []}"#),
             Stub("PUT users/me/settings", 200, "{}"),
             Stub("POST auth/logout-all", 200, "{}"),
         ], account: Accounts.viewer)
@@ -33,6 +33,11 @@ final class SettingsUITests: XCTestCase {
         try audit(app)
 
         // No audit after scrolling: it reports the text that has gone under the top bar.
+        reveal(app.item("Your clips in countdowns"), in: app)
+        app.item("Your clips in countdowns").tap()
+        XCTAssertTrue(app.switches["Leave my clips out"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+
         reveal(app.item("Delete account"), in: app)
         capture("settings, further down")
         app.item("Delete account").tap()
@@ -52,7 +57,6 @@ final class SettingsUITests: XCTestCase {
             Stub(fixture("clips-populated")),
             Stub("GET auth/me", 200, Accounts.viewer),
             Stub("GET users/me/settings", 200, settings),
-            Stub("GET users/me/countdowns", 200, countdowns),
             Stub("GET auth/mfa/status", 200, #"{"enabled": false, "backup_codes_remaining": 0, "required": false}"#),
             Stub("GET auth/mfa/status", 200, """
             {"enabled": true, "enrolled_at": "2026-12-22T10:00:00Z", "backup_codes_remaining": 10, "required": false}

@@ -109,8 +109,13 @@ struct CountdownEdition: Decodable, Identifiable, Hashable, Sendable {
     var id: String { "\(editionDate)/\(seriesSlug)" }
     var title: String { "Top \(size): \(seriesName)" }
 
-    var day: String {
-        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(editionDate) else { return editionDate }
+    var day: String { editionDate.asDay }
+}
+
+extension String {
+    /// A date like "2026-11-16" for reading.
+    var asDay: String {
+        guard let date = try? Date.ISO8601FormatStyle().year().month().day().parse(self) else { return self }
         return date.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
     }
 }

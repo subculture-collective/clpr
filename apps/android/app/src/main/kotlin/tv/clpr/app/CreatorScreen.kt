@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -92,9 +93,16 @@ suspend fun ApiClient.followCreator(id: String, follows: Boolean) {
 
 /** A creator's channel: who they are, whether they're live, and their clips. */
 @Composable
-fun CreatorScreen(id: String, name: String, api: ApiClient, onBack: () -> Unit, onOpen: (Clip) -> Unit) {
+fun CreatorScreen(
+    id: String,
+    name: String,
+    api: ApiClient,
+    onBack: () -> Unit,
+    onOpen: (Clip) -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
     val profile = viewModel(key = "profile") { LoadedModel { api.creator(id) } }
-    Screen(profile.value?.displayName ?: name, onBack) { modifier ->
+    Screen(profile.value?.displayName ?: name, onBack, actions) { modifier ->
         // A creator whose status can't be read is shown as not live.
         val live = viewModel(key = "live") { LoadedModel { api.liveStatus(id) } }
         var sort by rememberSaveable { mutableStateOf(CreatorSort.Recent) }

@@ -29,6 +29,7 @@ struct CreatorView: View {
     let id: String
     let name: String
     let api: APIClient
+    @Environment(Session.self) private var session
     @State private var profile: CreatorProfile?
     @State private var live: LiveStatus?
     @State private var sort = CreatorSort.recent
@@ -48,6 +49,11 @@ struct CreatorView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if session.account?.manages(id) == true {
+                NavigationLink("Manage", value: CreatorRoute.dashboard(creatorID: id))
+            }
+        }
         // A creator whose status can't be read is shown as not live.
         .task { live = try? await api.liveStatus(ofCreator: id) }
     }

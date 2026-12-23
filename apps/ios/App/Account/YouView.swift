@@ -15,6 +15,13 @@ struct YouView: View {
                         invitation
                     }
                     separator
+                    if session.account?.hasCreatorTools == true {
+                        NavigationLink(value: CreatorRoute.tools) {
+                            LinkRow(title: "Creator tools", detail: "Manage clips and see how they're doing.")
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     if session.isSignedIn {
                         NavigationLink(value: PeopleRoute.notifications) {
                             LinkRow(title: "Notifications", detail: session.unread > 0 ? "\(session.unread) unread" : nil)

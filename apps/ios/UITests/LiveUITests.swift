@@ -251,10 +251,76 @@ final class LiveUITests: XCTestCase {
         return String(format: "%06d", number % 1_000_000)
     }
 
+    /// KNIGHTPANTHER16 made one clip on the disposable API; it ends as it began. So does the sign-in,
+    /// which other tests expect to be the viewer's.
+    func testManagesACreatorsClip() {
+        let app = XCUIApplication()
+        app.launch()
+        signOut(app)
+        app.buttons["Sign in with Twitch"].tap()
+        let name = app.textFields["Test account"]
+        tap(name)
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "mobile-admin")
+        tap(app.buttons["Use a test account"])
+        defer {
+            app.terminate()
+            app.launch()
+            signOut(app)
+        }
+
+        tap(app.tabBars.buttons["Search"])
+        let field = app.searchFields.firstMatch
+        tap(field)
+        field.typeText("Going to the Top")
+        tap(app.item("Going to the Top"))
+        let channel = app.item("Creator, KNIGHTPANTHER16")
+        XCTAssertTrue(channel.waitForExistence(timeout: 30))
+        for _ in 0..<6 where !channel.isHittable { app.swipeUp() }
+        channel.tap()
+        tap(app.buttons["Manage"])
+        XCTAssertTrue(app.item("Going to the Top").waitForExistence(timeout: 30))
+        capture("live dashboard")
+
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More for Going to the Top")).firstMatch
+        rename(app, more, deleting: 0, typing: " check")
+        tap(more)
+        tap(app.buttons["Hide clip"])
+        XCTAssertTrue(app.staticTexts["Clip hidden."].waitForExistence(timeout: 30))
+        capture("live hidden clip")
+        tap(more)
+        tap(app.buttons["Show clip"])
+        XCTAssertTrue(app.staticTexts["Clip is public again."].waitForExistence(timeout: 30))
+        rename(app, more, deleting: " check".count, typing: "")
+
+        app.buttons["Analytics"].tap()
+        XCTAssertTrue(app.staticTexts["Top clips"].waitForExistence(timeout: 30))
+        capture("live analytics")
+    }
+
     private func signOut(_ app: XCUIApplication) {
-        for _ in 0..<5 where !app.item("Sign out").isHittable { app.swipeUp() }
-        app.item("Sign out").tap()
+        tap(app.tabBars.buttons["You"])
+        if app.buttons["Sign in with Twitch"].waitForExistence(timeout: 5) { return }
+        let row = app.item("Sign out")
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        tap(row)
         tap(app.sheets.buttons["Sign out"].firstMatch)
+        XCTAssertTrue(app.buttons["Sign in with Twitch"].waitForExistence(timeout: 20))
+    }
+
+    /// Changes only the end of the title, so the rest comes back exactly.
+    private func rename(_ app: XCUIApplication, _ more: XCUIElement, deleting: Int, typing: String) {
+        let title = String(more.label.dropFirst("More for ".count))
+        tap(more)
+        tap(app.buttons["Rename"])
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", title)).firstMatch
+        tap(field)
+        // The end of the last line.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.9)).tap()
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleting) + typing)
+        app.buttons["Save"].tap()
+        let changed = String(title.dropLast(deleting)) + typing
+        XCTAssertTrue(app.buttons["More for \(changed)"].waitForExistence(timeout: 30))
     }
 
     /// Opens the app as a seeded account, signing in first if needed.

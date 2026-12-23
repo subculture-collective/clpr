@@ -80,8 +80,8 @@ fun FormDialog(
 }
 
 @Composable
-fun FormHeading(text: String) {
-    Text(text, Modifier.padding(top = 12.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title)
+fun FormHeading(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.padding(top = 12.dp).semantics { heading() }, Theme.textPrimary, style = Theme.title)
 }
 
 /** Shows [chosen] and opens the other choices on a tap. */
@@ -110,9 +110,9 @@ fun <Choice> ChoiceRow(
 }
 
 @Composable
-fun SwitchRow(title: String, detail: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, detail: String, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().toggleable(isOn, enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp)
             .padding(vertical = 8.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
@@ -120,6 +120,6 @@ fun SwitchRow(title: String, detail: String, isOn: Boolean, onChange: (Boolean) 
             Text(title, color = Theme.textPrimary, style = Theme.body)
             Text(detail, color = Theme.textSecondary, style = Theme.body)
         }
-        Switch(isOn, onCheckedChange = null)
+        Switch(isOn, onCheckedChange = null, enabled = enabled)
     }
 }

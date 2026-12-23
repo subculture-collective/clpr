@@ -12,6 +12,7 @@ struct Account: Codable, Equatable, Sendable {
     let role: String
     let accountType: String?
     var email: String?
+    var twitchId: String?
 }
 
 /// Signing in either finishes or asks for a second step.

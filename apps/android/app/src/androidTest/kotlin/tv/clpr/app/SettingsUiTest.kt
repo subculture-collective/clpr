@@ -29,10 +29,6 @@ class SettingsUiTest : UiTest() {
         Stub(null, 200, fixture("clips-populated")),
         Stub("GET auth/me", 200, VIEWER_JSON),
         Stub("GET users/me/settings", 200, SETTINGS),
-        Stub(
-            "GET users/me/countdowns", 200,
-            """{"data": {"excluded": false, "featured": true, "consent_text_version": "2026-11-07"}}""",
-        ),
     )
 
     private fun press(text: String) {
@@ -57,6 +53,8 @@ class SettingsUiTest : UiTest() {
     fun changesSettingsAndSignsOutEverywhere() {
         val api = launch(
             account + listOf(
+                Stub("GET users/me/countdowns", 200, """{"data": {"excluded": false, "featured": true}}"""),
+                Stub("GET users/me/countdowns/placements", 200, """{"data": []}"""),
                 Stub("PUT users/me/settings", 200, "{}"),
                 Stub("POST auth/logout-all", 200, "{}"),
             ),
@@ -65,9 +63,11 @@ class SettingsUiTest : UiTest() {
         openSettings()
         press("Only you")
         rule.onNode(hasText("Show uppies on your profile")).performScrollTo().performClick()
-        waitFor(hasText("Leave my clips out"))
         checkAccessibility()
         shot("settings")
+        openRow("Your clips in countdowns")
+        waitFor(hasText("Leave my clips out"))
+        rule.onNode(hasContentDescription("Back")).performClick()
         openRow("Delete account")
         waitFor(hasText("Email a deletion request"))
         checkAccessibility()

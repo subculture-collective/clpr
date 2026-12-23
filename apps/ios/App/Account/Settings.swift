@@ -6,13 +6,6 @@ struct PrivacySettings: Codable, Equatable, Sendable {
     var showKarmaPublicly: Bool
 }
 
-/// What a broadcaster decided about their clips in countdowns.
-struct CountdownControls: Decodable, Sendable {
-    let excluded: Bool
-    let exclusionSource: String?
-    let featured: Bool
-}
-
 struct MFAStatus: Decodable, Sendable {
     let enabled: Bool
     let enrolledAt: Date?
@@ -88,23 +81,6 @@ extension APIClient {
 
     func save(_ settings: PrivacySettings) async throws {
         try await send(.put, "users/me/settings", body: settings)
-    }
-
-    func countdownControls() async throws -> CountdownControls {
-        let found: Envelope<CountdownControls> = try await get("users/me/countdowns")
-        return found.data
-    }
-
-    func excludeFromCountdowns(_ excluded: Bool) async throws -> CountdownControls {
-        let found: Envelope<CountdownControls> = try await send(
-            .put, "users/me/countdowns/exclusion", body: ["excluded": excluded]
-        )
-        return found.data
-    }
-
-    func stopFeaturing() async throws -> CountdownControls {
-        let found: Envelope<CountdownControls> = try await send(.delete, "users/me/countdowns/feature")
-        return found.data
     }
 
     func twoStep() async throws -> TwoStep {

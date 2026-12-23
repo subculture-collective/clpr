@@ -5,7 +5,7 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
     let twitchClipId: String
     /// The clip's page where it came from, which is a file's address for an uploaded clip.
     let twitchClipUrl: URL?
-    let title: String
+    var title: String
     let creatorName: String
     /// Twitch's identifier of whoever made the clip.
     var creatorId: String?
@@ -41,6 +41,8 @@ struct Clip: Decodable, Identifiable, Sendable, Hashable {
         let username: String
         let displayName: String
     }
+    /// On the creator dashboard only.
+    var isHidden: Bool?
 }
 
 extension Clip {

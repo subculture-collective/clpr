@@ -14,9 +14,21 @@ extension View {
             .navigationDestination(for: DiscoveryList.self) { CollectionView(list: $0, api: api) }
             .navigationDestination(for: TagGroup.self) { TagGroupView(group: $0, api: api) }
             .navigationDestination(for: UserRoute.self) { ProfileView(username: $0.username) }
+            .navigationDestination(for: AppLink.self) { AppLinkView(link: $0, api: api) }
             .navigationDestination(for: ClipRoute.self) { ClipDetailView(id: $0.id, clip: nil, api: api) }
             .navigationDestination(for: PeopleRoute.self) { PeopleScreen(route: $0, api: api) }
             .submissionDestinations(api: api)
             .settingsDestinations(api: api)
+            .navigationDestination(for: CreatorRoute.self) { route in
+                switch route {
+                case .tools: CreatorToolsView()
+                case .dashboard(let creatorID): CreatorDashboardView(creatorID: creatorID, api: api)
+                case .analytics(let name): CreatorAnalyticsView(name: name, api: api)
+                case .countdowns:
+                    MyCountdownsView(api: api)
+                        .navigationTitle("Countdowns")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+            }
     }
 }

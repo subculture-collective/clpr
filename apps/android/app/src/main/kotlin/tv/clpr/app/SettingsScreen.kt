@@ -68,64 +68,39 @@ fun SettingsRows(onOpen: (route: Any) -> Unit) {
     LinkRow("Settings", "Privacy, two-step sign-in and your account.") { onOpen(SettingsRoute) }
 }
 
-private class SettingsData(val privacy: PrivacySettings, val countdowns: CountdownControls?)
-
 @Composable
 private fun SettingsScreen(api: ApiClient, onBack: () -> Unit, onOpen: (route: Any) -> Unit) =
     Screen("Settings", onBack) { modifier ->
         val session = LocalSession.current
         val scope = rememberCoroutineScope()
         var asksToSignOut by remember { mutableStateOf(false) }
-        val model = viewModel {
-            LoadedModel {
-                // The rest of the settings still work without the countdown ones.
-                val countdowns = try {
-                    api.countdownControls()
-                } catch (_: ApiError) {
-                    null
-                }
-                SettingsData(api.privacySettings(), countdowns)
-            }
-        }
+        val model = viewModel { LoadedModel { api.privacySettings() } }
 
         /** Shows the change at once, and takes it back if it can't be saved. */
         fun change(to: PrivacySettings) {
-            val data = model.value ?: return
-            model.value = SettingsData(to, data.countdowns)
+            val before = model.value ?: return
+            model.value = to
             session.perform("change your settings", "Couldn't save your settings.") {
                 try {
                     api.save(to)
                 } catch (error: ApiError) {
-                    model.value = model.value?.let { SettingsData(data.privacy, it.countdowns) }
+                    model.value = before
                     throw error
                 }
             }
         }
-        fun countdowns(request: suspend () -> CountdownControls) {
-            session.perform("change your settings", "Couldn't save your settings.") {
-                val found = request()
-                model.value = model.value?.let { SettingsData(it.privacy, found) }
-            }
-        }
 
-        Loaded(model, "settings", modifier) { data ->
+        Loaded(model, "settings", modifier) { settings ->
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 SectionTitle("Privacy")
-                Privacy(data.privacy, ::change)
+                Privacy(settings, ::change)
                 HorizontalDivider(color = Theme.border)
                 LinkRow("Your interests", "Topics and tags you want to see more of.") { onOpen(InterestsRoute) }
                 HorizontalDivider(color = Theme.border)
                 LinkRow("Two-step sign-in", "Ask for a code from your authenticator app.") { onOpen(TwoStepRoute) }
                 HorizontalDivider(color = Theme.border)
-                SectionTitle("Your clips in countdowns")
-                if (data.countdowns == null) {
-                    Paragraph("Your countdown settings couldn't be loaded. Pull down to try again.")
-                } else {
-                    Countdowns(
-                        data.countdowns,
-                        onExclude = { excluded -> countdowns { api.excludeFromCountdowns(excluded) } },
-                        onStopFeaturing = { countdowns { api.stopFeaturing() } },
-                    )
+                LinkRow("Your clips in countdowns", "Leave them out, or see where they placed.") {
+                    onOpen(MyCountdownsRoute)
                 }
                 HorizontalDivider(color = Theme.border)
                 LinkRow("Sign out everywhere", "End every session, including this one.") { asksToSignOut = true }
@@ -172,33 +147,6 @@ private fun Privacy(privacy: PrivacySettings, onChange: (PrivacySettings) -> Uni
 }
 
 @Composable
-private fun Countdowns(controls: CountdownControls, onExclude: (Boolean) -> Unit, onStopFeaturing: () -> Unit) {
-    var asksToStop by remember { mutableStateOf(false) }
-    Paragraph("clpr's daily countdowns and YouTube Shorts use public Twitch clips, each credited to its broadcaster.")
-    val byStaff = controls.excluded && controls.exclusionSource == "admin"
-    SwitchRow("Leave my clips out", controls.excluded, enabled = !byStaff, onChange = onExclude)
-    Paragraph(
-        if (byStaff) {
-            "Your clips are left out at your request. Contact us to change this."
-        } else {
-            "Keeps your clips out of new countdowns. Clips already in YouTube videos are removed within 7 days."
-        },
-    )
-    if (controls.featured) {
-        Paragraph("Your clips are featured: clpr downloads them through Twitch's official clip download API.")
-        SecondaryButton("Stop featuring my clips", Modifier.padding(16.dp, 8.dp)) { asksToStop = true }
-    } else {
-        Paragraph("To have clpr feature your clips, allow it on the website.")
-        Column(Modifier.padding(16.dp, 8.dp)) { WebButton("Set up on clpr.tv", "https://clpr.tv/settings") }
-    }
-    if (asksToStop) {
-        ConfirmDialog(
-            "Stop featuring your clips?", null, "Stop featuring", { asksToStop = false }, onConfirm = onStopFeaturing,
-        )
-    }
-}
-
-@Composable
 private fun SwitchRow(title: String, isOn: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -209,10 +157,6 @@ private fun SwitchRow(title: String, isOn: Boolean, enabled: Boolean = true, onC
         Switch(isOn, onCheckedChange = null, enabled = enabled)
     }
 }
-
-@Composable
-private fun Paragraph(text: String) =
-    Text(text, Modifier.padding(16.dp, 4.dp), Theme.textSecondary, style = Theme.body)
 
 /** Deleting an account and exporting data are switched off on the website, which gives this address. */
 @Composable

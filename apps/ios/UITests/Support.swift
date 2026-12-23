@@ -70,6 +70,11 @@ extension XCTestCase {
                app.navigationBars.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) {
                 return true
             }
+            // Scrolled up under the navigation bar, where the system fades it.
+            if let element, issue.auditType == .contrast, element.elementType == .staticText,
+               element.frame.minY < app.navigationBars.firstMatch.frame.maxY {
+                return true
+            }
             // Twitch's own page.
             if let element, app.webViews.allElementsBoundByIndex.contains(where: { $0.frame.contains(element.frame) }) { return true }
             // A one-line field scrolls sideways when its text doesn't fit.

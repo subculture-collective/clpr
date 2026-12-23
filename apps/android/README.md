@@ -18,6 +18,8 @@ With an account, they can also:
 - submit clips from an address or a video, and see what became of them
 - edit their profile and read their notifications (there are no push notifications yet)
 - report clips, comments and accounts, and block people
+- as a creator, rename and hide their clips, read their analytics, and manage
+  countdown results and clip packs
 
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
@@ -106,6 +108,14 @@ Saved clips, playlists, smart playlists, the queue and the watch history live on
 the server. Screens show a change at once and take it back if the request fails.
 After a change, call `session.changed` with the part of the library it affects,
 and the screens that show it load again.
+
+## Creator tools
+
+The You tab shows "Creator tools" to accounts with a Twitch ID and to moderators
+and admins. The dashboard manages the clips credited to a creator; countdown
+settings and clip packs appear only on your own. A creator's page has a Manage
+button for those who may use it. Analytics are found by the creator's name, and
+their charts are drawn on a Canvas with the same figures in words.
 
 ## Links
 
