@@ -108,25 +108,35 @@ struct CategoryView: View {
             }) { [api, twitchID] in
                 try await api.follow(category: twitchID, $0)
             }
-            Menu {
-                Picker("Sort", selection: $sort) {
-                    ForEach(CategorySort.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if sort.usesTimeframe {
-                    Picker("Time", selection: $timeframe) {
-                        ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-            } label: {
-                Label(sortSummary, systemImage: "arrow.up.arrow.down").barControl()
-            }
-            .accessibilityLabel("Sort: \(sortSummary)")
+            ClipSortMenu(sort: $sort, timeframe: $timeframe)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private var sortSummary: String {
+/// How to order a page's clips, and over what time where the order is about one.
+struct ClipSortMenu: View {
+    @Binding var sort: CategorySort
+    @Binding var timeframe: FeedChoice.Timeframe
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sort) {
+                ForEach(CategorySort.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if sort.usesTimeframe {
+                Picker("Time", selection: $timeframe) {
+                    ForEach(FeedChoice.Timeframe.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+        } label: {
+            Label(summary, systemImage: "arrow.up.arrow.down").barControl()
+        }
+        .accessibilityLabel("Sort: \(summary)")
+    }
+
+    private var summary: String {
         sort.usesTimeframe ? "\(sort.title) · \(timeframe.title)" : sort.title
     }
 }

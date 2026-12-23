@@ -151,17 +151,8 @@ struct ClipCollectionView: View {
         case .creator(let id): CreatorView(id: id, name: collection.title, api: api)
         case .category(let id): CategoryView(twitchID: id, name: collection.title, api: api)
         case .playlist(let id): PlaylistView(id: id, title: collection.title, api: api)
-        case .topic: clips
+        case .topic(let slug): TopicView(slug: slug, name: collection.title, api: api)
         }
-    }
-
-    private var clips: some View {
-        ClipList(
-            emptyTitle: "No clips here", emptyAdvice: "\(collection.title) has no public clips right now.",
-            fetch: { [source = collection.source] in try await api.clips(in: source, page: $0) }
-        )
-        .navigationTitle(collection.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

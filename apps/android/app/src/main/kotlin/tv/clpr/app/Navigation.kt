@@ -56,15 +56,8 @@ fun NavGraphBuilder.sharedScreens(nav: Navigator) {
         when (collection.kind) {
             ClipCollection.Kind.Creator -> CreatorScreen(collection.id, collection.title, api, nav::back, nav::openClip)
             ClipCollection.Kind.Category -> CategoryScreen(collection.id, collection.title, api, nav::back, nav::openClip)
-            ClipCollection.Kind.Topic -> {
-                val model = viewModel { PagedListModel(Clip::id) { page: Int? -> api.clips(collection, page ?: 1) } }
-                Screen(collection.title, nav::back) { modifier ->
-                    ClipList(
-                        model, ListCopy("clips", "No clips here", "${collection.title} has no public clips right now."), modifier,
-                        nav::openClip,
-                    )
-                }
-            }
+            ClipCollection.Kind.Topic ->
+                TopicScreen(collection.id, collection.title, api, nav::back, nav::open, nav::openClip)
         }
     }
     libraryScreens(nav)

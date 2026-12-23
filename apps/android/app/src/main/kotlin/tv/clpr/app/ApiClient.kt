@@ -67,10 +67,7 @@ class ApiClient(
     suspend fun clips(collection: ClipCollection, page: Int): Page<Clip, Int> {
         val paging = arrayOf("page" to "$page", "limit" to "25")
         val filter = when (collection.kind) {
-            ClipCollection.Kind.Topic -> {
-                val found = get<TopicClips>("categories/${collection.id}/clips", "sort" to "hot", *paging)
-                return Page(found.clips.orEmpty(), if (found.hasMore) page + 1 else null)
-            }
+            ClipCollection.Kind.Topic -> return topicClips(collection.id, CategorySort.Hot, FeedChoice.Timeframe.All, page)
             ClipCollection.Kind.Creator -> arrayOf("broadcaster_id" to collection.id, "sort" to "new")
             ClipCollection.Kind.Category -> arrayOf("twitch_category_id" to collection.id, "sort" to "hot")
         }

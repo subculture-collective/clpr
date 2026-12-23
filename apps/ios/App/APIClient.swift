@@ -49,8 +49,7 @@ struct APIClient: Sendable {
         var query = ["sort": "hot", "page": String(page), "limit": "25"]
         switch collection {
         case .topic(let slug):
-            let found: TopicClips = try await get("categories/\(slug)/clips", query: query)
-            return ClipPage(items: found.clips ?? [], next: found.hasMore ? page + 1 : nil)
+            return try await clips(inTopic: slug, sort: .hot, timeframe: .all, page: page)
         case .playlist(let id):
             let found: PlaylistClips = try await get(
                 "playlists/\(id.path)", query: ["page": String(page), "limit": "25"]
