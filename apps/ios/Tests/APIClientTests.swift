@@ -77,9 +77,10 @@ extension StubbedTests { @Suite struct APIClientTests {
         #expect(hidden?.isMissing == true)
     }
 
-    @Test func reportsAClipOnTheWebsite() {
+    @Test func linksToACommentOnTheWebsite() {
         let id = UUID(uuidString: "00000000-0000-4000-8000-00000000000A")!
-        #expect(Website.report(clip: id).absoluteString == "https://clpr.tv/contact?clip=00000000-0000-4000-8000-00000000000a")
+        #expect(Website.comment(id, onClip: id).absoluteString
+            == "https://clpr.tv/clip/00000000-0000-4000-8000-00000000000a#comment-00000000-0000-4000-8000-00000000000a")
     }
 
     @Test func readsEmptyDiscoveryLists() async throws {

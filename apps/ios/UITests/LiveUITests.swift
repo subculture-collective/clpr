@@ -16,6 +16,28 @@ final class LiveUITests: XCTestCase {
         capture("live account")
     }
 
+    func testCommentsOnAClip() throws {
+        let app = signIn()
+        app.tabBars.buttons["Hot"].tap()
+        tap(app.item("Number 1, "))
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Comments")).firstMatch)
+        let field = app.textFields["Add a comment"].exists ? app.textFields["Add a comment"] : app.textViews["Add a comment"]
+        tap(field)
+        let text = "Live check \(Int.random(in: 1000...9999))"
+        app.typeText(text)
+        app.buttons["Post comment"].tap()
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
+        capture("live comment")
+        tap(app.buttons["Sort, Best"])
+        tap(app.buttons["New"])
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
+        capture("live newest comments")
+        tap(app.buttons["More for Mobile Viewer: \(text)"])
+        tap(app.buttons["Delete"])
+        tap(app.alerts.buttons["Delete"])
+        XCTAssertTrue(app.staticTexts["Deleted by its author"].firstMatch.waitForExistence(timeout: 20))
+    }
+
     /// Opens the app as a seeded account, signing in first if needed.
     private func signIn() -> XCUIApplication {
         let app = XCUIApplication()

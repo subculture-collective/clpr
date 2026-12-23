@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -31,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -132,7 +136,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
     val api = session.api
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
-    val showsTabs = destination?.hasRoute<ClipRoute>() == false
+    val showsTabs = destination != null && !destination.hasRoute<ClipRoute>() && !destination.hasRoute<CommentsRoute>()
     val screens = remember(nav) { Navigator(nav, api) }
 
     Column {
@@ -168,12 +172,14 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> { YouScreen(onHelp = { screens.open(Help) }) }
+                    composable<You> { YouScreen(onHelp = { screens.open(Help) }, onBlocked = { screens.open(BlockedRoute) }) }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }
             }
-            NoticeBar(session, Modifier.align(Alignment.BottomCenter))
+            // Without the tab bar, stay clear of the system's buttons, the keyboard and a text box at the bottom.
+            val lift = if (showsTabs) Modifier else Modifier.navigationBarsPadding().imePadding().padding(bottom = 64.dp)
+            NoticeBar(session, Modifier.align(Alignment.BottomCenter).then(lift))
         }
         LaunchedEffect(link) {
             val route = routeFor(link ?: return@LaunchedEffect)

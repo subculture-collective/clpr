@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun YouScreen(onHelp: () -> Unit) = Screen("You") { modifier ->
+fun YouScreen(onHelp: () -> Unit, onBlocked: () -> Unit) = Screen("You") { modifier ->
     val session = LocalSession.current
     var asksToSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { session.refreshAccount() }
@@ -30,6 +30,10 @@ fun YouScreen(onHelp: () -> Unit) = Screen("You") { modifier ->
         val account = session.account
         if (account == null) Invitation { session.prompt = Session.Prompt() } else Header(account)
         HorizontalDivider(color = Theme.border)
+        if (account != null) {
+            LinkRow("Blocked users", null, onClick = onBlocked)
+            HorizontalDivider(color = Theme.border)
+        }
         LinkRow("Help and privacy", "Contact us, and see what this app sends.", onClick = onHelp)
         if (account != null) {
             HorizontalDivider(color = Theme.border)

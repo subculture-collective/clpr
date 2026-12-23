@@ -20,8 +20,7 @@ object Website {
     const val PRIVACY = "https://clpr.tv/privacy"
     const val TERMS = "https://clpr.tv/terms"
 
-    /** The contact form, filled in to report a clip. It needs no account. */
-    fun report(clipId: String) = "$CONTACT?clip=$clipId"
+    fun comment(id: String, clipId: String) = "https://clpr.tv/clip/$clipId#comment-$id"
 }
 
 @Composable
@@ -31,7 +30,10 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Contact us")
-        Paragraph("Send a question or a problem from our website. To report a clip, open it and tap Report this clip.")
+        Paragraph(
+            "Send a question or a problem from our website. To report a clip, open it and tap Report this clip. " +
+                "To report or block someone, use the menu on their comment.",
+        )
         WebButton("Open the contact form", Website.CONTACT)
         // Keep this in step with the website's privacy page and the iOS app.
         Heading("What this app sends", Modifier.padding(top = 12.dp))
@@ -42,8 +44,8 @@ fun HelpScreen(onBack: () -> Unit) = Screen("Help and privacy", onBack) { modifi
         )
         Paragraph(
             "If you sign in, clpr.tv receives your Twitch name, picture and email address, and stores what you do with " +
-                "your account, like votes, comments and saved clips. The app keeps your sign-in encrypted on this " +
-                "device, outside backups.",
+                "your account, like votes, comments, reports, blocked users and saved clips. The app keeps your " +
+                "sign-in encrypted on this device, outside backups.",
         )
         Paragraph(
             "Clip pictures come from Twitch. Pressing Play loads Twitch's own player, which may set cookies and " +

@@ -9,6 +9,8 @@ struct ClipDetailView: View {
     @State private var isPlaying = false
     @State private var playerFailed = false
     @State private var hidesBar = false
+    @State private var report: ReportTarget?
+    @Environment(Session.self) private var session
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -148,6 +150,10 @@ struct ClipDetailView: View {
                 Text("Clipped by \(clip.creatorName)")
                     .font(Theme.data)
                     .foregroundStyle(Theme.textTertiary)
+                NavigationLink(value: CommentsRoute(clipID: clip.id)) {
+                    Text(clip.commentCount.map { $0 == 0 ? "Comments" : "Comments (\($0))" } ?? "Comments")
+                }
+                .buttonStyle(.secondary)
                 Link(destination: clip.twitchClipUrl) {
                     Text("Watch on Twitch")
                         .font(Theme.title)
@@ -156,16 +162,23 @@ struct ClipDetailView: View {
                         .border(Theme.link)
                 }
                 collections(clip)
-                Link(destination: Website.report(clip: clip.id)) {
+                Button {
+                    session.perform("report this clip", failure: "Couldn't open the report.") {
+                        report = ReportTarget(kind: .clip, id: clip.id)
+                    }
+                } label: {
                     Text("Report this clip")
                         .font(Theme.body)
                         .foregroundStyle(Theme.link)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .sheet(item: $report) { ReportSheet(target: $0) }
     }
 
     @ViewBuilder private func collections(_ clip: Clip) -> some View {

@@ -10,6 +10,13 @@ struct YouView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let account = session.account { header(account) } else { invitation }
                     separator
+                    if session.isSignedIn {
+                        NavigationLink { BlockedUsersView() } label: {
+                            LinkRow(title: "Blocked users", detail: nil)
+                        }
+                        .buttonStyle(.plain)
+                        separator
+                    }
                     NavigationLink { HelpView() } label: {
                         LinkRow(title: "Help and privacy", detail: "Contact us, and see what this app sends.")
                     }

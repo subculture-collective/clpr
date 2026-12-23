@@ -94,6 +94,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.okhttp)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.autolink)
     // The test libraries need this version, and the app and its tests must agree on one.
     constraints { implementation(libs.concurrent.futures) }
     debugImplementation(libs.compose.ui.test.manifest)

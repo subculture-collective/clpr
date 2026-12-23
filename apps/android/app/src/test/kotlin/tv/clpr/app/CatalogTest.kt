@@ -49,5 +49,6 @@ class CatalogTest {
     }
 
     @Test
-    fun reportsNameTheClip() = assertEquals("https://clpr.tv/contact?clip=some-id", Website.report("some-id"))
+    fun linksToACommentOnTheWebsite() =
+        assertEquals("https://clpr.tv/clip/clip-id#comment-some-id", Website.comment("some-id", "clip-id"))
 }

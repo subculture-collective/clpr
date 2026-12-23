@@ -2,8 +2,11 @@
 
 SwiftUI app for iOS 18 and later. It shows the ranked clip feed from the public
 API, searches clips by text or by what was said in them, lets you browse by
-countdown, playlist, creator, category and topic, and plays clips in Twitch's own player.
-None of that needs an account. [Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
+countdown, playlist, creator, category and topic, and plays clips in Twitch's
+own player. Each clip has its comments. None of that needs an account. With an
+account, people can also write and vote on comments, report clips, comments and
+the people who wrote them, and block people.
+[Roadmap #1436](https://github.com/subculture-collective/clpr/issues/1436)
 lists what comes next.
 
 ## Build and test
@@ -54,8 +57,9 @@ also has a Watch on Twitch link.
 
 ## Help, reports and privacy
 
-Contact, privacy and Report this clip open pages on clpr.tv. If the app starts sending something new, update
-`HelpView`, `PrivacyInfo.xcprivacy` and the website's privacy page together.
+Contact and privacy open pages on clpr.tv; reports and blocks are made in the
+app. If the app starts sending something new, update `HelpView`,
+`PrivacyInfo.xcprivacy` and the website's privacy page together.
 
 ## Signing
 

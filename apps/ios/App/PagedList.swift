@@ -28,6 +28,14 @@ struct PagedList<Item: Identifiable & Sendable, Cursor: Hashable & Sendable, Row
         _model = State(initialValue: PagedListModel(fetch: fetch))
     }
 
+    /// Shows a list whose items the screen changes too.
+    init(_ copy: ListCopy, model: PagedListModel<Item, Cursor>, @ViewBuilder row: @escaping (Int, Item) -> Row) {
+        self.copy = copy
+        section = { _ in nil }
+        self.row = row
+        _model = State(initialValue: model)
+    }
+
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)

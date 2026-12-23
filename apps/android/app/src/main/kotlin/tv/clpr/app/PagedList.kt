@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ fun <Item> PagedList(
     copy: ListCopy,
     modifier: Modifier = Modifier,
     heading: ((Item) -> String)? = null,
+    state: LazyListState = rememberLazyListState(),
     row: @Composable (index: Int, item: Item) -> Unit,
 ) {
     val items = model.items
@@ -54,7 +57,7 @@ fun <Item> PagedList(
                     Message(copy.emptyTitle, copy.emptyAdvice)
                     return@PullToRefreshBox
                 }
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), state) {
                     model.refreshError?.let {
                         item { Notice("Couldn't refresh. These ${copy.items} may be out of date. ${it.advice}") }
                     }
