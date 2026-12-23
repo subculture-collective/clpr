@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 enum class BrowseSection(val title: String, val summary: String) {
     Countdowns("Daily countdowns", "The clips that drew views fastest each day."),
     Playlists("Playlists", "Sets of clips to watch in order."),
+    Collections("Collections", "Clips put together around creators, topics and moments."),
     Creators("Creators", "Who is trending, who is climbing and who just showed up."),
     Categories("Categories", "Clips by the game or category being streamed."),
     Topics("Topics", "Clips by what they're about, whatever the category."),
@@ -61,6 +62,7 @@ fun SectionScreen(
                 image = RowImage(playlist.image),
             ) { onOpen(playlist.route) }
         }
+        BrowseSection.Collections -> CollectionsList(api, modifier, onOpen)
         BrowseSection.Creators -> PagedList(
             viewModel { PagedListModel({ "${it.heading}/${it.creator.broadcasterId}" }) { _: Int? -> Page(api.creators(), null) } },
             ListCopy("creators", "No creators to rank yet", "Pull down to check again."), modifier,
@@ -107,5 +109,5 @@ fun CountdownScreen(title: String, day: String, series: String, api: ApiClient, 
         }
     }
 
-fun count(number: Int, noun: String) =
-    "${NumberFormat.getInstance().format(number)} $noun${if (number == 1) "" else "s"}"
+fun count(number: Number, noun: String) =
+    "${NumberFormat.getInstance().format(number)} $noun${if (number.toLong() == 1L) "" else "s"}"

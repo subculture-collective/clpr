@@ -1,12 +1,14 @@
 # clpr for Android
 
 Kotlin and Jetpack Compose app for Android 8 (API 26) and later. It shows the
-ranked clip feed from the public API, searches clips by text or by what was said
-in them, browses creators, topics, Twitch categories and countdowns, and plays
-clips in Twitch's own player. Each clip has its comments. None of that needs an
-account. With an account, people can also vote, save clips, build playlists, keep
-a queue and see what they watched. They can write and vote on comments, report
-clips, comments and the people who wrote them, and block people.
+website's clip feeds with their sorts and filters, searches clips by text or by
+what was said in them, browses creators, topics, Twitch categories, tags,
+collections and countdowns, and plays clips in Twitch's own player. Each clip has
+its comments. None of that needs an account. With an account, people can also
+follow creators, categories and collections, see a feed of the clips they follow,
+vote, save clips, build playlists, keep a queue and see what they watched. They
+can write and vote on comments, report clips, comments and the people who wrote
+them, and block people.
 [Epic #1439](https://github.com/subculture-collective/clpr/issues/1439) lists
 what comes next.
 

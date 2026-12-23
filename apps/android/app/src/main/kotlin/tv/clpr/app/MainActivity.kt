@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Serializable
-private data object HotTab
+private data object ClipsTab
 
 @Serializable
 private data object BrowseTab
@@ -92,7 +93,7 @@ private data object LibraryTab
 private data object YouTab
 
 private enum class Tab(val route: Any, val label: String, @param:DrawableRes val icon: Int) {
-    Hot(HotTab, "Hot", R.drawable.ic_hot),
+    Clips(ClipsTab, "Clips", R.drawable.ic_clips),
     Browse(BrowseTab, "Browse", R.drawable.ic_browse),
     Library(LibraryTab, "Library", R.drawable.ic_library),
     Search(SearchTab, "Search", R.drawable.ic_search),
@@ -151,14 +152,12 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
         // The tab bar covers the system's navigation area when it is there.
         val insets = if (showsTabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
         Box(Modifier.weight(1f).then(insets)) {
-            NavHost(nav, startDestination = HotTab, modifier = Modifier.fillMaxSize()) {
-                navigation<HotTab>(startDestination = Feed) {
+            NavHost(nav, startDestination = ClipsTab, modifier = Modifier.fillMaxSize()) {
+                navigation<ClipsTab>(startDestination = Feed) {
                     composable<Feed> {
-                        Screen("Hot clips") { modifier ->
-                            ClipList("No clips yet", "Pull down to check again.", modifier, screens::openClip, showsRanks = true) {
-                                api.clips(it)
-                            }
-                        }
+                        val preferences = LocalContext.current.getSharedPreferences("feed", Context.MODE_PRIVATE)
+                        val model = viewModel { FeedModel(api, FeedChoice.saved(preferences)) { it.save(preferences) } }
+                        FeedScreen(model, screens::openClip) { screens.open(FindCreatorsRoute) }
                     }
                     sharedScreens(screens)
                 }
@@ -223,7 +222,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
 }
 
 /** Whether [route], as made by [routeFor], is already on screen. */
-private fun NavController.isShowing(route: Any): Boolean {
+fun NavController.isShowing(route: Any): Boolean {
     val current = currentBackStackEntry ?: return false
     return when (route) {
         is ClipRoute -> current.destination.hasRoute<ClipRoute>() && current.toRoute<ClipRoute>() == route

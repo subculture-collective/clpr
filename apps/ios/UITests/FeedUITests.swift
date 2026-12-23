@@ -10,19 +10,19 @@ final class FeedUITests: XCTestCase {
     }
 
     func testShowsClipsAndPassesTheAccessibilityAudit() throws {
-        let app = try launch([(200, fixture("clips-populated"))])
+        let app = try launch([(200, feed())])
         XCTAssertTrue(clip(fixtureClip, in: app).waitForExistence(timeout: 20))
         capture("populated")
         try audit(app)
     }
 
     func testShowsAnEmptyFeed() throws {
-        let app = try launch([(200, fixture("clips-empty"))])
-        XCTAssertTrue(app.staticTexts["No clips yet"].waitForExistence(timeout: 20))
+        let app = try launch([(200, feed("clips-empty"))])
+        XCTAssertTrue(app.staticTexts["Nothing is trending yet"].waitForExistence(timeout: 20))
     }
 
     func testRecoversFromAFailedLoad() throws {
-        let app = try launch([(0, ""), (200, fixture("clips-populated"))])
+        let app = try launch([(0, ""), (200, feed())])
         XCTAssertTrue(app.staticTexts["You're offline"].waitForExistence(timeout: 20))
         capture("offline")
         app.buttons["Try again"].tap()
@@ -30,8 +30,8 @@ final class FeedUITests: XCTestCase {
     }
 
     func testLoadsTheNextPageAndRetriesIt() throws {
-        let first = try fixture("clips-populated").replacingOccurrences(of: "\"has_next\": false", with: "\"has_next\": true")
-        let second = try fixture("clips-populated")
+        let first = try feed().replacingOccurrences(of: "\"has_more\": false", with: "\"has_more\": true, \"cursor\": \"next\"")
+        let second = try feed()
             .replacingOccurrences(of: "00000000-0000-4000-8000-000000000001", with: "00000000-0000-4000-8000-000000000002")
             .replacingOccurrences(of: "Native contract fixture", with: "Second page")
         let app = try launch([(200, first), (0, ""), (200, second)])
@@ -42,7 +42,7 @@ final class FeedUITests: XCTestCase {
     }
 
     func testOpensAClipAndItsPlayer() throws {
-        let app = try launch([(200, fixture("clips-populated")), (200, fixture("clip-detail"))])
+        let app = try launch([(200, feed()), (200, fixture("clip-detail"))])
         openFixtureClip(in: app)
         XCTAssertTrue(app.staticTexts["Clipped by Fixture creator"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.links["Watch on Twitch"].exists || app.buttons["Watch on Twitch"].exists)
@@ -53,7 +53,7 @@ final class FeedUITests: XCTestCase {
 
     func testBrowsesCountdownsToAClip() throws {
         let app = try launch([
-            (200, fixture("clips-populated")), (0, ""), (200, fixture("countdowns-populated")), (0, ""),
+            (200, feed()), (0, ""), (200, fixture("countdowns-populated")), (0, ""),
             (200, fixture("countdown-detail")), (0, ""), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
             (200, fixture("topic-clips")),
         ])
@@ -87,7 +87,7 @@ final class FeedUITests: XCTestCase {
 
     func testBrowsesCreatorsCategoriesAndTopics() throws {
         let app = try launch([
-            (200, fixture("clips-populated")), (200, fixture("creators-populated")), (200, fixture("clips-empty")),
+            (200, feed()), (200, fixture("creators-populated")), (200, fixture("clips-empty")),
             (200, fixture("categories-populated")), (200, fixture("clips-populated")),
             (200, fixture("topics-populated")), (404, fixture("countdown-unavailable")),
         ])
@@ -98,7 +98,7 @@ final class FeedUITests: XCTestCase {
         capture("creators")
         try audit(app)
         creator.tap()
-        XCTAssertTrue(app.staticTexts["No clips here"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No clips yet"].waitForExistence(timeout: 10))
         for _ in 0..<2 { app.navigationBars.buttons.firstMatch.tap() }
 
         browse("Categories", in: app)
@@ -117,7 +117,7 @@ final class FeedUITests: XCTestCase {
         let object = try JSONSerialization.jsonObject(with: Data(playlist.utf8)) as! [String: Any]
         let list = try JSONSerialization.data(withJSONObject: ["data": [object["data"]!], "meta": ["has_next": false]])
         let app = try launch([
-            (200, fixture("clips-populated")), (200, String(decoding: list, as: UTF8.self)), (200, playlist),
+            (200, feed()), (200, String(decoding: list, as: UTF8.self)), (200, playlist),
             (404, fixture("playlist-private-or-missing")),
         ])
         browse("Playlists", in: app)
@@ -135,7 +135,7 @@ final class FeedUITests: XCTestCase {
     }
 
     func testExplainsHelpAndPrivacy() throws {
-        let app = try launch([(200, fixture("clips-populated"))])
+        let app = try launch([(200, feed())])
         browse("Help and privacy", in: app, tab: "You")
         XCTAssertTrue(app.staticTexts["What this app sends"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Open the contact form"].exists || app.links["Open the contact form"].exists)
@@ -148,7 +148,7 @@ final class FeedUITests: XCTestCase {
     func testStaysUsableWithTheLargestText() throws {
         let app = try launch(
             [
-                (200, fixture("clips-populated")), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
+                (200, feed()), (200, fixture("clip-detail")), (200, fixture("clip-topics")),
                 (200, fixture("creators-populated")), (200, fixture("categories-populated")),
                 (200, fixture("topics-populated")), (0, ""),
             ],
@@ -212,7 +212,7 @@ final class FeedUITests: XCTestCase {
     }
 
     func testShowsARemovedClip() throws {
-        let app = try launch([(200, fixture("clips-populated")), (404, fixture("clip-removed"))])
+        let app = try launch([(200, feed()), (404, fixture("clip-removed"))])
         openFixtureClip(in: app)
         XCTAssertTrue(app.staticTexts["Clip unavailable"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Play clip"].exists)
@@ -220,7 +220,7 @@ final class FeedUITests: XCTestCase {
 
     func testSearchesRecoversAndOpensAResult() throws {
         let app = try launch([
-            (200, fixture("clips-populated")), (200, fixture("search-empty")), (429, fixture("search-rate-limited")),
+            (200, feed()), (200, fixture("search-empty")), (429, fixture("search-rate-limited")),
             (200, fixture("search-populated")), (200, fixture("clip-detail")),
         ])
         search(for: "fixture", in: app)
@@ -332,7 +332,14 @@ final class FeedUITests: XCTestCase {
     private func launch(_ responses: [(Int, String)], arguments: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
-        let stubs = responses.map { ["status": $0.0, "body": $0.1] as [String: Any] }
+        let clip = "GET clips/00000000-0000-4000-8000-000000000001"
+        let stubs = responses.map { ["status": $0.0, "body": $0.1] as [String: Any] } + [
+            ["route": "\(clip)/tags", "status": 200, "body": #"{"tags": []}"#],
+            ["route": "\(clip)/related", "status": 200, "body": #"{"success": true, "data": []}"#],
+            ["route": "GET broadcasters/fixture-channel", "status": 200, "body": DiscoveryUITests.creator],
+            ["route": "GET broadcasters/fixture-channel/live-status", "status": 200, "body": DiscoveryUITests.offline],
+            ["route": "GET games/fixture-category", "status": 200, "body": DiscoveryUITests.category],
+        ]
         app.launchEnvironment["CLPR_STUB_RESPONSES"] = String(
             decoding: try JSONSerialization.data(withJSONObject: stubs), as: UTF8.self
         )

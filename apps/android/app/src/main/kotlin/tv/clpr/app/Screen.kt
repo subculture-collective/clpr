@@ -63,11 +63,13 @@ fun ClipList(
 
 @Composable
 fun ClipList(
-    model: PagedListModel<Clip, Int>,
+    model: PagedListModel<Clip, *>,
     copy: ListCopy,
     modifier: Modifier = Modifier,
     onOpen: (Clip) -> Unit,
     showsRanks: Boolean = false,
-) = PagedList(model, copy, modifier) { index, clip ->
+    header: (@Composable () -> Unit)? = null,
+    emptyAction: @Composable () -> Unit = {},
+) = PagedList(model, copy, modifier, header = header, emptyAction = emptyAction) { index, clip ->
     ClipRow(clip, rank = if (showsRanks) index + 1 else null) { onOpen(clip) }
 }

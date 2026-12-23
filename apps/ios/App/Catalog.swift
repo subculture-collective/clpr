@@ -97,7 +97,7 @@ struct CountdownClip: Decodable, Identifiable, Hashable, Sendable {
 
 struct Playlist: Decodable, Identifiable, Sendable {
     /// The API leaves most clip fields empty here, so this isn't a `Clip`.
-    struct Preview: Decodable, Sendable {
+    struct Preview: Decodable, Hashable, Sendable {
         let thumbnailUrl: URL?
         let isNsfw: Bool
     }
