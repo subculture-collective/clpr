@@ -303,7 +303,7 @@ class AppTest : UiTest() {
     /** Loads the real feed and its second page. */
     @Test
     fun showsTheLiveFeed() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         waitFor(hasContentDescription("Number 1, ", substring = true), 30_000)
         rule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Loading more clips"))
@@ -317,7 +317,7 @@ class AppTest : UiTest() {
     /** Searches the real API for a spoken phrase. */
     @Test
     fun searchesLive() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         openTab("Search")
         rule.onNodeWithText("Said in clip").performClick()
@@ -329,7 +329,7 @@ class AppTest : UiTest() {
     /** Opens the first page in every list of the real API. */
     @Test
     fun browsesLive() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "1")
+        assumeTrue(readsWebsite)
         rule.setContent { ClprApp(Session(ApiClient.live(InstrumentationRegistry.getInstrumentation().targetContext))) }
         // Tags and leaderboards aren't lists of pages; FindingUiTest opens them.
         for (section in BrowseSection.entries - BrowseSection.Tags - BrowseSection.Leaderboards) {
