@@ -165,7 +165,6 @@ fun AnalyticsScreen(name: String, nav: Navigator) = Screen("Analytics", nav::bac
             return@Loaded
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            model.error?.let { item { Notice("Couldn't refresh. ${it.advice}") } }
             item {
                 Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                     Text(name, Modifier.semantics { heading() }, Theme.textPrimary, style = Theme.title)

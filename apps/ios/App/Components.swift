@@ -98,6 +98,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
     @State private var error: APIError?
     @State private var attempt = 0
     @State private var loadedVersion: Int?
+    @Environment(Session.self) private var session
 
     /// Loads again, behind what it shows, when `version` changes.
     init(
@@ -143,6 +144,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
         } catch is CancellationError {
         } catch {
             self.error = error as? APIError ?? .invalidResponse
+            if value != nil { session.show(error, "Couldn't refresh.") }
         }
     }
 }

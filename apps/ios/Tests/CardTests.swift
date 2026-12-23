@@ -62,6 +62,12 @@ extension StubbedTests { @Suite struct CardTests {
         voted.userVote = 1
         session.keep(voted)
         #expect(session.current(clip).voteScore == 4 && session.current(clip).userVote == 1)
+        // A vote from a list that doesn't say whether the clip is saved doesn't unsave it elsewhere.
+        voted.isFavorited = nil
+        session.keep(voted)
+        var saved = clip
+        saved.isFavorited = true
+        #expect(session.current(saved).isFavorited == true)
 
         #expect(await session.tags(forRowOf: clip.id).map(\.label) == ["Funny"])
         #expect(await session.tags(forRowOf: clip.id).map(\.label) == ["Funny"])

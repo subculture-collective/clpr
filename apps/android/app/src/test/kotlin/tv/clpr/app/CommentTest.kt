@@ -3,6 +3,7 @@ package tv.clpr.app
 import androidx.compose.ui.text.LinkAnnotation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -89,6 +90,25 @@ class CommentTest {
         assertEquals(2, model.list.items!!.depth("posted"))
         assertEquals(Draft.New, model.draft)
         assertEquals("", model.text.text)
+    }
+
+    @Test
+    fun keepsWhatIsBeingWrittenWhileAnotherCommentIsSent() = runBlocking {
+        val api = StubApi(200 to page, 201 to json("posted"))
+        val model = model(api)
+        model.type(model.text.copy("Sent"))
+        // Runs up to the request, which waits for its answer on another thread.
+        val sending = launch(Dispatchers.Unconfined) { model.submit() }
+        val reply = Draft.Reply(model.list.items!!.find("reply")!!)
+        model.write(reply)
+        model.type(model.text.copy("Still writing"))
+        sending.join()
+        assertEquals(reply, model.draft)
+        assertEquals("Still writing", model.text.text)
+        model.write(Draft.New)
+        assertEquals("", model.text.text)
+        model.write(reply)
+        assertEquals("Still writing", model.text.text)
     }
 
     @Test

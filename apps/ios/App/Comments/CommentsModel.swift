@@ -15,6 +15,7 @@ final class CommentsModel {
     /// The newest comment posted to the top of the list, so the screen can show it.
     private(set) var postedOnTop: UUID?
     private let defaults: UserDefaults
+    nonisolated static let draftsKey = "commentDrafts"
 
     init(clipID: UUID, api: APIClient, defaults: UserDefaults = .standard) {
         self.clipID = clipID
@@ -31,11 +32,11 @@ final class CommentsModel {
     func keep(_ text: String, replyingTo parent: UUID?) {
         var drafts = drafts
         drafts[draftKey(parent)] = text.isEmpty ? nil : text
-        defaults.set(drafts, forKey: "commentDrafts")
+        defaults.set(drafts, forKey: Self.draftsKey)
     }
 
     private var drafts: [String: String] {
-        defaults.dictionary(forKey: "commentDrafts") as? [String: String] ?? [:]
+        defaults.dictionary(forKey: Self.draftsKey) as? [String: String] ?? [:]
     }
 
     private func draftKey(_ parent: UUID?) -> String {

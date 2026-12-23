@@ -35,6 +35,21 @@ private class Choices(
     val chosen: Interests?,
 )
 
+/** The featured topics, and any other that is already [chosen], so it can be taken back. */
+private suspend fun ApiClient.topicsToChoose(chosen: List<String>): List<Topic> {
+    val featured = featuredTopics()
+    val others = chosen - featured.map { it.slug }.toSet()
+    if (others.isEmpty()) return featured
+    return featured + get<TopicResponse>("categories").categories.orEmpty().filter { it.slug in others }
+}
+
+/** The most used of the [popular] tags, and any other that is already [chosen], by its ID. */
+fun tagsToChoose(popular: List<ClipTag>, chosen: List<String>): List<ClipTag> {
+    val offered = popular.filter { it.isChip && it.id != null }.uniqueByLabel().take(24)
+    val others = chosen - offered.mapNotNull { it.id }.toSet()
+    return offered + popular.filter { it.id in others }
+}
+
 /** The API takes this many of each. */
 private const val MOST = 10
 
@@ -55,11 +70,12 @@ fun InterestsChooser(api: ApiClient, isFirstTime: Boolean, modifier: Modifier = 
     val session = LocalSession.current
     val model = viewModel(key = "interests $isFirstTime ${session.account?.id} ${session.generation}") {
         LoadedModel {
+            val chosen = if (isFirstTime) null else api.interests()
             Choices(
                 if (isFirstTime) api.creators().map { it.creator }.distinctBy { it.broadcasterId }.take(18) else emptyList(),
-                api.featuredTopics(),
-                api.popularTags().filter { it.isChip && it.id != null }.uniqueByLabel().take(24),
-                if (isFirstTime) null else api.interests(),
+                api.topicsToChoose(chosen?.preferredTopics.orEmpty()),
+                tagsToChoose(api.popularTags(), chosen?.preferredTags.orEmpty()),
+                chosen,
             )
         }
     }

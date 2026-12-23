@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 
 /** Someone's profile, or the signed-in person's own. */
 @Composable
@@ -78,13 +79,15 @@ fun ProfileScreen(username: String, onBack: () -> Unit, onList: (String, Profile
             var karma by remember { mutableStateOf<KarmaBreakdown?>(null) }
             LaunchedEffect(found.id) {
                 // Badges, the karma split and the block are extra; the profile is complete without them.
-                try {
-                    reputation = api.reputation(found.id)
-                    if (isOwn) karma = api.karma(found.id)
-                    if (session.isSignedIn && !isOwn) {
-                        isBlocked = api.blockedUsers(0, limit = 100).items.any { it.id == found.id }
+                launch { orNull { api.reputation(found.id) }?.let { reputation = it } }
+                if (isOwn) {
+                    launch { orNull { api.karma(found.id) }?.let { karma = it } }
+                } else if (session.isSignedIn) {
+                    launch {
+                        orNull { api.blockedUsers(0, limit = 100) }?.let { blocked ->
+                            isBlocked = blocked.items.any { it.id == found.id }
+                        }
                     }
-                } catch (_: ApiError) {
                 }
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

@@ -10,7 +10,8 @@ struct PendingSubmission: Decodable, Identifiable, Sendable, Hashable {
 
     let id: UUID
     let twitchClipId: String
-    let twitchClipUrl: URL
+    /// The clip's page where it came from. Empty for a video that was uploaded to clpr.
+    let twitchClipUrl: String
     let title: String?
     let customTitle: String?
     let broadcasterNameOverride: String?
@@ -25,6 +26,8 @@ struct PendingSubmission: Decodable, Identifiable, Sendable, Hashable {
     let viewCount: Int
     let createdAt: Date
     let user: Submitter?
+    var sourceType: String?
+    var sourcePlatform: String?
 
     var shownTitle: String {
         [customTitle, title].compactMap(\.self).first { !$0.isEmpty } ?? "Untitled"
@@ -35,11 +38,11 @@ struct PendingSubmission: Decodable, Identifiable, Sendable, Hashable {
     /// What the player needs to show it before it is a clip.
     var clip: Clip {
         Clip(
-            id: id, twitchClipId: twitchClipId, twitchClipUrl: twitchClipUrl, title: shownTitle,
+            id: id, twitchClipId: twitchClipId, twitchClipUrl: URL(string: twitchClipUrl), title: shownTitle,
             creatorName: creatorName ?? "", broadcasterName: broadcasterNameOverride ?? broadcasterName ?? "",
             broadcasterId: nil, gameName: gameName, gameId: nil, thumbnailUrl: thumbnailUrl.flatMap(URL.init),
             duration: duration, viewCount: viewCount, voteScore: 0, createdAt: createdAt, isNsfw: isNsfw,
-            transcriptSnippet: nil
+            transcriptSnippet: nil, sourceType: sourceType, sourcePlatform: sourcePlatform
         )
     }
 }
@@ -128,9 +131,11 @@ struct PendingSubmissionView: View {
             if let name = submission.creatorName { FactRow("Clipped by", name) }
             if let name = submission.gameName { FactRow("Twitch category", name) }
             if let tags = submission.tags, !tags.isEmpty { FactRow("Tags", tags.joined(separator: ", ")) }
-            FactRow("Twitch views", submission.viewCount.formatted())
+            if submission.clip.origin == "Twitch" { FactRow("Twitch views", submission.viewCount.formatted()) }
             FactRow("Submitted", submission.createdAt.moderationText)
-            Button("View on Twitch") { openURL(submission.twitchClipUrl) }.buttonStyle(.secondary)
+            if let origin = submission.clip.origin, let page = submission.clip.twitchClipUrl {
+                Button("View on \(origin)") { openURL(page) }.buttonStyle(.secondary)
+            }
         }
         .padding(16)
     }

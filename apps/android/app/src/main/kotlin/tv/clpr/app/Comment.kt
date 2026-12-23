@@ -230,7 +230,8 @@ class CommentsModel(
     /** Posts, replies or saves, depending on [draft], then empties the box. */
     suspend fun submit() {
         val content = text.text.trim()
-        when (val current = draft) {
+        val sent = draft
+        when (val current = sent) {
             Draft.New -> {
                 val posted = api.postComment(clipId, content, null)
                 list.update { listOf(posted) + it }
@@ -247,8 +248,9 @@ class CommentsModel(
                 change(current.comment.id) { it.copy(content = content, isEdited = true) }
             }
         }
-        key(draft)?.let { drafts[it] = "" }
-        write(Draft.New)
+        key(sent)?.let { drafts[it] = "" }
+        // Someone who has moved on to another comment keeps what they are writing.
+        if (draft == sent) write(Draft.New)
     }
 
     suspend fun loadReplies(comment: Comment) {

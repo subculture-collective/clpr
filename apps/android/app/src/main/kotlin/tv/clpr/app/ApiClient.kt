@@ -209,7 +209,8 @@ class ApiClient(
         val url = baseUrl.newBuilder().addPathSegments(path)
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }
         // OkHttp insists on a body for these, even an empty one.
-        val content = body?.toString()?.toRequestBody("application/json".toMediaType())
+        // A text body gets a charset, and rejecting a queue item answers 415 to anything but the plain type.
+        val content = body?.toString()?.toByteArray()?.toRequestBody("application/json".toMediaType())
             ?: if (method == Method.GET || method == Method.DELETE) null else RequestBody.EMPTY
         return Request.Builder().url(url.build()).method(method.name, content).build()
     }
@@ -242,6 +243,13 @@ class ApiClient(
             Credentials(KeystoreStore(context)),
         )
     }
+}
+
+/** For what a screen can do without: null when it can't be loaded. */
+suspend fun <T> orNull(load: suspend () -> T): T? = try {
+    load()
+} catch (_: ApiError) {
+    null
 }
 
 /** Most answers wrap what was asked for in `data`. */

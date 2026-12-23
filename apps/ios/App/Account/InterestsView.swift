@@ -39,6 +39,26 @@ private struct Choices: Sendable {
     let chosen: Interests?
 }
 
+extension APIClient {
+    /// The featured topics, and any other that is already chosen, so it can be taken back.
+    fileprivate func topicsToChoose(chosen: [String]) async throws -> [Topic] {
+        let featured = try await featuredTopics()
+        let others = Set(chosen).subtracting(featured.map(\.slug))
+        if others.isEmpty { return featured }
+        let all: TopicResponse = try await get("categories")
+        return featured + (all.categories ?? []).filter { others.contains($0.slug) }
+    }
+}
+
+extension [ClipTag] {
+    /// The most used tags, and any other that is already chosen, by its ID.
+    func toChoose(chosen: [String]) -> [ClipTag] {
+        let offered = filter(\.isChip).uniqueByLabel().prefix(24)
+        let others = Set(chosen).subtracting(offered.map(\.id.path))
+        return offered + filter { others.contains($0.id.path) }
+    }
+}
+
 /// The first time, it also offers creators to follow.
 private struct InterestsChooser: View {
     let api: APIClient
@@ -52,9 +72,11 @@ private struct InterestsChooser: View {
                 var seen: Set<String> = []
                 creators = try await api.creators().map(\.creator).filter { seen.insert($0.broadcasterId).inserted }
             }
+            let chosen = isFirstTime ? nil : try await api.interests()
             return Choices(
-                creators: Array(creators.prefix(18)), topics: try await api.featuredTopics(),
-                tags: Array(try await api.popularTags().filter(\.isChip).uniqueByLabel().prefix(24)), chosen: isFirstTime ? nil : try await api.interests()
+                creators: Array(creators.prefix(18)),
+                topics: try await api.topicsToChoose(chosen: chosen?.preferredTopics ?? []),
+                tags: try await api.popularTags().toChoose(chosen: chosen?.preferredTags ?? []), chosen: chosen
             )
         } content: { choices in
             InterestsForm(api: api, choices: choices.wrappedValue, isFirstTime: isFirstTime, done: done)

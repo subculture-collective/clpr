@@ -79,7 +79,9 @@ struct PlaybackView: View {
         .task(id: clip.id) {
             // Lists leave out the person's own vote.
             let index = index
-            if let found = try? await api.clip(id: clip.id) { entries[index].clip = found }
+            guard let found = try? await api.clip(id: clip.id) else { return }
+            entries[index].clip = found
+            session.read(found)
         }
         // The clip starts from its beginning again after something covered it.
         .onChange(of: isPlaying) { if isPlaying { secondsLeft = Self.length(of: clip) } }

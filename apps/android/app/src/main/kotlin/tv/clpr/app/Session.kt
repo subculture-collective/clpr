@@ -11,7 +11,12 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 /** Who is signed in, and what the app should do about it. Use it on the main thread. */
-class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope()) {
+class Session(
+    val api: ApiClient,
+    private val scope: CoroutineScope = MainScope(),
+    /** Clears what the app kept on the device for the person who signs out. */
+    private val onSignOut: () -> Unit = {},
+) {
     /** A request to sign in. [purpose] completes "Sign in to …", and [action] runs once that worked. */
     class Prompt(val purpose: String? = null, val action: () -> Unit = {})
 
@@ -131,12 +136,14 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
         api.text(Method.POST, "auth/logout-all")
         api.credentials.end()
         forget()
+        onSignOut()
         show("Signed out everywhere.")
     }
 
     fun signOut() {
         val token = api.credentials.end()
         forget()
+        onSignOut()
         if (token == null) return
         scope.launch {
             try {
@@ -161,7 +168,7 @@ class Session(val api: ApiClient, private val scope: CoroutineScope = MainScope(
     fun current(clip: Clip) = marks[clip.id]?.let {
         clip.copy(
             voteScore = it.voteScore, userVote = it.userVote,
-            isFavorited = it.isFavorited, favoriteCount = it.favoriteCount,
+            isFavorited = it.isFavorited ?: clip.isFavorited, favoriteCount = it.favoriteCount,
         )
     } ?: clip
 

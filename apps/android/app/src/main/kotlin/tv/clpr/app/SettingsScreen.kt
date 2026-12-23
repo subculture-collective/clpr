@@ -84,7 +84,8 @@ private fun SettingsScreen(api: ApiClient, onBack: () -> Unit, onOpen: (route: A
                 try {
                     api.save(to)
                 } catch (error: ApiError) {
-                    model.value = before
+                    // A later change has been sent with everything it shows.
+                    if (model.value == to) model.value = before
                     throw error
                 }
             }
@@ -99,10 +100,13 @@ private fun SettingsScreen(api: ApiClient, onBack: () -> Unit, onOpen: (route: A
                 HorizontalDivider(color = Theme.border)
                 LinkRow("Two-step sign-in", "Ask for a code from your authenticator app.") { onOpen(TwoStepRoute) }
                 HorizontalDivider(color = Theme.border)
-                LinkRow("Your clips in countdowns", "Leave them out, or see where they placed.") {
-                    onOpen(MyCountdownsRoute)
+                // The API finds someone's clips by their Twitch account.
+                if (session.account?.creatorId != null) {
+                    LinkRow("Your clips in countdowns", "Leave them out, or see where they placed.") {
+                        onOpen(MyCountdownsRoute)
+                    }
+                    HorizontalDivider(color = Theme.border)
                 }
-                HorizontalDivider(color = Theme.border)
                 LinkRow("Sign out everywhere", "End every session, including this one.") { asksToSignOut = true }
                 HorizontalDivider(color = Theme.border)
                 LinkRow("Delete account", "And how to get a copy of your data.") { onOpen(DeleteAccountRoute) }

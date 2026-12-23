@@ -72,8 +72,8 @@ suspend fun ApiClient.curatedList(id: String): CuratedList = get("admin/discover
 suspend fun ApiClient.curatedClips(id: String): List<Clip> {
     val clips = mutableListOf<Clip>()
     // The API gives at most 100 at a time.
-    for (page in 1..CURATED_LIMIT / 100) {
-        val found = get<CuratedPage>("admin/discovery-lists/$id/clips", "limit" to "100", "page" to "$page")
+    for (offset in 0..<CURATED_LIMIT step 100) {
+        val found = get<CuratedPage>("admin/discovery-lists/$id/clips", "limit" to "100", "offset" to "$offset")
         clips += found.clips.orEmpty()
         if (!found.hasMore) break
     }

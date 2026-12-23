@@ -96,7 +96,13 @@ fun WebhookFailuresScreen(api: ApiClient, onBack: () -> Unit) {
                         "Replay this delivery?", "The ${failure.eventType} event is sent to its subscriber again.",
                         "Replay", "The replay didn't go through.", isHarmful = false,
                     ) {
-                        api.text(Method.POST, "admin/webhooks/dlq/${failure.id}/replay")
+                        try {
+                            api.text(Method.POST, "admin/webhooks/dlq/${failure.id}/replay")
+                        } catch (error: ApiError) {
+                            // The failure now says that a replay was tried.
+                            session.moderationVersion++
+                            throw error
+                        }
                         session.show("Delivered.")
                     }
                 },

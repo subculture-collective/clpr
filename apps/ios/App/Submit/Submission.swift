@@ -113,7 +113,7 @@ struct SubmissionDraft: Codable, Equatable, Sendable {
         tags.append(slug)
     }
 
-    private static let key = "submissionDraft"
+    static let key = "submissionDraft"
 
     static func saved(in defaults: UserDefaults = .standard) -> SubmissionDraft {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? SubmissionDraft()

@@ -97,6 +97,7 @@ final class Session {
     func signOut() async {
         let token = await api.credentials.end()
         forget()
+        forgetDrafts()
         // If this fails, the session still ends by itself when its token expires.
         if let token { try? await api.signOut(refreshToken: token) }
     }
@@ -107,7 +108,8 @@ final class Session {
         var clip = clip
         clip.voteScore = mark.voteScore
         clip.userVote = mark.userVote
-        clip.isFavorited = mark.isFavorited
+        // A list that doesn't say whether a clip is saved leaves what is known alone.
+        clip.isFavorited = mark.isFavorited ?? clip.isFavorited
         clip.favoriteCount = mark.favoriteCount
         return clip
     }
@@ -131,6 +133,7 @@ final class Session {
         try await api.send(.post, "auth/logout-all")
         _ = await api.credentials.end()
         forget()
+        forgetDrafts()
         show("Signed out everywhere.")
     }
 
@@ -152,6 +155,11 @@ final class Session {
         let error = error as? APIError ?? .invalidResponse
         if case .signedOut = error, !isSignedIn { return }
         show("\(failure) \(error.advice)", isProblem: true)
+    }
+
+    /// Comments and submissions that weren't sent aren't for the next person to read or send.
+    private func forgetDrafts() {
+        for key in [CommentsModel.draftsKey, SubmissionDraft.key] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     private func forget() {
