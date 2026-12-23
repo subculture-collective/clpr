@@ -50,6 +50,13 @@ Twitch's page opens in the phone's browser and returns to
 `https://clpr.tv/app/signed-in`. Android only allows that for the release
 certificate, so sign in with Twitch works in release builds, not debug ones.
 
+## Submitting
+
+`SubmitScreen` sends a clip's address or a video from the photo picker, and
+`SubmissionsScreen` lists your submissions. A link shared from another app as text
+(`ACTION_SEND`) opens in the same form, where you check it before sending. The
+unfinished link draft stays on the device.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps

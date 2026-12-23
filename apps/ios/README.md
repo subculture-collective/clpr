@@ -45,6 +45,13 @@ Released builds sign in through the system's browser, which can only return to a
 app with associated domains. That needs a paid Apple membership, so debug
 builds show Twitch's page inside the app instead.
 
+## Submitting
+
+`App/Submit` sends a clip's address or a video from the photo picker, and lists
+your submissions. The unfinished link draft is kept in `UserDefaults`. Links are
+pasted with the system's paste button. There is no share extension yet: it needs
+an app group and signing.
+
 ## Playback
 
 `TwitchPlayer` loads Twitch's clip embed in a web view, only after someone taps

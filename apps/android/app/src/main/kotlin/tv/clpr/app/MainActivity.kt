@@ -49,20 +49,29 @@ class MainActivity : ComponentActivity() {
     /** A link that another app sent here and that isn't open yet. */
     private var link by mutableStateOf<String?>(null)
 
+    /** Text that another app shared here and that isn't open yet. */
+    private var shared by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Android repeats the first intent when it restores the app or reopens it from Recents.
         val isRepeated = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isRepeated) link = intent.dataString
+        if (!isRepeated) {
+            link = intent.dataString
+            shared = intent.sharedText()
+        }
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        setContent { ClprApp(session(applicationContext), link) { link = null } }
+        setContent { ClprApp(session(applicationContext), link, shared, { shared = null }) { link = null } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.sharedText()?.let { shared = it }
         link = intent.dataString ?: return
     }
+
+    private fun Intent.sharedText() = if (action == Intent.ACTION_SEND) getStringExtra(Intent.EXTRA_TEXT) else null
 
     private companion object {
         private var session: Session? = null
@@ -112,9 +121,18 @@ private data object Search
 @Serializable
 private data object You
 
-/** Opens [link] over whatever is on screen, then calls [onLinkOpened]. */
+/**
+ * Opens [link], or a submission of the text another app [shared], over whatever is on
+ * screen, then calls [onLinkOpened] or [onSharedOpened].
+ */
 @Composable
-fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {}) = Theme {
+fun ClprApp(
+    session: Session,
+    link: String? = null,
+    shared: String? = null,
+    onSharedOpened: () -> Unit = {},
+    onLinkOpened: () -> Unit = {},
+) = Theme {
     val signIn = viewModel { SignInModel(session, createSavedStateHandle()) }
     LaunchedEffect(link) {
         if (link == null || !TwitchSignIn.isCallback(link)) return@LaunchedEffect
@@ -122,17 +140,21 @@ fun ClprApp(session: Session, link: String? = null, onLinkOpened: () -> Unit = {
         onLinkOpened()
     }
     CompositionLocalProvider(LocalSession provides session) {
-        key(session.generation) { Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened) }
+        key(session.generation) {
+            Tabs(session, link?.takeUnless(TwitchSignIn::isCallback), onLinkOpened, shared, onSharedOpened)
+        }
         session.prompt?.let { SignInDialog(signIn, it.purpose) }
     }
 }
 
 @Composable
-private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
+private fun Tabs(
+    session: Session, link: String?, onLinkOpened: () -> Unit, shared: String?, onSharedOpened: () -> Unit,
+) {
     val api = session.api
     val nav = rememberNavController()
     val destination = nav.currentBackStackEntryAsState().value?.destination
-    val showsTabs = destination?.hasRoute<ClipRoute>() == false
+    val showsTabs = destination?.run { !hasRoute<ClipRoute>() && !hasRoute<SubmitRoute>() } == true
     val screens = remember(nav) { Navigator(nav, api) }
 
     Column {
@@ -142,7 +164,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             NavHost(nav, startDestination = HotTab, modifier = Modifier.fillMaxSize()) {
                 navigation<HotTab>(startDestination = Feed) {
                     composable<Feed> {
-                        Screen("Hot clips") { modifier ->
+                        Screen("Hot clips", actions = { SubmitButton { screens.open(SubmitRoute()) } }) { modifier ->
                             ClipList("No clips yet", "Pull down to check again.", modifier, screens::openClip, showsRanks = true) {
                                 api.clips(it)
                             }
@@ -168,7 +190,7 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
                     sharedScreens(screens)
                 }
                 navigation<YouTab>(startDestination = You) {
-                    composable<You> { YouScreen(onHelp = { screens.open(Help) }) }
+                    composable<You> { YouScreen(onHelp = { screens.open(Help) }, onOpen = screens::open) }
                     composable<Help> { HelpScreen(screens::back) }
                     sharedScreens(screens)
                 }
@@ -179,6 +201,11 @@ private fun Tabs(session: Session, link: String?, onLinkOpened: () -> Unit) {
             val route = routeFor(link ?: return@LaunchedEffect)
             if (route != null && !nav.isShowing(route)) nav.navigate(route)
             onLinkOpened()
+        }
+        LaunchedEffect(shared) {
+            if (shared == null) return@LaunchedEffect
+            nav.navigate(SubmitRoute(shared))
+            onSharedOpened()
         }
         if (showsTabs) {
             NavigationBar(containerColor = Theme.surface) {

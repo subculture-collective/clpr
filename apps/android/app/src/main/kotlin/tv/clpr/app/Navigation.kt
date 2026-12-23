@@ -33,6 +33,7 @@ class Navigator(private val nav: NavController, val api: ApiClient) {
 /** The screens that every tab can open. Each feature adds its own beside its views. */
 fun NavGraphBuilder.sharedScreens(nav: Navigator) {
     val api = nav.api
+    submissionScreens(nav)
     composable<ClipRoute> { entry ->
         val id = entry.toRoute<ClipRoute>().id
         ClipScreen(viewModel { ClipModel(id, nav.opened(id), api) }, nav::back, nav::open)

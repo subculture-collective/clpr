@@ -10,6 +10,11 @@ struct FeedView: View {
                 fetch: { try await api.clips(page: $0) }
             )
             .navigationTitle("Hot clips")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: SubmitRoute()) { Label("Submit a clip", systemImage: "plus") }
+                }
+            }
             .destinations(api: api)
         }
     }

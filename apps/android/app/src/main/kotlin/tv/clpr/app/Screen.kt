@@ -1,5 +1,6 @@
 package tv.clpr.app
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -17,13 +18,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** A title bar over [content]. A screen opened from another has [onBack]. */
 @Composable
-fun Screen(title: String, onBack: (() -> Unit)? = null, content: @Composable (Modifier) -> Unit) {
-    Scaffold(topBar = { TitleBar(title, onBack) }) { content(Modifier.padding(it)) }
+fun Screen(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (Modifier) -> Unit,
+) {
+    Scaffold(topBar = { TitleBar(title, onBack, actions) }) { content(Modifier.padding(it)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TitleBar(title: String, onBack: (() -> Unit)?) {
+fun TitleBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
         title = {
             Text(
@@ -32,6 +38,7 @@ fun TitleBar(title: String, onBack: (() -> Unit)?) {
             )
         },
         navigationIcon = { if (onBack != null) BackButton(onBack) },
+        actions = actions,
     )
 }
 

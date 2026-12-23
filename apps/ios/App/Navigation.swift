@@ -7,5 +7,6 @@ extension View {
             .navigationDestination(for: CountdownClip.self) { ClipDetailView(id: $0.clipId, clip: nil, api: api) }
             .navigationDestination(for: ClipCollection.self) { ClipCollectionView(collection: $0, api: api) }
             .navigationDestination(for: CountdownEdition.self) { CountdownView(edition: $0, api: api) }
+            .submissionDestinations(api: api)
     }
 }
