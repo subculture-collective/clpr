@@ -624,7 +624,7 @@ extension LiveUITests {
     }
 
     private func newestFirst(_ app: XCUIApplication) {
-        tap(app.buttons["Sort, Best"])
+        tap(app.buttons["Sort: Best"])
         tap(app.buttons["New"])
     }
 

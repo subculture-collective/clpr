@@ -110,7 +110,12 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onU
     Screen(
         if (root == null) "Comments" else "Thread",
         if (root == null) onBack else closeThread,
-        actions = { if (root == null) SortMenu(model) },
+        actions = {
+            if (root == null) {
+                val sorts = CommentSort.entries.map { MenuChoice(it.title, it == model.sort) { model.show(it) } }
+                SortMenu(model.sort.title, listOf(sorts))
+            }
+        },
     ) { modifier ->
         val actions = CommentActions(
             clipId = clipId,
@@ -170,26 +175,6 @@ fun CommentsScreen(clipId: String, model: CommentsModel, onBack: () -> Unit, onU
         }
     }
     model.reporting?.let { ReportDialog(ReportTarget(ReportTarget.Kind.Comment, it)) { model.reporting = null } }
-}
-
-@Composable
-private fun SortMenu(model: CommentsModel) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        TextButton(
-            { isOpen = true },
-            Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Sort, ${model.sort.title}" },
-        ) { Text(model.sort.title, color = Theme.link, style = Theme.title) }
-        DropdownMenu(isOpen, { isOpen = false }, containerColor = Theme.surface) {
-            CommentSort.entries.forEach { sort ->
-                DropdownMenuItem(
-                    text = { Text(sort.title, style = Theme.body) },
-                    onClick = { isOpen = false; model.show(sort) },
-                    modifier = Modifier.semantics { selected = sort == model.sort },
-                )
-            }
-        }
-    }
 }
 
 /** What a comment's buttons do. */

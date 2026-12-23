@@ -33,7 +33,7 @@ final class LiveUITests: XCTestCase {
         app.buttons["Post comment"].tap()
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
         capture("live comment")
-        tap(app.buttons["Sort, Best"])
+        tap(app.buttons["Sort: Best"])
         tap(app.buttons["New"])
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 20))
         capture("live newest comments")

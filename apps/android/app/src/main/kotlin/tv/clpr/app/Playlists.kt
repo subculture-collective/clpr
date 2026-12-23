@@ -115,7 +115,7 @@ fun PlaylistsScreen(nav: Navigator) {
         Column(modifier) {
             SegmentPicker(PlaylistOwner.entries, model.choice, PlaylistOwner::title, model::choose)
             PagedList(model.list, model.choice.copy) { _, playlist ->
-                val fact = if (model.choice == PlaylistOwner.You) playlist.visibility?.title else playlist.description
+                val fact = if (model.choice == PlaylistOwner.You) playlist.visibility?.title else playlist.description?.ifBlank { null }
                 LinkRow(
                     playlist.title, (playlist.counts + listOfNotNull(fact)).joinToString(" · "),
                     image = RowImage(playlist.image),

@@ -652,7 +652,7 @@ class ModerationUiTest : UiTest() {
             waitFor(row, 30_000)
             rule.onAllNodes(row).onFirst().performClick()
             tap(hasText("Comments", substring = true), 30_000)
-            tap(hasContentDescription("Sort, Best"), 30_000)
+            tap(hasContentDescription("Sort: Best"), 30_000)
             tap(hasText("New"))
             tap(hasContentDescription("More for Mobile Friend: $words"), 30_000)
             tap(hasText("Remove"))

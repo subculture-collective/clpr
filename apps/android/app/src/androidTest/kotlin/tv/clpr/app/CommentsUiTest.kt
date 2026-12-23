@@ -158,7 +158,7 @@ class CommentsUiTest : UiTest() {
         waitFor(rows, 30_000)
         rule.onNode(rows).performClick()
         tap(hasText("Comments", substring = true) and hasClickAction(), 30_000)
-        tap(hasContentDescription("Sort, Best"), 30_000)
+        tap(hasContentDescription("Sort: Best"), 30_000)
         tap(hasText("New"))
         val written = "Android live check ${System.currentTimeMillis()}"
         waitFor(hasSetTextAction())

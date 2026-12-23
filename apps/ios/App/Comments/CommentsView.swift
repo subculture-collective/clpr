@@ -110,7 +110,7 @@ struct CommentsView: View {
             // An icon, as text in a navigation bar does not grow with the text size.
             Image(systemName: "arrow.up.arrow.down")
         }
-        .accessibilityLabel("Sort, \(model.sort.title)")
+        .accessibilityLabel("Sort: \(model.sort.title)")
     }
 
     private func lines(_ comment: Comment) -> some View {
