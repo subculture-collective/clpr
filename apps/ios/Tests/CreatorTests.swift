@@ -152,7 +152,7 @@ extension StubbedTests { @Suite @MainActor struct CreatorTests {
             .init(route: "GET webhooks", status: 200, body: #"{"data": null}"#),
             .init(route: "GET webhooks/events", status: 200, body: #"{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}"#),
             .init(route: "POST webhooks", status: 201, body: #"{"data": \#(webhook), "secret": "shown once"}"#),
-            .init(route: "GET webhooks/\(clip.path)/deliveries", status: 200, body: #"{"data": [\#(twenty)]}"#),
+            .init(route: "GET webhooks/\(clip.path)/deliveries", status: 200, body: #"{"data": [\#(twenty)], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"#),
             .init(status: 200, body: "{}"),
         ])
         #expect(try await api.webhooks().isEmpty)

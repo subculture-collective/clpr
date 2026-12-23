@@ -5,7 +5,7 @@ struct YouView: View {
     @State private var asksToSignOut = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let account = session.account {

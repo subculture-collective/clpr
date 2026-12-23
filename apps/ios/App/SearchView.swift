@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SearchView: View {
     let api: APIClient
-    @State private var path = NavigationPath()
+    @State private var screens = Screens()
     /// What is typed, and how the next search is narrowed.
     @State private var request = SearchRequest()
     /// The search on screen, or nil when there is nothing to search for.
@@ -18,7 +18,7 @@ struct SearchView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        NavigationStack(path: $path) {
+        ScreenStack(screens) {
             Group {
                 if isTyping, !suggestions.isEmpty {
                     suggestionList
@@ -246,9 +246,9 @@ struct SearchView: View {
     private func open(_ person: SearchPerson) {
         Task {
             if let id = person.twitchId, await streams(id) {
-                path.append(ClipCollection(title: person.displayName, source: .creator(id: id)))
+                screens.path.append(ClipCollection(title: person.displayName, source: .creator(id: id)))
             } else {
-                path.append(UserRoute(username: person.username))
+                screens.path.append(UserRoute(username: person.username))
             }
         }
     }

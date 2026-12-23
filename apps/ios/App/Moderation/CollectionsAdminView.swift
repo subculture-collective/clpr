@@ -97,7 +97,7 @@ struct CollectionsAdminView: View {
                 opened = made
             }
         }
-        .navigationDestination(item: $opened) { CuratedListView(id: $0.id, name: $0.name, api: api) }
+        .screen(item: $opened) { CuratedListView(id: $0.id, name: $0.name, api: api) }
     }
 }
 
@@ -135,7 +135,7 @@ struct CuratedListView: View {
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .confirms($confirmation)
-        .navigationDestination(item: $preview) { CollectionView(list: $0, api: api) }
+        .screen(item: $preview) { CollectionView(list: $0, api: api) }
     }
 
     private func contents(_ found: Binding<CuratedContents>) -> some View {

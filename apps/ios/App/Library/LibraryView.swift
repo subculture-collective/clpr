@@ -8,7 +8,7 @@ struct LibraryView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Group {
                 if session.isSignedIn { parts } else { invitation }
             }

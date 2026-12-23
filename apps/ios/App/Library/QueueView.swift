@@ -7,7 +7,7 @@ struct QueueView: View {
     @State private var editMode = EditMode.inactive
     @State private var asksToClear = false
     @State private var isSaving = false
-    @State private var opened: ClipCollection?
+    @State private var saved: UUID?
     @State private var playback: Playback?
 
     var body: some View {
@@ -25,13 +25,13 @@ struct QueueView: View {
                 }
         }
         .navigationTitle("Queue")
-        .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
-        .navigationDestination(item: $opened) { ClipCollectionView(collection: $0, api: api) }
+        .screen(item: $playback) { PlaybackView(playback: $0, api: api) }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Empty your queue?", isPresented: $asksToClear, titleVisibility: .visible) {
             Button("Empty queue", role: .destructive) { clear() }
         }
-        .sheet(isPresented: $isSaving) {
+        // The new playlist opens in a sheet, as a link does.
+        .sheet(isPresented: $isSaving, onDismiss: openSaved) {
             NavigationStack { SaveQueueForm(save: convert) }
         }
     }
@@ -112,7 +112,13 @@ struct QueueView: View {
         let playlist = try await api.savePlaylist(fromQueue: request)
         session.changed(.playlists)
         if request.clearQueue { session.changed(.queue) }
-        opened = ClipCollection(title: playlist.title, source: .playlist(id: playlist.id))
+        saved = playlist.id
+    }
+
+    /// Only once the form has gone, as one sheet can't come up over another's way out.
+    private func openSaved() {
+        if let saved { session.link = .playlist(saved) }
+        saved = nil
     }
 }
 

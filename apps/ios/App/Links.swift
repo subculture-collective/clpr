@@ -83,7 +83,7 @@ struct AppLinkSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             AppLinkView(link: link, api: api)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

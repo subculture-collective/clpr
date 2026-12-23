@@ -258,14 +258,13 @@ struct ClipRoomView: View {
             }
             .listRowBackground(Theme.background)
             Section {
+                note("Clips caught from Twitch chat before they reach playback.")
                 if contents.pending.isEmpty { note("No clips waiting for approval.") }
                 ForEach(contents.pending) { item in
                     pending(item, room: room.id)
                 }
             } header: {
                 heading("Pending approvals (\(contents.pending.count))")
-            } footer: {
-                note("Clips caught from Twitch chat before they reach playback.")
             }
             .listRowBackground(Theme.background)
             approved(contents)
@@ -353,11 +352,11 @@ struct ClipRoomView: View {
                     Button("Close submissions") { submissions(open: false) }.buttonStyle(.secondary).disabled(isWorking)
                 } else {
                     let length = Int(minutes).flatMap { (1...1440).contains($0) ? $0 : nil }
-                    LabeledContent("Minutes") {
-                        TextField("Minutes", text: $minutes)
+                    HStack(spacing: 12) {
+                        Text("Minutes")
+                        FormField("Minutes", text: $minutes, limit: 4)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(minHeight: 44)
                     }
                     .font(Theme.body)
                     .foregroundStyle(Theme.textPrimary)

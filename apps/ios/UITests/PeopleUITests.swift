@@ -134,6 +134,9 @@ final class PeopleUITests: XCTestCase {
             {"email_enabled": false, "email_digest": "daily", "in_app_enabled": true, "notify_replies": true}
             """),
             Stub("PUT notifications/preferences", 200, "{}"),
+            Stub("GET clips/\(clip)", 200, fixture("clip-detail")),
+            Stub("GET clips/\(clip)/topics", 200, fixture("clip-topics-empty")),
+            Stub("GET clips/\(clip)/comments", 200, #"{"comments": [], "next_cursor": 0, "has_more": false}"#),
         ], account: Accounts.viewer)
         tap(app.tabBars.buttons["You"])
         tap(app.item("Notifications, 2 unread"))
@@ -145,6 +148,14 @@ final class PeopleUITests: XCTestCase {
         tap(app.buttons["Mark as read"])
         tap(app.item("New follower"))
         XCTAssertTrue(app.staticTexts["I clip things."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // Links work in a screen that a notification opened.
+        tap(app.item("Friend replied"))
+        tap(app.buttons["Comments"])
+        XCTAssertTrue(app.staticTexts["No comments yet"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Comments"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
 
         tap(app.navigationBars.buttons["Preferences"])

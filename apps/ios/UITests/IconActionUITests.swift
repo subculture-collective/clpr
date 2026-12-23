@@ -10,12 +10,15 @@ import XCTest
         for (action, title) in [("Search", "Search"), ("Saved clips", "Library"), ("Submit a clip", "Submit a clip")] {
             XCUIDevice.shared.press(.home)
             let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-            let icon = home.icons["clpr"].firstMatch
-            XCTAssertTrue(icon.waitForExistence(timeout: 20))
+            XCTAssertTrue(home.icons["clpr"].firstMatch.waitForExistence(timeout: 20))
+            // The widget has the same name and is much wider.
+            let icon = try XCTUnwrap(
+                home.icons.matching(identifier: "clpr").allElementsBoundByIndex.first { $0.frame.width < 120 }, "No icon")
             icon.press(forDuration: 1.5)
             let button = home.buttons[action].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 20), action)
+            let offered = button.waitForExistence(timeout: 20)
             if action == "Search" { capture("icon menu") }
+            XCTAssertTrue(offered, "The icon doesn't offer \(action): \(home.buttons.allElementsBoundByIndex.map(\.label))")
             button.tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
         }

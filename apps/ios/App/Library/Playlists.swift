@@ -122,7 +122,7 @@ struct PlaylistsView: View {
                 }
             }
         }
-        .navigationDestination(item: $opened) { ClipCollectionView(collection: $0, api: api) }
+        .screen(item: $opened) { ClipCollectionView(collection: $0, api: api) }
     }
 }
 

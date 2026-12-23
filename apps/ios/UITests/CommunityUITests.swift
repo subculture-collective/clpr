@@ -48,27 +48,41 @@ final class CommunityUITests: XCTestCase {
         capture("playlist badges")
         try audit(app)
         XCTAssertTrue(app.item("Public").exists)
-        tap(app.navigationBars.buttons["More"])
+        // The queue underneath has a menu of its own.
+        tap(app.navigationBars["Public fixture playlist"].buttons["More"])
         tap(app.buttons["People"])
         XCTAssertTrue(app.item("Fixture friend").waitForExistence(timeout: 10))
         // Someone who may only look gets no search.
         XCTAssertFalse(app.searchFields.firstMatch.exists)
         capture("collaborators read only")
         try audit(app)
+        tap(app.buttons["Close"])
+        // The new playlist's clips open. The queue underneath has a row with the same name.
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Native contract fixture'"))
+        tap(try XCTUnwrap(rows.allElementsBoundByIndex.first(where: \.isHittable), "No clip on the new playlist"))
+        XCTAssertTrue(app.item("1 of 1").waitForExistence(timeout: 10), "A clip on the new playlist did not open")
+        app.navigationBars["Public fixture playlist"].buttons.firstMatch.tap()
         tap(app.buttons["Done"])
-        app.navigationBars.buttons.firstMatch.tap()
 
         tap(app.buttons["Play all"])
         XCTAssertTrue(app.item("1 of 2").waitForExistence(timeout: 10))
         tap(app.buttons["Turn on shuffle"])
         tap(app.buttons["Turn on loop"])
-        XCTAssertTrue(app.buttons["Turn off loop"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Turn off loop"].waitForExistence(timeout: 5), "Loop did not turn on")
+        // The audit can outlast the countdown, which would move to the next clip under the test.
+        tap(app.buttons["Turn off autoplay"])
         capture("shuffle and loop")
         try audit(app)
         tap(app.buttons["Comments (2)"])
-        XCTAssertTrue(app.staticTexts["No comments yet"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No comments yet"].waitForExistence(timeout: 10), "No comments screen")
+        capture("comments from playback")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.item("1 of 2").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.item("1 of 2").waitForExistence(timeout: 10), "Playback moved while comments were open")
+        tap(app.buttons["Open clip page"])
+        XCTAssertTrue(app.buttons["Open clip page"].waitForNonExistence(timeout: 10), "No clip page")
+        capture("clip page from playback")
+        tap(app.buttons["Comments (2)"])
+        XCTAssertTrue(app.staticTexts["No comments yet"].waitForExistence(timeout: 10), "No comments from the clip page")
     }
 
     /// Your own scores, a comment with formatting and a draft, unread notifications and recent submissions.

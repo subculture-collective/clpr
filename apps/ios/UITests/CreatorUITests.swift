@@ -118,7 +118,9 @@ final class CreatorUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["That clip was already decided."].waitForExistence(timeout: 10))
         scroll(app, to: app.item("Native contract fixture, Twitch link"))
         capture("clip room lists")
-        try audit(app)
+        // Contrast and text size were checked above. Scrolled, rows fade under the bars, and larger
+        // text pushes others off the screen.
+        try audit(app, types: .all.subtracting([.contrast, .dynamicType]), faded: true)
     }
 
     func testManagesWebhooks() throws {
@@ -128,7 +130,7 @@ final class CreatorUITests: XCTestCase {
             Stub("GET webhooks", 200, #"{"data": [\#(hook)]}"#),
             Stub("GET webhooks/events", 200, #"{"data": ["clip.approved", "daily.top_clips"], "meta": {"discord_events": ["daily.top_clips"]}}"#),
             Stub("POST webhooks", 201, #"{"data": \#(hook), "secret": "made-up-secret"}"#),
-            Stub("GET webhooks/\(clip)/deliveries", 200, #"{"data": [\#(delivery)]}"#),
+            Stub("GET webhooks/\(clip)/deliveries", 200, #"{"data": [\#(delivery)], "meta": {"limit": 20, "page": 1, "total": 1, "total_pages": 1}}"#),
             Stub("DELETE webhooks/\(clip)", 200, "{}"),
         ], account: account)
         tap(app.tabBars.buttons["You"])
@@ -140,13 +142,16 @@ final class CreatorUITests: XCTestCase {
 
         tap(app.buttons["Add webhook"])
         let url = app.textFields["Webhook URL"]
+        XCTAssertTrue(url.waitForExistence(timeout: 10))
+        // Checked before scrolling, which leaves text fading under the sheet's buttons.
+        capture("webhook form")
+        // At the largest sizes the fields above push this heading off the sheet.
+        try audit(app, grows: ["Events"])
         tap(url)
         url.typeText("https://example.com/new")
-        let event = app.switches["clip.approved"]
+        let event = app.switches["clip approved"]
         scroll(app, to: event)
         event.switches.firstMatch.tap()
-        capture("webhook form")
-        try audit(app)
         app.buttons["Create"].tap()
         XCTAssertTrue(app.staticTexts["made-up-secret"].waitForExistence(timeout: 10))
         capture("webhook secret")

@@ -38,7 +38,7 @@ struct BrowseView: View {
     let api: APIClient
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Section.allCases) { section in
@@ -206,7 +206,7 @@ struct CountdownView: View {
         }
         .navigationTitle(edition.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $playback) { PlaybackView(playback: $0, api: api) }
+        .screen(item: $playback) { PlaybackView(playback: $0, api: api) }
     }
 
     private var playButton: some View {

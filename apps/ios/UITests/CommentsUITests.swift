@@ -71,7 +71,7 @@ final class CommentsUITests: XCTestCase {
         tap(app.item("Number 1, Native contract fixture"))
         tap(app.buttons["Comments"])
         tap(app.links["That clip"])
-        XCTAssertTrue(app.buttons["Watch on Twitch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play clip"].waitForExistence(timeout: 10))
         capture("linked clip")
         try audit(app)
         app.buttons["Done"].tap()
