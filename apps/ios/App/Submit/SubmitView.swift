@@ -301,8 +301,7 @@ private struct TallField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        // The system's own placeholder colour is too faint to read on this background.
-        TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Theme.textTertiary), axis: .vertical)
+        TextField(prompt, text: $text, prompt: Theme.placeholder(prompt), axis: .vertical)
             .lineLimit(2...6)
             .font(Theme.body)
             .foregroundStyle(Theme.textPrimary)

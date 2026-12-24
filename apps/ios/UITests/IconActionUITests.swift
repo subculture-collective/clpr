@@ -21,7 +21,8 @@ import XCTest
             if action == "Search" { capture("icon menu") }
             XCTAssertTrue(offered, "The icon doesn't offer \(action): \(home.buttons.allElementsBoundByIndex.map(\.label))")
             button.tap()
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
+            // A slow CI host can need more than 20 seconds to come back from the home screen.
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 60), title)
         }
         // Signing in comes up over the sheet.
         tap(app.buttons["Sign in with Twitch"])
@@ -38,6 +39,9 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 20), "clpr isn't in the share sheet")
         capture("share sheet")
         row.tap()
+        // iOS asks this the first time that something else opens the app.
+        let agree = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Open"]
+        if agree.waitForExistence(timeout: 10) { agree.tap() }
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "The shared clip did not open")
         capture("opened from the share sheet")
     }

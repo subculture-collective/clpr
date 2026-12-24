@@ -206,7 +206,7 @@ struct SearchField: View {
     let search: () -> Void
 
     var body: some View {
-        TextField(prompt, text: $text)
+        TextField(prompt, text: $text, prompt: Theme.placeholder(prompt))
             .font(Theme.body)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

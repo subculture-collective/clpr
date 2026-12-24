@@ -40,7 +40,8 @@ jobs:
   simulator:
     name: iOS tests (${{ matrix.device }})
     runs-on: macos-26
-    timeout-minutes: 60
+    # About 45 minutes on a good host. Some are more than twice as slow.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -70,7 +71,8 @@ jobs:
         run: bash apps/ios/test.sh ui
       - if: matrix.device == 'iPhone 17e'
         run: bash apps/ios/test.sh unit && bash apps/ios/test.sh ui FeedUITests
-      - if: failure()
+      # Also when the tests passed only on their second try, to see why they needed it.
+      - if: failure() || hashFiles('apps/ios/.build/ui-2.xcresult/Info.plist') != ''
         uses: actions/upload-artifact@v4
         with:
           name: ios-${{ matrix.device }}-results

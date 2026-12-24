@@ -180,11 +180,12 @@ private struct TwoStepContent: View {
         if let problem, problem.step == step { warning(problem.text) }
     }
 
+    /// Not selectable: iOS 26 counts selectable text as something to tap, and a line of it is
+    /// too small for that. Each has a button that copies it.
     private func secret(_ text: String) -> some View {
         Text(text)
             .font(Theme.data)
             .foregroundStyle(Theme.textPrimary)
-            .textSelection(.enabled)
             .privacySensitive()
     }
 
@@ -241,7 +242,7 @@ private struct CodeForm: View {
     var body: some View {
         let prompt = "Code to \(title.lowercased())"
         let digits = code.filter(\.isNumber)
-        TextField(prompt, text: $code, prompt: Text(prompt).foregroundStyle(Theme.textTertiary))
+        TextField(prompt, text: $code, prompt: Theme.placeholder(prompt))
             .keyboardType(.numberPad)
             .textContentType(.oneTimeCode)
             .font(Theme.rank)

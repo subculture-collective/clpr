@@ -18,6 +18,9 @@ enum Theme {
     static let body = Font.custom("Barlow-Regular", size: 15, relativeTo: .subheadline)
     static let data = Font.custom("IBMPlexMono-Medium", size: 12, relativeTo: .caption)
 
+    /// What an empty field shows. The system's own colour is too faint to read on these backgrounds.
+    static func placeholder(_ text: String) -> Text { Text(text).foregroundStyle(textTertiary) }
+
     @MainActor static func applyNavigationBar() {
         func font(_ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
             let base = UIFont(name: "BarlowCondensed-Bold", size: size) ?? .boldSystemFont(ofSize: size)

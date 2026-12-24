@@ -30,14 +30,19 @@ struct EditProfileView: View {
                 Group {
                     Section {
                         // Two lines tall, so the field is big enough to tap.
-                        TextField("Display name", text: $displayName, axis: .vertical).lineLimit(2...3)
+                        TextField(
+                            "Display name", text: $displayName, prompt: Theme.placeholder("Display name"), axis: .vertical
+                        ).lineLimit(2...3)
                     } header: {
                         Text("Display name")
                     } footer: {
                         Text("This is how your name appears. Your picture comes from Twitch.")
                     }
                     Section {
-                        TextField("Tell us about yourself", text: $bio, axis: .vertical).lineLimit(4...10)
+                        TextField(
+                            "Tell us about yourself", text: $bio, prompt: Theme.placeholder("Tell us about yourself"),
+                            axis: .vertical
+                        ).lineLimit(4...10)
                     } header: {
                         Text("Bio")
                     } footer: {
@@ -84,7 +89,7 @@ struct EditProfileView: View {
             } set: {
                 let value = oneLine($0, Self.linkLimit)
                 links[keyPath: key] = value.isEmpty ? nil : value
-            }, axis: .vertical)
+            }, prompt: Theme.placeholder(prompt), axis: .vertical)
             .lineLimit(2...3)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

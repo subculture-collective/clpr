@@ -86,7 +86,7 @@ struct SignInView: View {
         Text("Type the 6-digit code from your authenticator app, or one of your backup codes.")
             .font(Theme.body)
             .foregroundStyle(Theme.textSecondary)
-        TextField("Code", text: $code)
+        TextField("Code", text: $code, prompt: Theme.placeholder("Code"))
             .textContentType(.oneTimeCode)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()

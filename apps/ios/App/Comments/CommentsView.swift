@@ -304,7 +304,10 @@ struct CommentsView: View {
             }
             if isWriting || !text.isEmpty { formatting }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Add a comment", text: $text, selection: $selection, axis: .vertical)
+                TextField(
+                    "Add a comment", text: $text, selection: $selection,
+                    prompt: Theme.placeholder("Add a comment"), axis: .vertical
+                )
                     // Two lines at least: the text alone is the target, and one line is too small to tap.
                     .lineLimit(2...5)
                     .font(Theme.body)

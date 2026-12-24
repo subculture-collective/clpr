@@ -44,8 +44,9 @@ final class CreatorUITests: XCTestCase {
 
         app.buttons["More for Native contract fixture two"].tap()
         tap(app.buttons["Hide clip"])
-        XCTAssertTrue(app.item("Native contract fixture two, Hidden").waitForExistence(timeout: 10))
+        // The message first: it goes away after four seconds.
         XCTAssertTrue(app.staticTexts["Clip hidden."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.item("Native contract fixture two, Hidden").waitForExistence(timeout: 10))
         capture("hidden clip")
 
         app.buttons["Countdowns"].tap()
