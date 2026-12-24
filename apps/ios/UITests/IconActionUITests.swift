@@ -21,7 +21,8 @@ import XCTest
             if action == "Search" { capture("icon menu") }
             XCTAssertTrue(offered, "The icon doesn't offer \(action): \(home.buttons.allElementsBoundByIndex.map(\.label))")
             button.tap()
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 20), title)
+            // A slow CI host can need more than 20 seconds to come back from the home screen.
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 60), title)
         }
         // Signing in comes up over the sheet.
         tap(app.buttons["Sign in with Twitch"])
