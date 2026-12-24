@@ -46,7 +46,7 @@ jobs:
       matrix:
         # The iPhone 17e is too narrow for the Twitch player in portrait, so the tests that
         # play a clip run there too. macOS runners are scarce, so the unit tests share its job.
-        device: [iPhone 17]
+        device: [iPhone 17, iPhone 17e]
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app
       CLPR_IOS_DESTINATION: platform=iOS Simulator,name=${{ matrix.device }},OS=26.5
@@ -67,7 +67,7 @@ jobs:
           done
           xcrun simctl list; exit 1
       - if: matrix.device == 'iPhone 17'
-        run: bash apps/ios/test.sh ui AccountUITests CardUITests/testAsksToSignInFromARow CreatorUITests/testManagesClips CreatorUITests/testManagesWebhooks CreatorUITests/testReadsAnalytics IconActionUITests ModerationUITests/testAModeratorWorksTheQueues ModerationUITests/testAnAdminLooksAfterPeople ModerationUITests/testAnAdminRunsOperations PeopleUITests/testOpensAndEditsYourOwnProfile SettingsUITests/testTurnsOnTwoStepSignIn SubmitUITests
+        run: bash apps/ios/test.sh ui
       - if: matrix.device == 'iPhone 17e'
         run: bash apps/ios/test.sh unit && bash apps/ios/test.sh ui FeedUITests
       - if: failure()
